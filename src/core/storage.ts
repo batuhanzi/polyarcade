@@ -4,7 +4,15 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
+export interface StorageStatsSummary {
+  playedCount: number;
+  bestCount: number;
+  totalGames: number;
+}
+
 const SCHEMA_VERSION = 1;
+const RECENT_GAMES_PREF_KEY = 'recentGames';
+const MAX_RECENT_GAMES = 24;
 
 interface VersionedEnvelope<T> {
   v: number;
@@ -167,6 +175,50 @@ export class StorageManager {
 
   setPref<T>(prefKey: string, value: T): void {
     this.writeEnvelope(this.key('pref', prefKey), value);
+  }
+
+  private readRecentList(): string[] {
+    const raw = this.getPref<unknown>(RECENT_GAMES_PREF_KEY, []);
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<string>();
+    const clean: string[] = [];
+    for (const entry of raw) {
+      if (typeof entry === 'string' && entry.length > 0 && !seen.has(entry)) {
+        seen.add(entry);
+        clean.push(entry);
+      }
+    }
+    return clean;
+  }
+
+  recordPlayed(gameId: string): void {
+    if (!gameId || typeof gameId !== 'string') return;
+    const prev = this.readRecentList();
+    const next = [gameId, ...prev.filter((id) => id !== gameId)].slice(0, MAX_RECENT_GAMES);
+    this.setPref(RECENT_GAMES_PREF_KEY, next);
+  }
+
+  getRecentGameIds(limit = 10): string[] {
+    if (limit <= 0) return [];
+    return this.readRecentList().slice(0, limit);
+  }
+
+  getStatsSummary(gameIds: readonly string[]): StorageStatsSummary {
+    const recentSet = new Set(this.readRecentList());
+    let playedCount = 0;
+    let bestCount = 0;
+
+    for (const id of gameIds) {
+      const hasBest = this.getBest(id) !== null;
+      if (hasBest) bestCount++;
+      if (recentSet.has(id) || hasBest) playedCount++;
+    }
+
+    return {
+      playedCount,
+      bestCount,
+      totalGames: gameIds.length,
+    };
   }
 }
 

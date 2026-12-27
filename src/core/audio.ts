@@ -1,11 +1,23 @@
 import type { AudioSynth as AudioSynthInterface } from './types';
 
 const RATE_LIMIT_MS = 35;
+const MASTER_VOLUME = 0.85;
 
-const PENTATONIC_RATIOS = [1, 1.125, 1.25, 1.5, 1.667, 2, 2.25, 2.5];
+// Warm C-major pentatonic scale across two octaves (C4..C6)
+const PENTATONIC_HZ = [
+  261.63, 293.66, 329.63, 392.0, 440.0,
+  523.25, 587.33, 659.25, 783.99, 880.0,
+  1046.5,
+];
+
+interface AudioBus {
+  ctx: AudioContext;
+  filter: BiquadFilterNode;
+  masterGain: GainNode;
+}
 
 export class AudioSynth implements AudioSynthInterface {
-  private ctx: AudioContext | null = null;
+  private bus: AudioBus | null = null;
   private muted = true;
   private readonly lastPlayed = new Map<string, number>();
   private readonly listeners = new Set<(muted: boolean) => void>();
@@ -17,9 +29,33 @@ export class AudioSynth implements AudioSynthInterface {
   setMuted(muted: boolean): void {
     if (this.muted === muted) return;
     this.muted = muted;
-    if (!muted) {
-      this.ensureContext();
+
+    if (muted) {
+      if (this.bus) {
+        try {
+          const { ctx, masterGain } = this.bus;
+          const now = ctx.currentTime;
+          masterGain.gain.cancelScheduledValues(now);
+          masterGain.gain.setValueAtTime(masterGain.gain.value, now);
+          masterGain.gain.linearRampToValueAtTime(0, now + 0.02);
+        } catch {
+          // Ignore audio teardown errors on VDI/restricted environments
+        }
+      }
+    } else {
+      const bus = this.ensureBus();
+      if (bus) {
+        try {
+          const now = bus.ctx.currentTime;
+          bus.masterGain.gain.cancelScheduledValues(now);
+          bus.masterGain.gain.setValueAtTime(bus.masterGain.gain.value, now);
+          bus.masterGain.gain.linearRampToValueAtTime(MASTER_VOLUME, now + 0.02);
+        } catch {
+          // Ignore audio resume errors
+        }
+      }
     }
+
     for (const listener of this.listeners) {
       listener(this.muted);
     }
@@ -37,23 +73,36 @@ export class AudioSynth implements AudioSynthInterface {
     };
   }
 
-  private ensureContext(): AudioContext | null {
+  private ensureBus(): AudioBus | null {
     if (this.muted) return null;
     try {
-      if (!this.ctx) {
+      if (!this.bus) {
         const AudioCtx =
           typeof window !== 'undefined'
-            ? (window.AudioContext ||
-                (window as unknown as { webkitAudioContext?: typeof AudioContext })
-                  .webkitAudioContext)
+            ? window.AudioContext ||
+              (window as unknown as { webkitAudioContext?: typeof AudioContext })
+                .webkitAudioContext
             : undefined;
         if (!AudioCtx) return null;
-        this.ctx = new AudioCtx();
+        const ctx = new AudioCtx();
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(4800, ctx.currentTime);
+        filter.Q.setValueAtTime(0.7, ctx.currentTime);
+
+        const masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(MASTER_VOLUME, ctx.currentTime);
+
+        filter.connect(masterGain);
+        masterGain.connect(ctx.destination);
+
+        this.bus = { ctx, filter, masterGain };
       }
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume().catch(() => {});
+
+      if (this.bus.ctx.state === 'suspended') {
+        void this.bus.ctx.resume().catch(() => {});
       }
-      return this.ctx;
+      return this.bus;
     } catch {
       return null;
     }
@@ -76,10 +125,13 @@ export class AudioSynth implements AudioSynthInterface {
     gainPeak: number,
     delay = 0
   ): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
+    const bus = this.ensureBus();
+    if (!bus) return;
     try {
+      const { ctx, filter } = bus;
       const start = ctx.currentTime + delay;
+      const clampedGain = Math.max(0.005, Math.min(0.07, gainPeak));
+
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = type;
@@ -88,14 +140,24 @@ export class AudioSynth implements AudioSynthInterface {
         osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), start + duration);
       }
 
+      const attack = Math.min(0.014, duration * 0.22);
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(gainPeak, start + Math.min(0.012, duration * 0.25));
+      gain.gain.linearRampToValueAtTime(clampedGain, start + attack);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(filter);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // Ignore disconnect errors
+        }
+      };
+
       osc.start(start);
-      osc.stop(start + duration + 0.01);
+      osc.stop(start + duration + 0.015);
     } catch {
       // Ignore audio hardware or VDI errors silently
     }
@@ -103,62 +165,73 @@ export class AudioSynth implements AudioSynthInterface {
 
   playClick(): void {
     if (!this.canPlay('click')) return;
-    this.playTone(680, 480, 0.045, 'triangle', 0.07);
+    this.playTone(740, 520, 0.04, 'triangle', 0.045);
   }
 
   playBounce(intensity = 1): void {
     if (!this.canPlay('bounce')) return;
     const clamped = Math.max(0.25, Math.min(1.5, intensity));
-    this.playTone(240 + clamped * 140, 140 + clamped * 40, 0.075, 'sine', 0.09 * Math.min(1, clamped));
+    const gain = 0.04 + 0.025 * Math.min(1, clamped);
+    this.playTone(230 + clamped * 150, 145 + clamped * 35, 0.075, 'sine', gain);
   }
 
   playMerge(tier = 0): void {
     if (!this.canPlay('merge')) return;
-    const idx = Math.max(0, Math.min(PENTATONIC_RATIOS.length - 1, Math.floor(tier)));
-    const base = 260 * PENTATONIC_RATIOS[idx];
-    this.playTone(base, base * 1.25, 0.13, 'triangle', 0.11);
-    this.playTone(base * 1.5, base * 1.5, 0.14, 'sine', 0.07, 0.035);
+    const idx = Math.max(0, Math.min(PENTATONIC_HZ.length - 3, Math.floor(tier)));
+    const root = PENTATONIC_HZ[idx];
+    const fifth = PENTATONIC_HZ[idx + 2];
+    this.playTone(root * 0.96, root, 0.14, 'triangle', 0.062);
+    this.playTone(fifth, fifth * 1.01, 0.16, 'sine', 0.048, 0.03);
   }
 
   playHit(): void {
     if (!this.canPlay('hit')) return;
-    this.playTone(170, 62, 0.11, 'sawtooth', 0.08);
+    this.playTone(175, 68, 0.1, 'sawtooth', 0.05);
+    this.playTone(120, 56, 0.11, 'triangle', 0.045);
   }
 
   playScore(combo = 1): void {
     if (!this.canPlay('score')) return;
-    const step = Math.min(8, Math.max(0, Math.floor(combo) - 1));
-    const base = 440 * Math.pow(1.06, step);
-    this.playTone(base, base * 1.02, 0.08, 'triangle', 0.09);
-    this.playTone(base * 1.25, base * 1.28, 0.11, 'sine', 0.08, 0.045);
+    const idx = Math.max(0, Math.min(PENTATONIC_HZ.length - 2, Math.floor(combo) + 1));
+    const base = PENTATONIC_HZ[idx];
+    const harmonic = PENTATONIC_HZ[Math.min(PENTATONIC_HZ.length - 1, idx + 1)];
+    this.playTone(base, base * 1.01, 0.095, 'triangle', 0.058);
+    this.playTone(harmonic, harmonic * 1.015, 0.13, 'sine', 0.046, 0.04);
   }
 
   playLevelUp(): void {
     if (!this.canPlay('levelup')) return;
-    const notes = [440, 554.37, 659.25, 880];
+    const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
     notes.forEach((n, i) => {
-      this.playTone(n, n, 0.12, 'triangle', 0.09, i * 0.06);
+      this.playTone(n, n, 0.14, 'triangle', 0.055, i * 0.055);
+      if (i >= 2) {
+        this.playTone(n * 0.5, n * 0.5, 0.16, 'sine', 0.04, i * 0.055);
+      }
     });
   }
 
   playFail(): void {
     if (!this.canPlay('fail')) return;
-    this.playTone(300, 210, 0.16, 'triangle', 0.1, 0);
-    this.playTone(205, 130, 0.24, 'sine', 0.1, 0.12);
+    this.playTone(329.63, 246.94, 0.15, 'triangle', 0.058, 0);
+    this.playTone(220.0, 146.83, 0.24, 'sine', 0.055, 0.11);
   }
 
   playWin(): void {
     if (!this.canPlay('win')) return;
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, i) => {
-      this.playTone(n, n, 0.16, 'triangle', 0.1, i * 0.07);
+      this.playTone(n, n, 0.18, 'triangle', 0.06, i * 0.065);
     });
+    // Warm resolving chord bloom
+    this.playTone(659.25, 659.25, 0.3, 'sine', 0.045, 0.21);
+    this.playTone(783.99, 783.99, 0.32, 'sine', 0.045, 0.21);
+    this.playTone(1046.5, 1046.5, 0.36, 'sine', 0.052, 0.21);
   }
 
   playPulse(pitch = 1): void {
     if (!this.canPlay('pulse')) return;
     const p = Math.max(0.5, Math.min(2.5, pitch));
-    this.playTone(520 * p, 620 * p, 0.06, 'sine', 0.06);
+    this.playTone(480 * p, 580 * p, 0.065, 'sine', 0.045);
   }
 }
 

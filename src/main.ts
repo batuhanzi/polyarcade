@@ -41,6 +41,7 @@ function renderRoute(): void {
       document.title = `${meta.title} · PolyArcade`;
       teardownCurrent = mountStage(appRoot!, meta, {
         onBack: () => navigate('#/'),
+        onSelectGame: (gameId) => navigate(`#/play/${gameId}`),
       });
       return;
     }

@@ -19,15 +19,24 @@ export const GAMES: readonly GameMeta[] = [
     controls: 'Drag anywhere to aim & shoot · Drag back or right-click to cancel · R to reset hole',
     scoreLabel: 'Strokes',
     lowerIsBetter: true,
-    formatScore: (s) => `${Math.round(s)} strokes`,
+    formatScore: (s) => String(Math.round(s)),
     accentColor: '#34d399',
-    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 96" fill="none">
-      <rect x="14" y="16" width="132" height="64" rx="10" stroke="currentColor" stroke-opacity="0.28" stroke-width="2"/>
-      <path d="M36 62 L84 26 L124 48" stroke="#34d399" stroke-width="2" stroke-dasharray="5 5"/>
-      <polygon points="84,48 94,58 84,68 74,58" fill="#fbbf24" fill-opacity="0.25" stroke="#fbbf24" stroke-width="2"/>
-      <circle cx="124" cy="48" r="8" stroke="#34d399" stroke-width="2.5"/>
-      <circle cx="124" cy="48" r="3" fill="#34d399"/>
-      <circle cx="36" cy="62" r="6" fill="currentColor"/>
+    sessionLength: '3–5 min',
+    controlHints: [
+      { keys: 'Drag', action: 'Aim & shoot slingshot putt' },
+      { keys: 'R-Click', action: 'Cancel shot (or drag back to start)' },
+      { keys: 'R', action: 'Reset current hole' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <rect x="14" y="14" width="152" height="72" rx="12" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-opacity="0.24" stroke-width="2"/>
+      <rect x="20" y="20" width="140" height="60" rx="8" stroke="currentColor" stroke-opacity="0.1" stroke-width="1"/>
+      <path class="thumb-anim-dash" d="M40 66 L90 26 L138 50" stroke="#34d399" stroke-width="2.2" stroke-dasharray="5 5" stroke-linecap="round"/>
+      <polygon class="thumb-anim-pulse" points="90,48 102,60 90,72 78,60" fill="#fbbf24" fill-opacity="0.22" stroke="#fbbf24" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="138" cy="50" r="9" fill="#34d399" fill-opacity="0.16" stroke="#34d399" stroke-width="2.2"/>
+      <circle cx="138" cy="50" r="3.5" fill="#34d399"/>
+      <path class="thumb-anim-flag" d="M138 41 V24 L151 29 L138 34" stroke="#34d399" stroke-width="1.8" fill="#34d399" fill-opacity="0.28" stroke-linejoin="round"/>
+      <circle class="thumb-anim-ball" cx="40" cy="66" r="6.5" fill="currentColor"/>
     </svg>`,
     load: () => import('../games/vector-putt/index'),
   },
@@ -40,12 +49,21 @@ export const GAMES: readonly GameMeta[] = [
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#fbbf24',
-    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 96" fill="none">
-      <path d="M40 16 V80 H120 V16" stroke="currentColor" stroke-opacity="0.3" stroke-width="2.5" stroke-linecap="round"/>
-      <line x1="40" y1="28" x2="120" y2="28" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="4 4"/>
-      <circle cx="62" cy="64" r="11" fill="#38bdf8" fill-opacity="0.25" stroke="#38bdf8" stroke-width="2"/>
-      <polygon points="94,48 110,74 78,74" fill="#fbbf24" fill-opacity="0.25" stroke="#fbbf24" stroke-width="2" stroke-linejoin="round"/>
-      <polygon points="80,22 87,34 73,34" fill="#a78bfa" fill-opacity="0.3" stroke="#a78bfa" stroke-width="2" stroke-linejoin="round"/>
+    sessionLength: '3–8 min',
+    controlHints: [
+      { keys: 'Mouse / A D', action: 'Position dropper horizontally' },
+      { keys: 'Click / Space', action: 'Drop next polygon into well' },
+      { keys: 'R', action: 'Restart well' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <path d="M44 14 V84 H136 V14" stroke="currentColor" stroke-opacity="0.3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="46" y1="30" x2="134" y2="30" stroke="#fb7185" stroke-opacity="0.85" stroke-width="1.6" stroke-dasharray="4 4"/>
+      <line x1="90" y1="22" x2="90" y2="66" stroke="#a78bfa" stroke-opacity="0.35" stroke-width="1.4" stroke-dasharray="3 4"/>
+      <circle cx="67" cy="67" r="12" fill="#38bdf8" fill-opacity="0.24" stroke="#38bdf8" stroke-width="2"/>
+      <polygon points="108,47 126,78 90,78" fill="#fbbf24" fill-opacity="0.24" stroke="#fbbf24" stroke-width="2" stroke-linejoin="round"/>
+      <polygon class="thumb-anim-drop" points="90,15 99,29 81,29" fill="#a78bfa" fill-opacity="0.32" stroke="#a78bfa" stroke-width="2" stroke-linejoin="round"/>
+      <circle class="thumb-anim-pulse" cx="108" cy="66" r="18" stroke="#fbbf24" stroke-opacity="0.32" stroke-width="1.4"/>
     </svg>`,
     load: () => import('../games/geo-merge/index'),
   },
@@ -58,14 +76,25 @@ export const GAMES: readonly GameMeta[] = [
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#38bdf8',
-    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 96" fill="none">
-      <circle cx="80" cy="48" r="24" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="4 4"/>
-      <circle cx="80" cy="48" r="9" fill="#38bdf8" fill-opacity="0.28" stroke="#38bdf8" stroke-width="2.5"/>
-      <circle cx="104" cy="48" r="4" fill="#22d3ee"/>
-      <circle cx="56" cy="48" r="4" fill="#22d3ee"/>
-      <polygon points="34,26 44,32 34,38" fill="#fb7185" fill-opacity="0.35" stroke="#fb7185" stroke-width="1.8"/>
-      <polygon points="126,60 116,66 126,72" fill="#fb7185" fill-opacity="0.35" stroke="#fb7185" stroke-width="1.8"/>
-      <rect x="116" y="20" width="12" height="12" transform="rotate(20 122 26)" fill="#fb923c" fill-opacity="0.3" stroke="#fb923c" stroke-width="1.8"/>
+    sessionLength: '5+ min',
+    controlHints: [
+      { keys: 'W A S D / ↑↓←→', action: 'Pilot ship through swarm' },
+      { keys: 'Mouse Follow', action: 'Toggle one-handed steering in HUD' },
+      { keys: '1 / 2 / 3', action: 'Pick level-up upgrade card' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <circle cx="90" cy="50" r="27" stroke="#38bdf8" stroke-opacity="0.38" stroke-width="1.5" stroke-dasharray="4 4"/>
+      <g class="thumb-anim-orbit">
+        <circle cx="117" cy="50" r="4.5" fill="#22d3ee"/>
+        <circle cx="63" cy="50" r="4.5" fill="#22d3ee"/>
+        <circle cx="90" cy="23" r="3.5" fill="#38bdf8"/>
+      </g>
+      <circle class="thumb-anim-pulse" cx="90" cy="50" r="10" fill="#38bdf8" fill-opacity="0.28" stroke="#38bdf8" stroke-width="2.4"/>
+      <polygon points="36,26 48,33 36,40" fill="#fb7185" fill-opacity="0.32" stroke="#fb7185" stroke-width="1.8" stroke-linejoin="round"/>
+      <polygon points="144,62 132,69 144,76" fill="#fb7185" fill-opacity="0.32" stroke="#fb7185" stroke-width="1.8" stroke-linejoin="round"/>
+      <rect x="130" y="18" width="13" height="13" rx="2" transform="rotate(20 136 24)" fill="#fb923c" fill-opacity="0.28" stroke="#fb923c" stroke-width="1.8"/>
+      <polygon points="42,74 49,64 56,74 49,84" fill="#a78bfa" fill-opacity="0.28" stroke="#a78bfa" stroke-width="1.8"/>
     </svg>`,
     load: () => import('../games/orbit-swarm/index'),
   },
@@ -75,14 +104,29 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Card',
     tagline: '36-card geometric deckbuilder with shape/color flushes and rule modifiers.',
     controls: 'Click up to 5 cards to form a hand · Play Hand or Discard · Shop between rounds',
-    scoreLabel: 'Best Chips',
+    scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#a78bfa',
-    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 96" fill="none">
-      <rect x="30" y="22" width="32" height="48" rx="6" transform="rotate(-10 46 46)" fill="#a78bfa" fill-opacity="0.18" stroke="#a78bfa" stroke-width="2"/>
-      <rect x="64" y="18" width="32" height="48" rx="6" fill="#38bdf8" fill-opacity="0.2" stroke="#38bdf8" stroke-width="2"/>
-      <rect x="98" y="22" width="32" height="48" rx="6" transform="rotate(10 114 46)" fill="#fb7185" fill-opacity="0.18" stroke="#fb7185" stroke-width="2"/>
-      <polygon points="80,32 90,42 80,52 70,42" fill="#38bdf8"/>
+    sessionLength: '5–10 min',
+    controlHints: [
+      { keys: 'Click Cards', action: 'Select up to 5 cards to score' },
+      { keys: 'Play / Discard', action: 'Score selected hand or redraw' },
+      { keys: 'Sort Pills', action: 'Order hand by value, shape, or color' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <g class="thumb-anim-card-l">
+        <rect x="34" y="24" width="36" height="52" rx="7" transform="rotate(-11 52 50)" fill="#a78bfa" fill-opacity="0.18" stroke="#a78bfa" stroke-width="2"/>
+        <circle cx="51" cy="50" r="6" fill="#a78bfa" fill-opacity="0.75"/>
+      </g>
+      <g class="thumb-anim-card-c">
+        <rect x="72" y="18" width="36" height="52" rx="7" fill="#38bdf8" fill-opacity="0.22" stroke="#38bdf8" stroke-width="2.2"/>
+        <polygon points="90,34 100,44 90,54 80,44" fill="#38bdf8"/>
+      </g>
+      <g class="thumb-anim-card-r">
+        <rect x="110" y="24" width="36" height="52" rx="7" transform="rotate(11 128 50)" fill="#fb7185" fill-opacity="0.18" stroke="#fb7185" stroke-width="2"/>
+        <polygon points="128,42 135,55 121,55" fill="#fb7185" fill-opacity="0.8"/>
+      </g>
     </svg>`,
     load: () => import('../games/polyhand/index'),
   },
@@ -92,16 +136,24 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Puzzle',
     tagline: 'Route colored laser beams with mirrors, splitters, and filters across infinite levels.',
     controls: 'Click rotatable tiles to turn 90° · Light every target with matching beam colors',
-    scoreLabel: 'Level',
-    formatScore: (s) => `Lv. ${Math.round(s)}`,
+    scoreLabel: 'Cleared',
+    formatScore: (s) => (s > 0 ? `Lv. ${Math.round(s)}` : '0'),
     accentColor: '#22d3ee',
-    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 96" fill="none">
-      <path d="M24 48 H72 V24 H132" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
-      <path d="M72 48 V72 H132" stroke="#f472b6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 4"/>
-      <line x1="64" y1="56" x2="80" y2="40" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-      <rect x="16" y="40" width="14" height="16" rx="3" fill="#22d3ee" fill-opacity="0.3" stroke="#22d3ee" stroke-width="2"/>
-      <circle cx="134" cy="24" r="7" fill="#22d3ee" fill-opacity="0.3" stroke="#22d3ee" stroke-width="2"/>
-      <circle cx="134" cy="72" r="7" fill="#f472b6" fill-opacity="0.3" stroke="#f472b6" stroke-width="2"/>
+    sessionLength: '2–5 min',
+    controlHints: [
+      { keys: 'Click Tile', action: 'Rotate mirror or splitter 90°' },
+      { keys: 'Match Colors', action: 'Route colored beams to matching targets' },
+      { keys: 'R', action: 'Reset current puzzle' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <path class="thumb-anim-dash" d="M30 50 H84 V24 H146" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-dasharray="10 5"/>
+      <path class="thumb-anim-dash" d="M84 50 V76 H146" stroke="#f472b6" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="7 5"/>
+      <rect x="72" y="38" width="24" height="24" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.6"/>
+      <line class="thumb-anim-mirror" x1="76" y1="58" x2="92" y2="42" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+      <rect x="18" y="41" width="16" height="18" rx="4" fill="#22d3ee" fill-opacity="0.28" stroke="#22d3ee" stroke-width="2"/>
+      <circle class="thumb-anim-pulse" cx="148" cy="24" r="8" fill="#22d3ee" fill-opacity="0.26" stroke="#22d3ee" stroke-width="2.2"/>
+      <circle class="thumb-anim-pulse" cx="148" cy="76" r="8" fill="#f472b6" fill-opacity="0.26" stroke="#f472b6" stroke-width="2.2"/>
     </svg>`,
     load: () => import('../games/circuit-pulse/index'),
   },
@@ -115,15 +167,22 @@ export const GAMES: readonly GameMeta[] = [
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
     accentColor: '#34d399',
-    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 96" fill="none">
-      <path d="M38 48 C58 48 58 28 78 28" stroke="#34d399" stroke-width="2.2"/>
-      <path d="M38 48 C58 48 58 68 78 68" stroke="#38bdf8" stroke-width="2.2"/>
-      <path d="M94 28 C108 28 108 48 122 48" stroke="#a78bfa" stroke-width="2.2"/>
-      <path d="M94 68 C108 68 108 48 122 48" stroke="#a78bfa" stroke-width="2.2"/>
-      <circle cx="30" cy="48" r="10" fill="#34d399" fill-opacity="0.25" stroke="#34d399" stroke-width="2"/>
-      <rect x="76" y="20" width="16" height="16" rx="4" fill="#38bdf8" fill-opacity="0.25" stroke="#38bdf8" stroke-width="2"/>
-      <rect x="76" y="60" width="16" height="16" rx="4" fill="#fbbf24" fill-opacity="0.25" stroke="#fbbf24" stroke-width="2"/>
-      <polygon points="130,36 142,48 130,60 118,48" fill="#a78bfa" fill-opacity="0.28" stroke="#a78bfa" stroke-width="2"/>
+    sessionLength: 'Idle',
+    controlHints: [
+      { keys: 'Click Grid', action: 'Place selected node' },
+      { keys: 'Drag / Click→Click', action: 'Connect directed wire (no loops)' },
+      { keys: 'R-Click / Del', action: 'Remove node or wire (100% refund)' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <path class="thumb-anim-dash" d="M44 50 C66 50 66 28 88 28" stroke="#34d399" stroke-width="2.2" stroke-dasharray="6 4"/>
+      <path class="thumb-anim-dash" d="M44 50 C66 50 66 72 88 72" stroke="#38bdf8" stroke-width="2.2" stroke-dasharray="6 4"/>
+      <path class="thumb-anim-dash" d="M104 28 C120 28 120 50 134 50" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="6 4"/>
+      <path class="thumb-anim-dash" d="M104 72 C120 72 120 50 134 50" stroke="#a78bfa" stroke-width="2.2" stroke-dasharray="6 4"/>
+      <circle class="thumb-anim-pulse" cx="34" cy="50" r="11" fill="#34d399" fill-opacity="0.24" stroke="#34d399" stroke-width="2.2"/>
+      <rect x="86" y="20" width="17" height="17" rx="4" fill="#38bdf8" fill-opacity="0.24" stroke="#38bdf8" stroke-width="2"/>
+      <rect x="86" y="63" width="17" height="17" rx="4" fill="#fbbf24" fill-opacity="0.24" stroke="#fbbf24" stroke-width="2"/>
+      <polygon class="thumb-anim-pulse" points="144,37 157,50 144,63 131,50" fill="#a78bfa" fill-opacity="0.28" stroke="#a78bfa" stroke-width="2.2" stroke-linejoin="round"/>
     </svg>`,
     load: () => import('../games/node-flow/index'),
   },
@@ -136,12 +195,19 @@ export const GAMES: readonly GameMeta[] = [
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#fb7185',
-    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 96" fill="none">
-      <polyline points="28,70 76,22 128,62" stroke="#fb7185" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="28" cy="70" r="8" fill="#38bdf8" fill-opacity="0.3" stroke="#38bdf8" stroke-width="2.2"/>
-      <polygon points="76,13 85,22 76,31 67,22" fill="#fbbf24" fill-opacity="0.3" stroke="#fbbf24" stroke-width="2"/>
-      <polygon points="128,53 137,62 128,71 119,62" fill="#34d399" fill-opacity="0.3" stroke="#34d399" stroke-width="2"/>
-      <circle cx="102" cy="36" r="6" stroke="#fb7185" stroke-width="2" stroke-dasharray="3 2"/>
+    sessionLength: '60 sec',
+    controlHints: [
+      { keys: 'Hold & Drag', action: 'Slow-motion aim (1.5s cap)' },
+      { keys: 'Release', action: 'Launch high-speed ricochet dash' },
+      { keys: '×3+ Chain', action: 'Slice targets in one dash for +time' },
+      { keys: 'R / Esc', action: 'Restart run / Pause' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <polyline class="thumb-anim-dash" points="32,74 86,24 142,64" stroke="#fb7185" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 5"/>
+      <circle class="thumb-anim-ball" cx="32" cy="74" r="8.5" fill="#38bdf8" fill-opacity="0.28" stroke="#38bdf8" stroke-width="2.2"/>
+      <polygon class="thumb-anim-pulse" points="86,13 96,24 86,35 76,24" fill="#fbbf24" fill-opacity="0.28" stroke="#fbbf24" stroke-width="2"/>
+      <polygon class="thumb-anim-pulse" points="142,53 152,64 142,75 132,64" fill="#34d399" fill-opacity="0.28" stroke="#34d399" stroke-width="2"/>
+      <circle cx="114" cy="40" r="6.5" stroke="#fb7185" stroke-width="2" stroke-dasharray="3 2.5"/>
     </svg>`,
     load: () => import('../games/ricochet-dash/index'),
   },
@@ -154,4 +220,13 @@ export function getGameById(id: string): GameMeta | undefined {
 export function formatGameScore(meta: GameMeta, score: number | null): string {
   if (score === null || !Number.isFinite(score)) return '—';
   return meta.formatScore ? meta.formatScore(score) : formatInteger(score);
+}
+
+export function formatBestWithUnit(meta: GameMeta, score: number | null): string {
+  if (score === null || !Number.isFinite(score)) return '—';
+  if (meta.id === 'vector-putt') {
+    const n = Math.round(score);
+    return `${n} ${n === 1 ? 'stroke' : 'strokes'}`;
+  }
+  return formatGameScore(meta, score);
 }

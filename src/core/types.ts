@@ -2,6 +2,11 @@ export type GameGenre = 'Arcade' | 'Puzzle' | 'Physics' | 'Card' | 'Idle';
 
 export type ThemeMode = 'dark' | 'light';
 
+export interface ControlHint {
+  readonly keys: string;
+  readonly action: string;
+}
+
 export interface ThemePalette {
   mode: ThemeMode;
   bg: string;
@@ -73,6 +78,8 @@ export interface GameMeta {
   allowBackgroundProgress?: boolean;
   formatScore?: (score: number) => string;
   accentColor: string;
+  sessionLength?: string;
+  controlHints?: readonly ControlHint[];
   thumbnailSvg: string;
   load: () => Promise<{ createGame: (ctx: GameContext) => GameInstance }>;
 }

@@ -1,14 +1,28 @@
 import { audio } from '../core/audio';
-import { formatGameScore } from '../core/registry';
+import { formatBestWithUnit, formatGameScore, GAMES } from '../core/registry';
 import { storage } from '../core/storage';
 import { themeManager } from '../core/theme';
 import type { GameContext, GameInstance, GameMeta } from '../core/types';
 
 export interface StageOptions {
   onBack: () => void;
+  onSelectGame: (gameId: string) => void;
 }
 
+type PopoverKind = 'none' | 'switcher' | 'controls';
+
 let activeMountToken = 0;
+
+const ICON_BACK = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>`;
+const ICON_CARET = `<svg class="stage-switcher-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
+const ICON_HELP = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.2-2.5 3.6"/><circle cx="12" cy="17.2" r="0.8" fill="currentColor"/></svg>`;
+const ICON_RESTART = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
+const ICON_PAUSE = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`;
+const ICON_PLAY = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="7 5 19 12 7 19 7 5"/></svg>`;
+const ICON_SOUND_OFF = `<svg class="icon-svg icon-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>`;
+const ICON_SOUND_ON = `<svg class="icon-svg icon-sound is-unmuted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path class="sound-wave sound-wave-1" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="sound-wave sound-wave-2" d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>`;
+const ICON_MOON = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
+const ICON_SUN = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -29,35 +43,122 @@ export function mountStage(
   const token = ++activeMountToken;
   let disposed = false;
   let paused = false;
+  let activePopover: PopoverKind = 'none';
+  let pausedBeforePopover: boolean | null = null;
   let instance: GameInstance | null = null;
+  let lastScoreText: string | null = null;
+  let bestPulseTimer: number | null = null;
+
+  // Track played status for Portal stats & Surprise Me
+  storage.recordPlayed(meta.id);
 
   const shell = document.createElement('div');
   shell.className = 'stage-shell';
 
-  // Top Bar
+  // Top Bar (z-index: 50, overflow: visible)
   const header = document.createElement('header');
   header.className = 'stage-header';
 
+  // Left: Back + 1-Click Game Switcher
   const left = document.createElement('div');
   left.className = 'stage-header-left';
 
   const backBtn = document.createElement('button');
   backBtn.type = 'button';
   backBtn.className = 'arcade-btn arcade-btn-sm';
-  backBtn.textContent = '← Arcade';
+  backBtn.innerHTML = `${ICON_BACK}<span class="stage-back-label">Arcade</span>`;
+  backBtn.setAttribute('aria-label', 'Back to Arcade catalog');
+  backBtn.title = 'Back to Arcade';
 
-  const titleGroup = document.createElement('div');
-  titleGroup.className = 'stage-title-group';
-  const titleEl = document.createElement('h1');
-  titleEl.className = 'stage-title';
-  titleEl.textContent = meta.title;
+  const switcherWrap = document.createElement('div');
+  switcherWrap.className = 'stage-switcher-wrap';
+
+  const switcherBtn = document.createElement('button');
+  switcherBtn.type = 'button';
+  switcherBtn.className = 'stage-switcher-btn';
+  switcherBtn.setAttribute('aria-haspopup', 'menu');
+  switcherBtn.setAttribute('aria-expanded', 'false');
+  switcherBtn.setAttribute('aria-label', `Switch game (current: ${meta.title})`);
+  switcherBtn.title = 'Switch game';
+
+  const accentDot = document.createElement('span');
+  accentDot.className = 'stage-accent-dot';
+  accentDot.style.background = meta.accentColor;
+
+  const titleSpan = document.createElement('span');
+  titleSpan.className = 'stage-switcher-title';
+  titleSpan.textContent = meta.title;
+
+  switcherBtn.append(accentDot, titleSpan);
+  switcherBtn.insertAdjacentHTML('beforeend', ICON_CARET);
+
+  const switcherMenu = document.createElement('div');
+  switcherMenu.className = 'stage-switcher-menu';
+  switcherMenu.setAttribute('role', 'menu');
+  switcherMenu.setAttribute('aria-label', 'Switch game');
+  switcherMenu.hidden = true;
+
+  const renderSwitcherItems = (): void => {
+    switcherMenu.replaceChildren();
+    for (const g of GAMES) {
+      const isCurrent = g.id === meta.id;
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = `stage-switcher-item${isCurrent ? ' is-active' : ''}`;
+      item.setAttribute('role', 'menuitem');
+      item.setAttribute('aria-current', isCurrent ? 'true' : 'false');
+
+      const itemLeft = document.createElement('span');
+      itemLeft.className = 'stage-switcher-item-left';
+      const dot = document.createElement('span');
+      dot.className = 'stage-accent-dot';
+      dot.style.background = g.accentColor;
+      const nameWrap = document.createElement('span');
+      const nameEl = document.createElement('div');
+      nameEl.className = 'stage-switcher-item-name';
+      nameEl.textContent = g.title;
+      const genreSmall = document.createElement('div');
+      genreSmall.className = 'stage-switcher-item-genre';
+      genreSmall.textContent = g.genre;
+      nameWrap.append(nameEl, genreSmall);
+      itemLeft.append(dot, nameWrap);
+
+      const itemRight = document.createElement('span');
+      itemRight.className = 'stage-switcher-item-right';
+      const bestEl = document.createElement('span');
+      bestEl.className = 'stage-switcher-item-best';
+      bestEl.textContent = formatBestWithUnit(g, storage.getBest(g.id));
+      const checkEl = document.createElement('span');
+      checkEl.className = 'stage-switcher-check';
+      checkEl.textContent = isCurrent ? '✓' : '';
+      itemRight.append(bestEl, checkEl);
+
+      item.append(itemLeft, itemRight);
+      item.addEventListener('click', () => {
+        item.blur();
+        audio.playClick();
+        if (isCurrent) {
+          // Clicking already-active game is a clean no-op without remounting
+          closePopover();
+          return;
+        }
+        closePopover();
+        opts.onSelectGame(g.id);
+      });
+
+      switcherMenu.append(item);
+    }
+  };
+
+  switcherWrap.append(switcherBtn, switcherMenu);
+
   const genreEl = document.createElement('span');
   genreEl.className = 'stage-genre-tag';
   genreEl.textContent = meta.genre;
-  titleGroup.append(titleEl, genreEl);
-  left.append(backBtn, titleGroup);
 
-  // Score & Best HUD
+  left.append(backBtn, switcherWrap, genreEl);
+
+  // Center: Live Score & Formatted Best HUD
   const center = document.createElement('div');
   center.className = 'stage-header-center';
 
@@ -86,51 +187,88 @@ export function mountStage(
 
   center.append(scorePill, bestPill);
 
-  // Right Controls
+  // Right: Icon-Driven Controls
   const right = document.createElement('div');
   right.className = 'stage-header-right';
 
+  const controlsWrap = document.createElement('div');
+  controlsWrap.className = 'stage-controls-wrap';
+
   const helpBtn = document.createElement('button');
   helpBtn.type = 'button';
-  helpBtn.className = 'arcade-btn arcade-btn-sm';
-  helpBtn.textContent = '?';
-  helpBtn.title = 'Toggle controls hint';
-  helpBtn.setAttribute('aria-label', 'Toggle controls hint');
+  helpBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
+  helpBtn.innerHTML = ICON_HELP;
+  helpBtn.setAttribute('aria-label', 'Show controls');
+  helpBtn.setAttribute('aria-haspopup', 'dialog');
+  helpBtn.setAttribute('aria-expanded', 'false');
+  helpBtn.title = 'Controls (?)';
+
+  const controlsPopover = document.createElement('div');
+  controlsPopover.className = 'arcade-controls-popover';
+  controlsPopover.setAttribute('role', 'dialog');
+  controlsPopover.setAttribute('aria-label', `${meta.title} controls`);
+  controlsPopover.hidden = true;
+
+  const controlsHeader = document.createElement('div');
+  controlsHeader.className = 'arcade-controls-header';
+  const controlsTitle = document.createElement('h3');
+  controlsTitle.className = 'arcade-controls-title';
+  controlsTitle.textContent = `${meta.title} Controls`;
+  const controlsCloseBtn = document.createElement('button');
+  controlsCloseBtn.type = 'button';
+  controlsCloseBtn.className = 'arcade-btn arcade-btn-sm';
+  controlsCloseBtn.textContent = 'Esc';
+  controlsCloseBtn.setAttribute('aria-label', 'Close controls');
+  controlsHeader.append(controlsTitle, controlsCloseBtn);
+
+  const controlsList = document.createElement('ul');
+  controlsList.className = 'arcade-controls-list';
+  const hints =
+    meta.controlHints && meta.controlHints.length > 0
+      ? meta.controlHints
+      : [{ keys: 'Play', action: meta.controls }];
+
+  for (const hint of hints) {
+    const row = document.createElement('li');
+    row.className = 'arcade-controls-row';
+    const kbd = document.createElement('kbd');
+    kbd.className = 'arcade-kbd';
+    kbd.textContent = hint.keys;
+    const action = document.createElement('span');
+    action.className = 'arcade-controls-action';
+    action.textContent = hint.action;
+    row.append(kbd, action);
+    controlsList.append(row);
+  }
+  controlsPopover.append(controlsHeader, controlsList);
+  controlsWrap.append(helpBtn, controlsPopover);
 
   const restartBtn = document.createElement('button');
   restartBtn.type = 'button';
-  restartBtn.className = 'arcade-btn arcade-btn-sm';
-  restartBtn.textContent = 'Restart';
+  restartBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
+  restartBtn.innerHTML = ICON_RESTART;
+  restartBtn.setAttribute('aria-label', 'Restart game');
   restartBtn.title = 'Restart (R)';
 
   const pauseBtn = document.createElement('button');
   pauseBtn.type = 'button';
-  pauseBtn.className = 'arcade-btn arcade-btn-sm';
-  pauseBtn.textContent = 'Pause';
-  pauseBtn.title = 'Pause / Resume (P or Esc)';
+  pauseBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
 
   const muteBtn = document.createElement('button');
   muteBtn.type = 'button';
-  muteBtn.className = 'arcade-btn arcade-btn-sm';
+  muteBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
 
   const themeBtn = document.createElement('button');
   themeBtn.type = 'button';
-  themeBtn.className = 'arcade-btn arcade-btn-sm';
+  themeBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
 
-  right.append(helpBtn, restartBtn, pauseBtn, muteBtn, themeBtn);
+  right.append(controlsWrap, restartBtn, pauseBtn, muteBtn, themeBtn);
   header.append(left, center, right);
 
-  // Controls Hint Bar
-  const controlsBar = document.createElement('div');
-  controlsBar.className = 'stage-controls-bar';
-  controlsBar.hidden = true;
-  const controlsText = document.createElement('span');
-  controlsText.textContent = `Controls: ${meta.controls}`;
-  const closeControlsBtn = document.createElement('button');
-  closeControlsBtn.type = 'button';
-  closeControlsBtn.className = 'arcade-btn arcade-btn-sm';
-  closeControlsBtn.textContent = 'Hide';
-  controlsBar.append(controlsText, closeControlsBtn);
+  // Transparent click-capture backdrop for popovers (z-index: 45)
+  const popoverBackdrop = document.createElement('div');
+  popoverBackdrop.className = 'stage-popover-backdrop';
+  popoverBackdrop.hidden = true;
 
   // Viewport + Locked Game Container + Shell Overlays
   const viewport = document.createElement('div');
@@ -176,21 +314,85 @@ export function mountStage(
   pauseOverlay.append(pauseModal);
 
   viewport.append(container, loadingOverlay, pauseOverlay);
-  shell.append(header, controlsBar, viewport);
+  shell.append(header, popoverBackdrop, viewport);
   root.replaceChildren(shell);
 
   // Sync UI Helpers
   const syncToggles = (): void => {
     const muted = audio.isMuted();
-    muteBtn.textContent = muted ? 'Muted' : 'Sound';
+    muteBtn.innerHTML = muted ? ICON_SOUND_OFF : ICON_SOUND_ON;
     muteBtn.setAttribute('aria-pressed', String(!muted));
+    muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+    muteBtn.title = muted ? 'Sound Off (click to unmute)' : 'Sound On (click to mute)';
+
     const mode = themeManager.getMode();
-    themeBtn.textContent = mode === 'dark' ? 'Dark' : 'Light';
-    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    themeBtn.innerHTML = mode === 'dark' ? ICON_MOON : ICON_SUN;
+    themeBtn.setAttribute('aria-label', 'Toggle color theme');
+    themeBtn.title = mode === 'dark' ? 'Theme: Dark Slate (click for Daylight)' : 'Theme: Daylight (click for Dark Slate)';
+
+    pauseBtn.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
+    pauseBtn.classList.toggle('is-active', paused);
+    pauseBtn.setAttribute('aria-pressed', String(paused));
+    pauseBtn.setAttribute('aria-label', paused ? 'Resume game' : 'Pause game');
+    pauseBtn.title = paused ? 'Resume (P / Esc)' : 'Pause (P / Esc)';
+  };
+
+  const syncPopoverDom = (): void => {
+    const switcherOpen = activePopover === 'switcher';
+    const controlsOpen = activePopover === 'controls';
+
+    switcherMenu.hidden = !switcherOpen;
+    switcherBtn.classList.toggle('is-open', switcherOpen);
+    switcherBtn.setAttribute('aria-expanded', String(switcherOpen));
+
+    controlsPopover.hidden = !controlsOpen;
+    helpBtn.classList.toggle('is-active', controlsOpen);
+    helpBtn.setAttribute('aria-expanded', String(controlsOpen));
+
+    popoverBackdrop.hidden = activePopover === 'none';
+  };
+
+  const closePopover = (restoreGame = true): void => {
+    if (activePopover === 'none') return;
+    activePopover = 'none';
+    syncPopoverDom();
+
+    const wasPausedBefore = pausedBeforePopover;
+    pausedBeforePopover = null;
+
+    if (restoreGame && !disposed && instance && wasPausedBefore === false && !paused) {
+      instance.resume();
+    }
+  };
+
+  const togglePopover = (kind: Exclude<PopoverKind, 'none'>): void => {
+    if (disposed) return;
+    if (activePopover === kind) {
+      closePopover(true);
+      return;
+    }
+
+    if (kind === 'switcher') {
+      renderSwitcherItems();
+    }
+
+    // Auto-pause active game on opening first popover (without showing pause modal)
+    if (activePopover === 'none') {
+      pausedBeforePopover = paused;
+      if (!paused && instance) {
+        instance.pause();
+      }
+    }
+
+    activePopover = kind;
+    syncPopoverDom();
   };
 
   const setPaused = (nextPaused: boolean): void => {
     if (!instance || disposed) return;
+    if (activePopover !== 'none') {
+      closePopover(false);
+    }
     if (paused === nextPaused) return;
     paused = nextPaused;
     pauseOverlay.hidden = !paused;
@@ -204,6 +406,9 @@ export function mountStage(
 
   const triggerRestart = (): void => {
     if (!instance || disposed) return;
+    if (activePopover !== 'none') {
+      closePopover(false);
+    }
     if (paused) {
       paused = false;
       pauseOverlay.hidden = true;
@@ -213,39 +418,44 @@ export function mountStage(
   };
 
   // Button wiring with mandatory .blur() hygiene
-  const wireHeaderBtn = (btn: HTMLButtonElement, fn: () => void): void => {
+  const wireBtn = (btn: HTMLButtonElement, fn: () => void): void => {
     btn.addEventListener('click', () => {
       btn.blur();
       fn();
     });
   };
 
-  wireHeaderBtn(backBtn, () => {
+  wireBtn(backBtn, () => {
     audio.playClick();
     opts.onBack();
   });
 
-  wireHeaderBtn(helpBtn, () => {
+  wireBtn(switcherBtn, () => {
     audio.playClick();
-    controlsBar.hidden = !controlsBar.hidden;
+    togglePopover('switcher');
   });
 
-  wireHeaderBtn(closeControlsBtn, () => {
+  wireBtn(helpBtn, () => {
     audio.playClick();
-    controlsBar.hidden = true;
+    togglePopover('controls');
   });
 
-  wireHeaderBtn(restartBtn, () => {
+  wireBtn(controlsCloseBtn, () => {
+    audio.playClick();
+    closePopover(true);
+  });
+
+  wireBtn(restartBtn, () => {
     audio.playClick();
     triggerRestart();
   });
 
-  wireHeaderBtn(pauseBtn, () => {
+  wireBtn(pauseBtn, () => {
     audio.playClick();
     setPaused(!paused);
   });
 
-  wireHeaderBtn(muteBtn, () => {
+  wireBtn(muteBtn, () => {
     audio.toggleMute();
     if (!audio.isMuted()) {
       audio.playClick();
@@ -253,30 +463,40 @@ export function mountStage(
     syncToggles();
   });
 
-  wireHeaderBtn(themeBtn, () => {
+  wireBtn(themeBtn, () => {
     themeManager.toggle();
     audio.playClick();
     syncToggles();
   });
 
-  wireHeaderBtn(resumeOverlayBtn, () => {
+  wireBtn(resumeOverlayBtn, () => {
     audio.playClick();
     setPaused(false);
   });
 
-  wireHeaderBtn(restartOverlayBtn, () => {
+  wireBtn(restartOverlayBtn, () => {
     audio.playClick();
     triggerRestart();
   });
 
-  wireHeaderBtn(backOverlayBtn, () => {
+  wireBtn(backOverlayBtn, () => {
     audio.playClick();
     opts.onBack();
   });
 
-  syncToggles();
+  // Transparent backdrop swallows outside pointerdown/click so game canvas never receives it
+  const onBackdropDismiss = (e: Event): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    closePopover(true);
+  };
+  popoverBackdrop.addEventListener('pointerdown', onBackdropDismiss);
+  popoverBackdrop.addEventListener('click', onBackdropDismiss);
 
-  // Keyboard hygiene
+  syncToggles();
+  syncPopoverDom();
+
+  // Keyboard hygiene & Esc precedence
   const onKeyDown = (e: KeyboardEvent): void => {
     if (disposed) return;
     if (isEditableElement(e.target)) return;
@@ -291,7 +511,23 @@ export function mountStage(
       e.preventDefault();
     }
 
-    if (e.code === 'Escape' || e.code === 'KeyP') {
+    // Esc closes any open popover FIRST before toggling Pause
+    if (e.code === 'Escape') {
+      if (!e.repeat) {
+        if (activePopover !== 'none') {
+          e.preventDefault();
+          closePopover(true);
+          return;
+        }
+        if (instance) {
+          e.preventDefault();
+          setPaused(!paused);
+        }
+      }
+      return;
+    }
+
+    if (e.code === 'KeyP') {
       if (!e.repeat && instance) {
         e.preventDefault();
         setPaused(!paused);
@@ -299,13 +535,15 @@ export function mountStage(
       return;
     }
 
+    // Block KeyR while any header popover is open
     if (
       e.code === 'KeyR' &&
       !e.repeat &&
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&
-      instance
+      instance &&
+      activePopover === 'none'
     ) {
       e.preventDefault();
       triggerRestart();
@@ -317,8 +555,13 @@ export function mountStage(
   // Visibility Auto-Pause
   const onVisibilityChange = (): void => {
     if (disposed || !instance) return;
-    if (document.hidden && !meta.allowBackgroundProgress && !paused) {
-      setPaused(true);
+    if (document.hidden && !meta.allowBackgroundProgress) {
+      if (activePopover !== 'none') {
+        closePopover(false);
+      }
+      if (!paused) {
+        setPaused(true);
+      }
     }
   };
 
@@ -351,7 +594,14 @@ export function mountStage(
     getTheme: () => themeManager.getPalette(),
     onScoreUpdate: (score: number, sublabel?: string) => {
       if (disposed) return;
-      scoreValEl.textContent = formatGameScore(meta, score);
+      const formatted = formatGameScore(meta, score);
+      if (lastScoreText !== null && formatted !== lastScoreText) {
+        scoreValEl.classList.remove('is-pop');
+        void scoreValEl.offsetWidth;
+        scoreValEl.classList.add('is-pop');
+      }
+      lastScoreText = formatted;
+      scoreValEl.textContent = formatted;
       if (sublabel) {
         scoreSubEl.textContent = sublabel;
         scoreSubEl.hidden = false;
@@ -368,6 +618,18 @@ export function mountStage(
       );
       if (!disposed) {
         bestValEl.textContent = formatGameScore(meta, storage.getBest(meta.id));
+        if (isNewBest) {
+          bestPill.classList.remove('is-new-best');
+          void bestPill.offsetWidth;
+          bestPill.classList.add('is-new-best');
+          if (bestPulseTimer !== null) {
+            window.clearTimeout(bestPulseTimer);
+          }
+          bestPulseTimer = window.setTimeout(() => {
+            bestPill.classList.remove('is-new-best');
+            bestPulseTimer = null;
+          }, 950);
+        }
       }
       return isNewBest;
     },
@@ -387,7 +649,9 @@ export function mountStage(
       if (rect.width > 0 && rect.height > 0) {
         instance.resize?.(Math.floor(rect.width), Math.floor(rect.height));
       }
-      if (document.hidden && !meta.allowBackgroundProgress) {
+      if (activePopover !== 'none') {
+        instance.pause();
+      } else if (document.hidden && !meta.allowBackgroundProgress) {
         setPaused(true);
       }
     })
@@ -401,8 +665,14 @@ export function mountStage(
   // Teardown
   return () => {
     disposed = true;
+    if (bestPulseTimer !== null) {
+      window.clearTimeout(bestPulseTimer);
+      bestPulseTimer = null;
+    }
     window.removeEventListener('keydown', onKeyDown);
     document.removeEventListener('visibilitychange', onVisibilityChange);
+    popoverBackdrop.removeEventListener('pointerdown', onBackdropDismiss);
+    popoverBackdrop.removeEventListener('click', onBackdropDismiss);
     resizeObserver.disconnect();
     unsubTheme();
     unsubAudio();

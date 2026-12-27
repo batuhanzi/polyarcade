@@ -86,4 +86,61 @@ describe('StorageManager', () => {
     store.clearState('node-flow');
     expect(store.loadState('node-flow', { pulses: 0 })).toEqual({ pulses: 0 });
   });
+
+  it('records played games in recency order, deduplicates, and caps list', () => {
+    const store = new StorageManager(new MemoryStorage(), 'test');
+
+    expect(store.getRecentGameIds()).toEqual([]);
+
+    store.recordPlayed('vector-putt');
+    store.recordPlayed('polyhand');
+    store.recordPlayed('geo-merge');
+    expect(store.getRecentGameIds()).toEqual(['geo-merge', 'polyhand', 'vector-putt']);
+
+    // Replaying an earlier game moves it to front without duplicates
+    store.recordPlayed('vector-putt');
+    expect(store.getRecentGameIds()).toEqual(['vector-putt', 'geo-merge', 'polyhand']);
+    expect(store.getRecentGameIds(2)).toEqual(['vector-putt', 'geo-merge']);
+    expect(store.getRecentGameIds(0)).toEqual([]);
+
+    // Cap enforcement (>24 unique ids)
+    for (let i = 0; i < 30; i++) {
+      store.recordPlayed(`game-${i}`);
+    }
+    expect(store.getRecentGameIds(50).length).toBeLessThanOrEqual(24);
+    expect(store.getRecentGameIds(1)).toEqual(['game-29']);
+  });
+
+  it('recovers cleanly if recentGames preference contains corrupt data', () => {
+    const raw = new MemoryStorage();
+    raw.setItem('test:v1:pref:recentGames', JSON.stringify({ v: 1, data: 'not-an-array' }));
+    const store = new StorageManager(raw, 'test');
+
+    expect(store.getRecentGameIds()).toEqual([]);
+    store.recordPlayed('circuit-pulse');
+    expect(store.getRecentGameIds()).toEqual(['circuit-pulse']);
+  });
+
+  it('computes accurate portal stats summary across played and best games', () => {
+    const store = new StorageManager(new MemoryStorage(), 'test');
+    const allIds = ['vector-putt', 'geo-merge', 'polyhand', 'node-flow'];
+
+    expect(store.getStatsSummary(allIds)).toEqual({
+      playedCount: 0,
+      bestCount: 0,
+      totalGames: 4,
+    });
+
+    store.recordPlayed('vector-putt');
+    store.recordPlayed('polyhand');
+    store.submitBest('polyhand', 1200);
+    // Best recorded even without explicit recordPlayed counts as played too
+    store.submitBest('node-flow', 45);
+
+    expect(store.getStatsSummary(allIds)).toEqual({
+      playedCount: 3,
+      bestCount: 2,
+      totalGames: 4,
+    });
+  });
 });
