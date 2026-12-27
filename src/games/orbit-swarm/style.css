@@ -1,4 +1,4 @@
-/* Orbit Swarm — Scoped Styles (.os-*) */
+/* Orbit Swarm — Elevated Geometric Studio Styles (.os-*) */
 
 .os-root {
   position: relative;
@@ -12,8 +12,8 @@
 .os-hud-top {
   position: absolute;
   top: 12px;
-  left: 12px;
-  right: 12px;
+  left: 14px;
+  right: 14px;
   z-index: 10;
   display: flex;
   align-items: flex-start;
@@ -26,44 +26,67 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 176px;
+  min-width: 196px;
 }
 
 .os-stat-card {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 11px;
-  border-radius: 10px;
-  background: var(--surface);
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--hud-surface);
   border: 1px solid var(--border);
-  opacity: 0.94;
+  box-shadow: var(--hud-shadow);
 }
 
 .os-hp-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   font-size: 0.78rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .os-hp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--ink-muted);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  font-size: 0.67rem;
+  font-weight: 750;
+}
+
+.os-hp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--success);
+  flex: none;
+  transition: background-color 160ms ease;
+}
+
+.os-hp-dot.is-mid {
+  background: var(--warning);
+}
+
+.os-hp-dot.is-low {
+  background: var(--danger);
 }
 
 .os-hp-text {
   color: var(--ink);
+  font-weight: 750;
 }
 
 .os-hp-track {
-  width: 160px;
-  height: 7px;
+  position: relative;
+  width: 176px;
+  height: 8px;
   border-radius: 999px;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -89,8 +112,11 @@
 .os-wave-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  font-size: 0.78rem;
+  padding-top: 2px;
+  border-top: 1px solid var(--border);
+  font-size: 0.76rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
@@ -98,6 +124,13 @@
 
 .os-wave-tag {
   color: var(--accent);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.os-timer-tag {
+  color: var(--ink);
+  font-weight: 750;
 }
 
 .os-hud-center {
@@ -112,13 +145,13 @@
 .os-boss-bar {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: min(320px, 100%);
-  padding: 7px 12px;
-  border-radius: 10px;
-  background: var(--surface);
+  gap: 5px;
+  width: min(340px, 100%);
+  padding: 8px 13px;
+  border-radius: 12px;
+  background: var(--hud-surface);
   border: 1px solid var(--danger);
-  opacity: 0.96;
+  box-shadow: var(--hud-shadow);
 }
 
 .os-boss-bar[hidden] {
@@ -131,8 +164,8 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 0.74rem;
-  font-weight: 750;
-  letter-spacing: 0.04em;
+  font-weight: 800;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--danger);
   font-variant-numeric: tabular-nums;
@@ -140,7 +173,7 @@
 
 .os-boss-track {
   width: 100%;
-  height: 7px;
+  height: 8px;
   border-radius: 999px;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -156,21 +189,23 @@
 }
 
 .os-banner {
-  padding: 5px 14px;
+  padding: 6px 15px;
   border-radius: 999px;
-  background: var(--surface);
+  background: var(--hud-surface);
   border: 1px solid var(--accent);
+  box-shadow: var(--hud-shadow);
   color: var(--ink);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   opacity: 0;
   transform: translateY(-6px);
   transition: opacity 180ms ease, transform 180ms ease;
 }
 
 .os-banner.is-visible {
-  opacity: 0.96;
+  opacity: 1;
   transform: translateY(0);
 }
 
@@ -186,19 +221,31 @@
   pointer-events: auto;
 }
 
+.os-follow-btn {
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  gap: 6px;
+}
+
+.os-follow-btn svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
 .os-follow-btn.is-active {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);
 }
 
-/* Bottom Strip: XP Bar + Active Weapon/Passive Badges */
+/* Bottom Studio Dock: Active Loadout Badges + XP Bar */
 
 .os-hud-bottom {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 10px;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
   z-index: 10;
   display: flex;
   flex-direction: column;
@@ -217,52 +264,66 @@
 .os-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 8px;
-  background: var(--surface);
+  gap: 6px;
+  padding: 4px 9px 4px 7px;
+  border-radius: 9px;
+  background: var(--hud-surface);
   border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-  opacity: 0.94;
 }
 
-.os-badge-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
+.os-badge-icon {
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
+}
+
+.os-badge-icon svg {
+  width: 15px;
+  height: 15px;
 }
 
 .os-badge-lv {
   color: var(--ink-muted);
-  font-weight: 650;
+  font-weight: 700;
+  font-size: 0.68rem;
+}
+
+.os-badge-lv.is-max {
+  color: var(--warning);
+  font-weight: 800;
 }
 
 .os-xp-wrap {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px 10px;
-  border-radius: 10px;
-  background: var(--surface);
+  gap: 11px;
+  padding: 6px 12px;
+  border-radius: 11px;
+  background: var(--hud-surface);
   border: 1px solid var(--border);
-  opacity: 0.94;
+  box-shadow: var(--hud-shadow);
 }
 
 .os-xp-level {
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 800;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
 .os-xp-track {
   flex: 1;
-  height: 7px;
+  height: 8px;
   border-radius: 999px;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -278,24 +339,29 @@
 }
 
 .os-xp-kills {
-  font-size: 0.72rem;
+  font-size: 0.73rem;
   font-weight: 700;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* Upgrade Draft Modal */
+/* Upgraded 3-Card Upgrade Draft Modal */
 
 .os-draft-modal {
-  max-width: 660px;
-  padding: 22px 20px;
+  max-width: 700px;
+  padding: 22px 22px 20px;
 }
 
 .os-draft-sub {
   margin: 0 0 16px;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .os-draft-grid {
@@ -310,20 +376,22 @@
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  gap: 8px;
-  padding: 14px 13px;
-  border-radius: 12px;
+  gap: 9px;
+  padding: 15px 14px 13px;
+  border-radius: 13px;
   border: 1px solid var(--border);
+  border-top: 3px solid var(--os-card-accent, var(--accent));
   background: var(--surface-alt);
   color: var(--ink);
   cursor: pointer;
-  transition: transform 110ms ease, border-color 120ms ease, background-color 120ms ease;
+  transition: transform 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 
 .os-upgrade-card:hover,
 .os-upgrade-card:focus-visible {
-  transform: translateY(-2px);
-  border-color: var(--accent);
+  transform: translateY(-3px);
+  border-color: var(--os-card-accent, var(--accent));
+  box-shadow: var(--hud-shadow);
   outline: none;
 }
 
@@ -336,36 +404,20 @@
 }
 
 .os-upgrade-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--os-card-accent, var(--border));
   flex: none;
 }
 
 .os-upgrade-icon svg {
-  width: 22px;
-  height: 22px;
-}
-
-.os-key-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--ink-muted);
-  font-size: 0.72rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
+  width: 24px;
+  height: 24px;
 }
 
 .os-upgrade-title-row {
@@ -377,18 +429,18 @@
 }
 
 .os-upgrade-name {
-  font-size: 0.95rem;
+  font-size: 0.96rem;
   font-weight: 750;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--ink);
 }
 
 .os-upgrade-tier {
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: var(--bg);
   border: 1px solid var(--border);
@@ -402,21 +454,61 @@
   color: var(--success);
 }
 
+.os-upgrade-tier.is-max {
+  background: var(--accent-soft);
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
 .os-upgrade-desc {
   margin: 0;
   font-size: 0.8rem;
-  line-height: 1.4;
+  line-height: 1.42;
   color: var(--ink-muted);
 }
 
-.os-upgrade-cat {
+.os-upgrade-footer {
   margin-top: auto;
-  padding-top: 4px;
-  font-size: 0.68rem;
-  font-weight: 700;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.os-upgrade-cat {
+  font-size: 0.66rem;
+  font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ink-muted);
+}
+
+.os-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.os-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.os-pip.is-filled {
+  border-color: var(--os-card-accent, var(--accent));
+  background: var(--os-card-accent, var(--accent));
+}
+
+.os-pip.is-next {
+  border-color: var(--os-card-accent, var(--accent));
+  background: var(--os-card-accent, var(--accent));
+  opacity: 0.45;
 }
 
 /* Result Stats Grid (Victory / Game Over) */
@@ -430,7 +522,7 @@
 }
 
 .os-result-stat {
-  padding: 8px 10px;
+  padding: 9px 11px;
   border-radius: 10px;
   background: var(--surface-alt);
   border: 1px solid var(--border);
@@ -440,8 +532,8 @@
 }
 
 .os-result-stat-label {
-  font-size: 0.68rem;
-  font-weight: 700;
+  font-size: 0.67rem;
+  font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--ink-muted);
@@ -460,6 +552,26 @@
   }
 
   .os-hp-track {
-    width: 120px;
+    width: 124px;
+  }
+
+  .os-hud-left {
+    min-width: 148px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .os-hp-fill,
+  .os-hp-dot,
+  .os-boss-fill,
+  .os-banner,
+  .os-xp-fill,
+  .os-upgrade-card {
+    transition: none;
+  }
+
+  .os-upgrade-card:hover,
+  .os-upgrade-card:focus-visible {
+    transform: none;
   }
 }

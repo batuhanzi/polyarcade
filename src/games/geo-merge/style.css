@@ -1,5 +1,248 @@
-/* Scoped styles for Geo Merge (.gm-* prefix) */
+/* Scoped styles for Geo Merge (.gm-* prefix) — Elevated Geometric Studio */
 
+/* Floating HUD Sidebar (Next-Shape + 8-Tier Evolution) aligned to canvas well */
+.gm-sidebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  pointer-events: none;
+  transform-origin: top left;
+  will-change: transform;
+}
+
+.gm-card {
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--hud-shadow);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+.gm-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 13px 6px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.gm-card-title {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.gm-card-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Next-Shape Preview Card */
+.gm-next-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.gm-next-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px 12px;
+  gap: 6px;
+}
+
+.gm-next-preview {
+  width: 62px;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.gm-next-name {
+  font-size: 0.85rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.gm-cooldown-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.gm-cooldown-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: left center;
+  background: var(--accent);
+}
+
+/* 8-Tier Evolution Ladder Card */
+.gm-evo-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gm-evo-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 10px 6px;
+  gap: 2px;
+}
+
+.gm-evo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+
+.gm-evo-row.is-locked {
+  opacity: 0.48;
+}
+
+.gm-evo-row.is-highest {
+  background: var(--surface);
+  border-color: var(--gm-tier-color, var(--accent));
+}
+
+.gm-evo-icon {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gm-evo-name {
+  flex: 1 1 auto;
+  font-size: 0.76rem;
+  font-weight: 650;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.gm-evo-row.is-highest .gm-evo-name {
+  font-weight: 750;
+}
+
+.gm-evo-pts {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.gm-evo-footer {
+  padding: 7px 10px 8px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  color: var(--gm-star-color, var(--accent));
+  background: var(--surface);
+}
+
+/* Compact Mode (Narrow / Portrait Viewport) */
+.gm-sidebar.is-compact {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.gm-sidebar.is-compact .gm-next-card {
+  width: 104px;
+}
+
+.gm-sidebar.is-compact .gm-card-header {
+  padding: 4px 8px 3px;
+}
+
+.gm-sidebar.is-compact .gm-card-tag {
+  display: none;
+}
+
+.gm-sidebar.is-compact .gm-next-body {
+  flex-direction: row;
+  padding: 4px 8px 6px;
+  gap: 6px;
+}
+
+.gm-sidebar.is-compact .gm-next-preview {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+}
+
+.gm-sidebar.is-compact .gm-next-name {
+  font-size: 0.72rem;
+}
+
+.gm-sidebar.is-compact .gm-cooldown-track {
+  display: none;
+}
+
+.gm-sidebar.is-compact .gm-evo-card {
+  flex: 1 1 auto;
+}
+
+.gm-sidebar.is-compact .gm-evo-list {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  gap: 2px;
+}
+
+.gm-sidebar.is-compact .gm-evo-row {
+  padding: 2px;
+  gap: 0;
+  justify-content: center;
+}
+
+.gm-sidebar.is-compact .gm-evo-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.gm-sidebar.is-compact .gm-evo-name,
+.gm-sidebar.is-compact .gm-evo-pts,
+.gm-sidebar.is-compact .gm-evo-footer {
+  display: none;
+}
+
+/* Game Over Modal Stats */
 .gm-gameover-score {
   font-size: 2.1rem;
   font-weight: 800;
@@ -47,4 +290,10 @@
   margin-bottom: 0 !important;
   font-size: 0.78rem !important;
   color: var(--ink-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-evo-row {
+    transition: none;
+  }
 }

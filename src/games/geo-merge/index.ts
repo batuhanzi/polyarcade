@@ -17,6 +17,7 @@ import {
   hexToRgba,
   MAX_TIER_INDEX,
   pickRandomSpawnTier,
+  renderTierSvg,
   TIERS,
 } from './tiers';
 import './style.css';
@@ -26,6 +27,7 @@ const WELL_W = 420;
 const WELL_H = 560;
 const WALL_THICKNESS = 48;
 const DANGER_Y = 92;
+const DANGER_PROXIMITY_BAND = 72;
 const DROP_Y = 38;
 const WALL_PADDING = 5;
 
@@ -84,7 +86,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const fx = new FxSystem();
   let theme: ThemePalette = ctx.getTheme();
 
-  // Matter.js physics engine (stepped manually via createGameLoop — NO Matter.Runner!)
+  // Matter.js physics engine stepped manually inside createGameLoop
   const engine = Matter.Engine.create({
     gravity: { x: 0, y: 1.45, scale: 0.001 },
     positionIterations: 8,
@@ -142,9 +144,11 @@ export function createGame(ctx: GameContext): GameInstance {
 
   let chainCount = 0;
   let chainTimer = 0;
+  let chainPopAnim = 0;
 
   let dangerElapsed = 0;
   let dangerDisplay = 0;
+  let dangerProximity = 0;
   let dangerPulsePhase = 0;
 
   let physicsAccum = 0;
@@ -165,11 +169,133 @@ export function createGame(ctx: GameContext): GameInstance {
     wellY: 0,
     panelX: 0,
     panelY: 0,
-    panelW: 176,
+    panelW: 204,
     panelH: WELL_H,
   };
 
-  // Game Over Overlay DOM (uses shared .arcade-overlay / .arcade-modal primitives)
+  // =========================================================================
+  // Studio DOM Sidebar (--hud-surface / --hud-shadow Next-Shape + Evolution)
+  // =========================================================================
+  const sidebar = document.createElement('aside');
+  sidebar.className = 'gm-sidebar';
+  sidebar.setAttribute('aria-label', 'Next shape and evolution guide');
+
+  // 1) Next-Shape Card
+  const nextCard = document.createElement('section');
+  nextCard.className = 'gm-card gm-next-card';
+
+  const nextHeader = document.createElement('div');
+  nextHeader.className = 'gm-card-header';
+  const nextTitle = document.createElement('span');
+  nextTitle.className = 'gm-card-title';
+  nextTitle.textContent = 'Next Shape';
+  const nextTag = document.createElement('span');
+  nextTag.className = 'gm-card-tag';
+  nextTag.textContent = 'Tier 1';
+  nextHeader.append(nextTitle, nextTag);
+
+  const nextBody = document.createElement('div');
+  nextBody.className = 'gm-next-body';
+  const nextPreview = document.createElement('div');
+  nextPreview.className = 'gm-next-preview';
+  const nextNameEl = document.createElement('div');
+  nextNameEl.className = 'gm-next-name';
+  const cooldownTrack = document.createElement('div');
+  cooldownTrack.className = 'gm-cooldown-track';
+  const cooldownFill = document.createElement('div');
+  cooldownFill.className = 'gm-cooldown-fill';
+  cooldownTrack.append(cooldownFill);
+  nextBody.append(nextPreview, nextNameEl, cooldownTrack);
+  nextCard.append(nextHeader, nextBody);
+
+  // 2) 8-Tier Evolution Ladder Card
+  const evoCard = document.createElement('section');
+  evoCard.className = 'gm-card gm-evo-card';
+
+  const evoHeader = document.createElement('div');
+  evoHeader.className = 'gm-card-header';
+  const evoTitle = document.createElement('span');
+  evoTitle.className = 'gm-card-title';
+  evoTitle.textContent = 'Evolution';
+  const evoTag = document.createElement('span');
+  evoTag.className = 'gm-card-tag';
+  evoTag.textContent = '8 Tiers';
+  evoHeader.append(evoTitle, evoTag);
+
+  const evoList = document.createElement('div');
+  evoList.className = 'gm-evo-list';
+
+  interface EvoRowRef {
+    row: HTMLElement;
+    icon: HTMLElement;
+    tierIndex: number;
+  }
+  const evoRows: EvoRowRef[] = [];
+  for (let i = 0; i < TIERS.length; i++) {
+    const spec = TIERS[i];
+    const row = document.createElement('div');
+    row.className = 'gm-evo-row';
+
+    const icon = document.createElement('span');
+    icon.className = 'gm-evo-icon';
+
+    const name = document.createElement('span');
+    name.className = 'gm-evo-name';
+    name.textContent = `${i + 1}. ${spec.name}`;
+
+    const pts = document.createElement('span');
+    pts.className = 'gm-evo-pts';
+    pts.textContent = i === 0 ? 'drop' : `+${spec.mergePoints}`;
+
+    row.append(icon, name, pts);
+    evoList.append(row);
+    evoRows.push({ row, icon, tierIndex: i });
+  }
+
+  const evoFooter = document.createElement('div');
+  evoFooter.className = 'gm-evo-footer';
+  evoFooter.textContent = '★ + ★ = Supernova +1,500';
+
+  evoCard.append(evoHeader, evoList, evoFooter);
+  sidebar.append(nextCard, evoCard);
+  ctx.container.appendChild(sidebar);
+
+  const syncSidebarVisuals = (): void => {
+    const nextSpec = getTier(nextTier);
+    const previewSize = layout.mode === 'compact' ? 32 : 48;
+    nextPreview.innerHTML = renderTierSvg(nextSpec, theme, previewSize, layout.mode === 'wide');
+    nextNameEl.textContent = nextSpec.name;
+    nextTag.textContent = `Tier ${nextSpec.index + 1}`;
+    cooldownFill.style.background = theme.shapes[getTier(currentTier).colorIndex];
+
+    evoFooter.style.setProperty('--gm-star-color', theme.shapes[MAX_TIER_INDEX]);
+    for (const ref of evoRows) {
+      const spec = TIERS[ref.tierIndex];
+      const isReached = unlockedTiers.has(ref.tierIndex);
+      const isHighest = ref.tierIndex === maxTierReached && hasDropped;
+      const iconPx = Math.round(17 + ref.tierIndex * 1.15);
+      ref.icon.innerHTML = renderTierSvg(spec, theme, iconPx, false);
+      ref.row.style.setProperty('--gm-tier-color', theme.shapes[spec.colorIndex]);
+      ref.row.classList.toggle('is-locked', !isReached && ref.tierIndex > 3);
+      ref.row.classList.toggle('is-highest', isHighest);
+    }
+  };
+
+  const syncCooldownBar = (): void => {
+    const readyFrac = dropCooldown > 0 ? 1 - dropCooldown / DROP_COOLDOWN_SEC : 1;
+    cooldownFill.style.transform = `scaleX(${Math.max(0.02, Math.min(1, readyFrac)).toFixed(3)})`;
+  };
+
+  const syncSidebarGeometry = (): void => {
+    sidebar.classList.toggle('is-compact', layout.mode === 'compact');
+    sidebar.style.width = `${layout.panelW}px`;
+    sidebar.style.height = `${layout.panelH}px`;
+    sidebar.style.transform = `translate3d(${layout.panelX.toFixed(1)}px, ${layout.panelY.toFixed(1)}px, 0) scale(${layout.scale.toFixed(4)})`;
+  };
+
+  // =========================================================================
+  // Game Over Overlay DOM (shared .arcade-overlay / .arcade-modal primitives)
+  // =========================================================================
   const overlay = document.createElement('div');
   overlay.className = 'arcade-overlay';
   overlay.hidden = true;
@@ -234,18 +360,19 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const computeLayout = (): void => {
+    const prevMode = layout.mode;
     const w = surface.width;
     const h = surface.height;
     const aspect = w / Math.max(1, h);
 
-    if (aspect >= 0.98 && w >= 600) {
-      // Side-by-side landscape layout (Well on left, Next + Evolution panel on right)
-      const gap = 22;
-      const panelW = 186;
+    if (aspect >= 0.98 && w >= 620) {
+      // Side-by-side landscape layout (Well on left, Studio HUD Sidebar on right)
+      const gap = 24;
+      const panelW = 204;
       const sceneW = WELL_W + gap + panelW;
-      const sceneH = WELL_H + 20;
-      const padX = 20;
-      const padY = 14;
+      const sceneH = WELL_H + 24;
+      const padX = 24;
+      const padY = 16;
       const scale = Math.min((w - padX * 2) / sceneW, (h - padY * 2) / sceneH);
       const totalW = sceneW * scale;
       const totalH = WELL_H * scale;
@@ -285,6 +412,11 @@ export function createGame(ctx: GameContext): GameInstance {
         panelH: topStripH,
       };
     }
+
+    syncSidebarGeometry();
+    if (prevMode !== layout.mode) {
+      syncSidebarVisuals();
+    }
   };
 
   const spawnShapeBody = (
@@ -323,9 +455,14 @@ export function createGame(ctx: GameContext): GameInstance {
 
     shapes.set(body.id, entity);
     Matter.Composite.add(engine.world, body);
+    const prevSize = unlockedTiers.size;
+    const prevMax = maxTierReached;
     unlockedTiers.add(tierIndex);
     if (tierIndex > maxTierReached) {
       maxTierReached = tierIndex;
+    }
+    if (unlockedTiers.size !== prevSize || maxTierReached !== prevMax) {
+      syncSidebarVisuals();
     }
 
     return entity;
@@ -442,6 +579,9 @@ export function createGame(ctx: GameContext): GameInstance {
         chainCount = 1;
       }
       chainTimer = CHAIN_WINDOW_SEC;
+      if (chainCount >= 2) {
+        chainPopAnim = 1;
+      }
       mergeCount += 1;
 
       const { points, multiplier } = computeMergeScore(action.basePoints, chainCount);
@@ -493,7 +633,7 @@ export function createGame(ctx: GameContext): GameInstance {
           weight: 800,
         });
         if (multiplier >= 2) {
-          fx.floatText(action.x, action.y + 14, `×${multiplier} CHAIN!`, theme.warning, {
+          fx.floatText(action.x, action.y + 14, `CHAIN ×${multiplier}!`, theme.warning, {
             size: 16,
             life: 0.95,
             vy: -40,
@@ -546,11 +686,11 @@ export function createGame(ctx: GameContext): GameInstance {
           fx.floatText(
             action.x,
             action.y - resultSpec.radius * 0.35 - 20,
-            `×${multiplier} Chain!`,
+            `CHAIN ×${multiplier}!`,
             theme.warning,
             {
-              size: 14,
-              life: 0.85,
+              size: 15,
+              life: 0.9,
               vy: -60,
               weight: 800,
             }
@@ -580,6 +720,8 @@ export function createGame(ctx: GameContext): GameInstance {
     if (shellPaused || gameOver || dropCooldown > 0) return;
 
     const dropX = clampDropX(aimX, currentTier);
+    hasDropped = true;
+
     spawnShapeBody(currentTier, dropX, DROP_Y, {
       settled: false,
       isMergedSpawn: false,
@@ -587,13 +729,15 @@ export function createGame(ctx: GameContext): GameInstance {
       vy: 0.4,
     });
 
-    hasDropped = true;
     dropCooldown = DROP_COOLDOWN_SEC;
     ctx.audio.playClick();
 
     currentTier = nextTier;
     nextTier = pickRandomSpawnTier();
     aimX = clampDropX(aimX, currentTier);
+
+    syncSidebarVisuals();
+    syncCooldownBar();
   };
 
   // Analytic landing-point preview along the vertical drop path
@@ -633,6 +777,7 @@ export function createGame(ctx: GameContext): GameInstance {
     // Drop cooldown & chain timer
     if (dropCooldown > 0) {
       dropCooldown = Math.max(0, dropCooldown - dt);
+      syncCooldownBar();
     }
     if (chainTimer > 0) {
       chainTimer = Math.max(0, chainTimer - dt);
@@ -640,6 +785,9 @@ export function createGame(ctx: GameContext): GameInstance {
         chainCount = 0;
         ctx.onScoreUpdate(score);
       }
+    }
+    if (chainPopAnim > 0) {
+      chainPopAnim = Math.max(0, chainPopAnim - dt * 3.8);
     }
 
     // Update FX & consume HitStop freeze
@@ -663,25 +811,39 @@ export function createGame(ctx: GameContext): GameInstance {
         physicsAccum -= FIXED_STEP_SEC;
       }
 
-      // Evaluate fair danger-line dwell timer (post-collision settled shapes only)
+      // Evaluate fair danger-line dwell timer & proximity shimmer (settled shapes only)
       const snapshots: { y: number; radius: number; settled: boolean }[] = [];
+      let closestTopY = WELL_H;
       for (const entity of shapes.values()) {
-        snapshots.push({
-          y: entity.body.position.y,
-          radius: getTier(entity.tier).radius,
-          settled: entity.settled,
-        });
+        const radius = getTier(entity.tier).radius;
+        const y = entity.body.position.y;
+        snapshots.push({ y, radius, settled: entity.settled });
+        if (entity.settled) {
+          const topY = y - radius;
+          if (topY < closestTopY) closestTopY = topY;
+        }
       }
+
       const inDanger = hasDangerViolation(snapshots, DANGER_Y);
       const dangerState = stepDangerDwell(dangerElapsed, inDanger, simDt, DANGER_DWELL_SEC);
       dangerElapsed = dangerState.elapsed;
 
+      // Smooth proximity ramp when shapes climb within DANGER_PROXIMITY_BAND of DANGER_Y
+      const rawProx = inDanger
+        ? 1
+        : Math.max(0, Math.min(1, (DANGER_Y + DANGER_PROXIMITY_BAND - closestTopY) / DANGER_PROXIMITY_BAND));
+      dangerProximity += (rawProx - dangerProximity) * Math.min(1, simDt * 8);
+
       if (inDanger) {
         dangerDisplay = dangerState.ratio;
-        dangerPulsePhase += simDt * (5 + dangerState.ratio * 8);
+        dangerPulsePhase += simDt * (5.5 + dangerState.ratio * 9);
       } else {
         dangerDisplay = Math.max(0, dangerDisplay - simDt * 3.5);
-        dangerPulsePhase = 0;
+        if (dangerProximity > 0.05) {
+          dangerPulsePhase += simDt * (3.2 + dangerProximity * 2.5);
+        } else {
+          dangerPulsePhase = 0;
+        }
       }
 
       if (dangerState.triggered) {
@@ -693,77 +855,136 @@ export function createGame(ctx: GameContext): GameInstance {
     render();
   };
 
+  // Studio dot-grid backdrop behind the well & sidebar
+  const renderStudioBackdrop = (c: CanvasRenderingContext2D, width: number, height: number): void => {
+    c.fillStyle = theme.canvasBg;
+    c.fillRect(0, 0, width, height);
+
+    const step = 26;
+    const isLight = theme.mode === 'light';
+    c.fillStyle = hexToRgba(theme.grid, isLight ? 0.55 : 0.18);
+    for (let x = step * 0.5; x < width; x += step) {
+      for (let y = step * 0.5; y < height; y += step) {
+        c.fillRect(x - 1, y - 1, 2, 2);
+      }
+    }
+  };
+
   const renderWell = (c: CanvasRenderingContext2D): void => {
+    const isLight = theme.mode === 'light';
+    const pulseWave = 0.5 + 0.5 * Math.sin(dangerPulsePhase);
+
     c.save();
     c.translate(layout.wellX, layout.wellY);
     c.scale(layout.scale, layout.scale);
     fx.shake.apply(c);
 
-    // Well interior backdrop
-    drawRoundedRect(c, 0, 0, WELL_W, WELL_H, 14);
-    c.fillStyle = theme.surface;
+    // Subtle elevation frame behind the glass well
+    drawRoundedRect(c, -4, 6, WELL_W + 8, WELL_H + 2, 18);
+    c.fillStyle = isLight ? 'rgba(15, 23, 42, 0.05)' : hexToRgba(theme.bg, 0.55);
     c.fill();
 
-    // Subtle internal blueprint dot grid
+    // Well interior with subtle vertical depth gradient shading
+    drawRoundedRect(c, 0, 0, WELL_W, WELL_H, 14);
+    const wellGrad = c.createLinearGradient(0, 0, 0, WELL_H);
+    if (isLight) {
+      wellGrad.addColorStop(0, theme.canvasBg);
+      wellGrad.addColorStop(0.55, theme.surface);
+      wellGrad.addColorStop(1, theme.surfaceAlt);
+    } else {
+      wellGrad.addColorStop(0, theme.surface);
+      wellGrad.addColorStop(0.6, hexToRgba(theme.bg, 0.92));
+      wellGrad.addColorStop(1, theme.canvasBg);
+    }
+    c.fillStyle = wellGrad;
+    c.fill();
+
+    // Clipped interior contents
     c.save();
     drawRoundedRect(c, 0, 0, WELL_W, WELL_H, 14);
     c.clip();
 
+    // Mode-aware internal blueprint dot grid (dark: 0.18 / light: 0.55)
     const gridStep = 28;
-    c.fillStyle = hexToRgba(theme.inkMuted, theme.mode === 'dark' ? 0.12 : 0.16);
+    c.fillStyle = hexToRgba(theme.grid, isLight ? 0.55 : 0.18);
     for (let gx = gridStep; gx < WELL_W; gx += gridStep) {
       for (let gy = DANGER_Y + gridStep; gy < WELL_H; gy += gridStep) {
-        c.fillRect(gx - 0.75, gy - 0.75, 1.5, 1.5);
+        c.fillRect(gx - 0.9, gy - 0.9, 1.8, 1.8);
       }
     }
 
-    // Subtle danger zone band above DANGER_Y
-    c.fillStyle = hexToRgba(
-      dangerDisplay > 0.01 ? theme.danger : theme.surfaceAlt,
-      dangerDisplay > 0.01 ? 0.08 + dangerDisplay * 0.22 : theme.mode === 'dark' ? 0.28 : 0.45
-    );
+    // Subtle glass vertical sheen rails along inner left & right walls
+    const sheenColor = isLight ? 'rgba(15, 23, 42, 0.045)' : hexToRgba(theme.ink, 0.055);
+    c.fillStyle = sheenColor;
+    c.fillRect(4, 12, 4, WELL_H - 26);
+    c.fillRect(WELL_W - 8, 12, 4, WELL_H - 26);
+
+    // Top drop-chamber tint + pulsing danger-zone tint band (activates on proximity AND breach)
+    const dangerIntensity = Math.max(dangerDisplay, dangerProximity * 0.48);
+    const topBandGrad = c.createLinearGradient(0, 0, 0, DANGER_Y);
+    if (dangerIntensity > 0.02) {
+      const shimmer = 0.06 + dangerIntensity * (0.14 + pulseWave * 0.12);
+      topBandGrad.addColorStop(0, hexToRgba(theme.danger, shimmer * 0.45));
+      topBandGrad.addColorStop(1, hexToRgba(theme.danger, shimmer));
+    } else {
+      topBandGrad.addColorStop(0, hexToRgba(theme.surfaceAlt, isLight ? 0.42 : 0.24));
+      topBandGrad.addColorStop(1, hexToRgba(theme.surfaceAlt, isLight ? 0.18 : 0.08));
+    }
+    c.fillStyle = topBandGrad;
     c.fillRect(0, 0, WELL_W, DANGER_Y);
+
+    // Soft danger warning ribbon below DANGER_Y when shapes climb near/over the line
+    if (dangerIntensity > 0.04) {
+      const ribbonGrad = c.createLinearGradient(0, DANGER_Y, 0, DANGER_Y + 38);
+      ribbonGrad.addColorStop(0, hexToRgba(theme.danger, (0.12 + pulseWave * 0.12) * dangerIntensity));
+      ribbonGrad.addColorStop(1, hexToRgba(theme.danger, 0));
+      c.fillStyle = ribbonGrad;
+      c.fillRect(0, DANGER_Y, WELL_W, 38);
+    }
 
     // Rising warning meter bar filling along the danger strip when breached
     if (dangerDisplay > 0.01) {
       const meterW = WELL_W * dangerDisplay;
-      c.fillStyle = hexToRgba(theme.danger, 0.32);
-      c.fillRect(0, DANGER_Y - 6, meterW, 6);
+      c.fillStyle = hexToRgba(theme.danger, 0.34);
+      c.fillRect(0, DANGER_Y - 7, meterW, 7);
       c.fillStyle = theme.danger;
-      c.fillRect(0, DANGER_Y - 2.5, meterW, 2.5);
+      c.fillRect(0, DANGER_Y - 3, meterW, 3);
     }
 
     // Dashed horizontal danger line
     c.save();
     c.setLineDash([7, 6]);
-    c.lineWidth = dangerDisplay > 0.01 ? 2.2 : 1.5;
+    c.lineWidth = dangerDisplay > 0.01 ? 2.3 : dangerProximity > 0.25 ? 1.85 : 1.5;
     c.strokeStyle =
       dangerDisplay > 0.01
         ? theme.danger
-        : hexToRgba(theme.danger, theme.mode === 'dark' ? 0.45 : 0.42);
+        : hexToRgba(
+            theme.danger,
+            (isLight ? 0.42 : 0.45) + dangerProximity * (0.28 + pulseWave * 0.2)
+          );
     c.beginPath();
     c.moveTo(8, DANGER_Y);
     c.lineTo(WELL_W - 8, DANGER_Y);
     c.stroke();
     c.restore();
 
-    // Danger countdown pill when active
+    // Danger countdown pill when actively breaching
     if (dangerElapsed > 0.05) {
       const remaining = Math.max(0, DANGER_DWELL_SEC - dangerElapsed);
-      const pillW = 114;
-      const pillH = 22;
+      const pillW = 118;
+      const pillH = 23;
       const px = WELL_W - pillW - 10;
       const py = DANGER_Y - pillH - 8;
       drawRoundedRect(c, px, py, pillW, pillH, 999);
       c.fillStyle = theme.canvasBg;
       c.fill();
       c.strokeStyle = theme.danger;
-      c.lineWidth = 1.5;
+      c.lineWidth = 1.6;
       c.stroke();
       drawLabel(c, `DANGER ${remaining.toFixed(1)}s`, px + pillW * 0.5, py + pillH * 0.5 + 0.5, {
         color: theme.danger,
         fontSize: 11,
-        fontWeight: 700,
+        fontWeight: 800,
         align: 'center',
         baseline: 'middle',
         mono: true,
@@ -781,20 +1002,20 @@ export function createGame(ctx: GameContext): GameInstance {
       // Dotted aim line from dropper down to predicted landing point
       c.save();
       c.setLineDash([4, 5]);
-      c.lineWidth = 1.5;
-      c.strokeStyle = hexToRgba(dropColor, ready ? 0.5 : 0.22);
+      c.lineWidth = 1.6;
+      c.strokeStyle = hexToRgba(dropColor, ready ? (isLight ? 0.62 : 0.54) : 0.22);
       c.beginPath();
       c.moveTo(dropX, DROP_Y + spec.radius * 0.6);
       c.lineTo(dropX, Math.max(DROP_Y + spec.radius, landingY));
       c.stroke();
       c.restore();
 
-      // Subtle landing ghost ring
+      // Subtle landing ghost ring + crosshair dot
       if (ready && landingY > DROP_Y + spec.radius + 10) {
         c.beginPath();
         c.arc(dropX, landingY, spec.radius, 0, Math.PI * 2);
-        c.strokeStyle = hexToRgba(dropColor, 0.2);
-        c.lineWidth = 1.25;
+        c.strokeStyle = hexToRgba(dropColor, isLight ? 0.28 : 0.22);
+        c.lineWidth = 1.3;
         c.stroke();
       }
 
@@ -817,8 +1038,7 @@ export function createGame(ctx: GameContext): GameInstance {
       });
     }
 
-    // Render all active physics shapes
-    const pulseWave = 0.5 + 0.5 * Math.sin(dangerPulsePhase);
+    // Render all active jewel physics shapes
     for (const entity of shapes.values()) {
       const spec = getTier(entity.tier);
       const { x, y } = entity.body.position;
@@ -858,12 +1078,12 @@ export function createGame(ctx: GameContext): GameInstance {
           fontWeight: 600,
           align: 'center',
           baseline: 'middle',
-          alpha: hintAlpha * 0.9,
+          alpha: hintAlpha * 0.92,
         }
       );
       drawLabel(
         c,
-        'Match identical polygons to evolve up to the Star',
+        'Match identical jewel polygons to evolve up to the Star',
         WELL_W * 0.5,
         hintY + 22,
         {
@@ -872,9 +1092,62 @@ export function createGame(ctx: GameContext): GameInstance {
           fontWeight: 500,
           align: 'center',
           baseline: 'middle',
-          alpha: hintAlpha * 0.65,
+          alpha: hintAlpha * 0.68,
         }
       );
+    }
+
+    // Bold floating CHAIN ×N! combo banner (pops cleanly in upper play zone)
+    if (chainCount >= 2 && chainTimer > 0 && !gameOver) {
+      const ratio = Math.min(1, chainTimer / CHAIN_WINDOW_SEC);
+      const fadeAlpha = Math.min(1, ratio * 3.5);
+      const popScale = 1 + chainPopAnim * 0.18;
+      const bannerColor = chainCount >= 4 ? theme.shapes[MAX_TIER_INDEX] : theme.warning;
+      const bannerW = 158;
+      const bannerH = 38;
+      const bannerX = WELL_W * 0.5;
+      const bannerY = DANGER_Y + 34;
+
+      c.save();
+      c.globalAlpha *= fadeAlpha;
+      c.translate(bannerX, bannerY);
+      c.scale(popScale, popScale);
+
+      // Outer bevel halo ring (crisp stroke, no blur)
+      drawRoundedRect(c, -bannerW * 0.5 - 3, -bannerH * 0.5 - 3, bannerW + 6, bannerH + 6, 14);
+      c.strokeStyle = hexToRgba(bannerColor, isLight ? 0.34 : 0.28);
+      c.lineWidth = 2;
+      c.stroke();
+
+      // Main banner body
+      drawRoundedRect(c, -bannerW * 0.5, -bannerH * 0.5, bannerW, bannerH, 11);
+      c.fillStyle = hexToRgba(theme.canvasBg, isLight ? 0.95 : 0.92);
+      c.fill();
+      c.strokeStyle = bannerColor;
+      c.lineWidth = 2;
+      c.stroke();
+
+      drawLabel(c, `CHAIN ×${chainCount}!`, 0, -2, {
+        color: bannerColor,
+        fontSize: 15,
+        fontWeight: 800,
+        align: 'center',
+        baseline: 'middle',
+        mono: true,
+      });
+
+      // Integrated decaying timer bar inside banner bottom edge
+      const barW = bannerW - 22;
+      drawRoundedRect(c, -barW * 0.5, bannerH * 0.5 - 7, barW, 3.5, 2);
+      c.fillStyle = theme.surfaceAlt;
+      c.fill();
+      if (ratio > 0.02) {
+        drawRoundedRect(c, -barW * 0.5, bannerH * 0.5 - 7, barW * ratio, 3.5, 2);
+        c.fillStyle = bannerColor;
+        c.fill();
+      }
+
+      c.restore();
     }
 
     // Particle / shockwave / floating score FX layer inside well coordinate space
@@ -882,7 +1155,17 @@ export function createGame(ctx: GameContext): GameInstance {
 
     c.restore(); // end clip
 
-    // Crisp U-shaped geometric container frame (open top, thick rounded sides & floor)
+    // =========================================================================
+    // Crisp Double-Stroke Glass-Bevel Container Frame (Open top U-well)
+    // =========================================================================
+    const frameColor =
+      dangerDisplay > 0.01
+        ? theme.danger
+        : dangerProximity > 0.35
+          ? hexToRgba(theme.danger, 0.55 + pulseWave * 0.35)
+          : theme.border;
+
+    // 1) Outer heavy glass wall casing
     c.beginPath();
     c.moveTo(0, 10);
     c.lineTo(0, WELL_H - 14);
@@ -890,259 +1173,42 @@ export function createGame(ctx: GameContext): GameInstance {
     c.lineTo(WELL_W - 14, WELL_H);
     c.quadraticCurveTo(WELL_W, WELL_H, WELL_W, WELL_H - 14);
     c.lineTo(WELL_W, 10);
-    c.strokeStyle = dangerDisplay > 0.01 ? theme.danger : theme.border;
-    c.lineWidth = 3;
+    c.strokeStyle = frameColor;
+    c.lineWidth = 4;
     c.lineCap = 'round';
     c.stroke();
 
-    // Subtle top rim ticks
-    c.strokeStyle = hexToRgba(theme.border, 0.5);
-    c.lineWidth = 1.5;
+    // 2) Inner crisp glass bevel stroke inset by 3.5px
     c.beginPath();
-    c.moveTo(0, 10);
-    c.lineTo(14, 10);
-    c.moveTo(WELL_W - 14, 10);
-    c.lineTo(WELL_W, 10);
+    c.moveTo(3.5, 12);
+    c.lineTo(3.5, WELL_H - 13);
+    c.quadraticCurveTo(3.5, WELL_H - 3.5, 13, WELL_H - 3.5);
+    c.lineTo(WELL_W - 13, WELL_H - 3.5);
+    c.quadraticCurveTo(WELL_W - 3.5, WELL_H - 3.5, WELL_W - 3.5, WELL_H - 13);
+    c.lineTo(WELL_W - 3.5, 12);
+    c.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.1)' : hexToRgba(theme.ink, 0.18);
+    c.lineWidth = 1.25;
+    c.lineCap = 'round';
     c.stroke();
 
-    c.restore();
-  };
-
-  const renderSidePanelWide = (c: CanvasRenderingContext2D): void => {
-    const pw = layout.panelW;
-    c.save();
-    c.translate(layout.panelX, layout.panelY);
-    c.scale(layout.scale, layout.scale);
-
-    // 1) Next-Shape Preview Card
-    const nextCardH = 138;
-    drawRoundedRect(c, 0, 0, pw, nextCardH, 14);
-    c.fillStyle = theme.surface;
-    c.fill();
-    c.strokeStyle = theme.border;
-    c.lineWidth = 1.5;
-    c.stroke();
-
-    drawLabel(c, 'NEXT SHAPE', pw * 0.5, 22, {
-      color: theme.inkMuted,
-      fontSize: 10.5,
-      fontWeight: 700,
-      align: 'center',
-      baseline: 'middle',
-    });
-
-    const nextSpec = getTier(nextTier);
-    const previewR = Math.min(28, Math.max(13, nextSpec.radius * 0.72));
-    drawTierShape(c, nextSpec, pw * 0.5, 68, 0, theme, {
-      radiusOverride: previewR,
-    });
-
-    drawLabel(c, nextSpec.name, pw * 0.5, 111, {
-      color: theme.ink,
-      fontSize: 13,
-      fontWeight: 700,
-      align: 'center',
-      baseline: 'middle',
-    });
-
-    // Drop cooldown micro-bar at bottom of Next card
-    const barW = pw - 32;
-    const barX = 16;
-    const barY = 125;
-    const readyFrac = dropCooldown > 0 ? 1 - dropCooldown / DROP_COOLDOWN_SEC : 1;
-    drawRoundedRect(c, barX, barY, barW, 4, 2);
-    c.fillStyle = theme.surfaceAlt;
-    c.fill();
-    if (readyFrac > 0.02) {
-      drawRoundedRect(c, barX, barY, barW * readyFrac, 4, 2);
-      c.fillStyle = theme.shapes[getTier(currentTier).colorIndex];
-      c.fill();
-    }
-
-    // 2) 8-Tier Geometric Evolution Legend Card
-    const evoY = nextCardH + 14;
-    const evoH = WELL_H - evoY;
-    drawRoundedRect(c, 0, evoY, pw, evoH, 14);
-    c.fillStyle = theme.surface;
-    c.fill();
-    c.strokeStyle = theme.border;
-    c.lineWidth = 1.5;
-    c.stroke();
-
-    drawLabel(c, 'EVOLUTION (8 TIERS)', pw * 0.5, evoY + 22, {
-      color: theme.inkMuted,
-      fontSize: 10.5,
-      fontWeight: 700,
-      align: 'center',
-      baseline: 'middle',
-    });
-
-    const listTop = evoY + 48;
-    const rowH = 41;
-    for (let i = 0; i < TIERS.length; i++) {
-      const spec = TIERS[i];
-      const ry = listTop + i * rowH;
-      const isReached = unlockedTiers.has(i);
-      const isHighest = i === maxTierReached && hasDropped;
-
-      if (isHighest) {
-        drawRoundedRect(c, 10, ry - 15, pw - 20, 30, 8);
-        c.fillStyle = hexToRgba(theme.shapes[spec.colorIndex], theme.mode === 'dark' ? 0.14 : 0.1);
-        c.fill();
-        c.strokeStyle = hexToRgba(theme.shapes[spec.colorIndex], 0.45);
-        c.lineWidth = 1;
-        c.stroke();
-      }
-
-      // Connector arrow dot between tiers
-      if (i < TIERS.length - 1) {
-        drawLabel(c, '↓', 32, ry + rowH * 0.5, {
-          color: theme.inkMuted,
-          fontSize: 9,
-          fontWeight: 700,
-          align: 'center',
-          baseline: 'middle',
-          alpha: 0.45,
-        });
-      }
-
-      const iconR = 7 + i * 0.85;
-      drawTierShape(c, spec, 32, ry, 0, theme, {
-        radiusOverride: iconR,
-        compact: true,
-        alpha: isReached || i <= 3 ? 1 : 0.5,
-      });
-
-      drawLabel(c, `${i + 1}. ${spec.name}`, 54, ry, {
-        color: isReached || i <= 3 ? theme.ink : theme.inkMuted,
-        fontSize: 12,
-        fontWeight: isHighest ? 700 : 600,
-        align: 'left',
-        baseline: 'middle',
-      });
-
-      const ptsLabel = i === 0 ? 'drop' : `+${spec.mergePoints}`;
-      drawLabel(c, ptsLabel, pw - 14, ry, {
-        color: theme.inkMuted,
-        fontSize: 10.5,
-        fontWeight: 600,
-        align: 'right',
-        baseline: 'middle',
-        mono: true,
-        alpha: 0.85,
-      });
-    }
-
-    // Supernova hint footer inside Evolution card
-    const footY = evoY + evoH - 22;
-    drawLabel(c, '★ + ★ = Supernova +1,500', pw * 0.5, footY, {
-      color: theme.shapes[MAX_TIER_INDEX],
-      fontSize: 10.5,
-      fontWeight: 700,
-      align: 'center',
-      baseline: 'middle',
-    });
-
-    // Live Chain Badge floating over bottom of Next card when chain >= 2
-    if (chainCount >= 2 && chainTimer > 0) {
-      const ratio = Math.min(1, chainTimer / CHAIN_WINDOW_SEC);
-      const badgeW = 110;
-      const badgeH = 24;
-      const bx = (pw - badgeW) * 0.5;
-      const by = nextCardH - 12;
-      drawRoundedRect(c, bx, by, badgeW, badgeH, 999);
-      c.fillStyle = theme.canvasBg;
-      c.fill();
-      c.strokeStyle = theme.warning;
-      c.lineWidth = 1.5;
-      c.stroke();
-      drawLabel(c, `×${chainCount} CHAIN!`, bx + badgeW * 0.5, by + badgeH * 0.5 + 0.5, {
-        color: theme.warning,
-        fontSize: 11,
-        fontWeight: 800,
-        align: 'center',
-        baseline: 'middle',
-        mono: true,
-        alpha: 0.55 + ratio * 0.45,
-      });
-    }
-
-    c.restore();
-  };
-
-  const renderSidePanelCompact = (c: CanvasRenderingContext2D): void => {
-    const pw = layout.panelW;
-    const ph = layout.panelH;
-    c.save();
-    c.translate(layout.panelX, layout.panelY);
-    c.scale(layout.scale, layout.scale);
-
-    drawRoundedRect(c, 0, 0, pw, ph, 12);
-    c.fillStyle = theme.surface;
-    c.fill();
-    c.strokeStyle = theme.border;
-    c.lineWidth = 1.5;
-    c.stroke();
-
-    // Left compact Next preview
-    const nextW = 92;
-    drawLabel(c, 'NEXT', nextW * 0.5, 16, {
-      color: theme.inkMuted,
-      fontSize: 9.5,
-      fontWeight: 700,
-      align: 'center',
-      baseline: 'middle',
-    });
-    const nextSpec = getTier(nextTier);
-    drawTierShape(c, nextSpec, nextW * 0.5, 46, 0, theme, {
-      radiusOverride: Math.min(18, nextSpec.radius * 0.65),
-      compact: true,
-    });
-
-    // Divider
+    // 3) Polished top rim lip accents
+    c.strokeStyle = hexToRgba(theme.ink, isLight ? 0.25 : 0.32);
+    c.lineWidth = 2;
+    c.lineCap = 'round';
     c.beginPath();
-    c.moveTo(nextW, 12);
-    c.lineTo(nextW, ph - 12);
-    c.strokeStyle = theme.border;
-    c.lineWidth = 1;
+    c.moveTo(-2, 10);
+    c.lineTo(13, 10);
+    c.moveTo(WELL_W - 13, 10);
+    c.lineTo(WELL_W + 2, 10);
     c.stroke();
-
-    // Horizontal 8-tier progression strip
-    const stripX = nextW + 12;
-    const stripW = pw - stripX - 12;
-    drawLabel(c, 'EVOLUTION', stripX, 16, {
-      color: theme.inkMuted,
-      fontSize: 9.5,
-      fontWeight: 700,
-      align: 'left',
-      baseline: 'middle',
-    });
-    const step = stripW / TIERS.length;
-    for (let i = 0; i < TIERS.length; i++) {
-      const spec = TIERS[i];
-      const cx = stripX + step * (i + 0.5);
-      const cy = 46;
-      drawTierShape(c, spec, cx, cy, 0, theme, {
-        radiusOverride: 6.5 + i * 0.85,
-        compact: true,
-        alpha: unlockedTiers.has(i) || i <= 3 ? 1 : 0.45,
-      });
-    }
 
     c.restore();
   };
 
   const render = (): void => {
     const { ctx: c, width, height } = surface;
-    c.fillStyle = theme.canvasBg;
-    c.fillRect(0, 0, width, height);
-
+    renderStudioBackdrop(c, width, height);
     renderWell(c);
-    if (layout.mode === 'wide') {
-      renderSidePanelWide(c);
-    } else {
-      renderSidePanelCompact(c);
-    }
   };
 
   // Pointer & Keyboard listeners
@@ -1237,7 +1303,6 @@ export function createGame(ctx: GameContext): GameInstance {
   const loop = createGameLoop(tick);
 
   const resetState = (): void => {
-    // Remove all dynamic shape bodies while keeping static walls intact
     const bodiesToRemove = Array.from(shapes.values()).map((s) => s.body);
     if (bodiesToRemove.length > 0) {
       Matter.Composite.remove(engine.world, bodiesToRemove);
@@ -1262,8 +1327,10 @@ export function createGame(ctx: GameContext): GameInstance {
 
     chainCount = 0;
     chainTimer = 0;
+    chainPopAnim = 0;
     dangerElapsed = 0;
     dangerDisplay = 0;
+    dangerProximity = 0;
     dangerPulsePhase = 0;
     physicsAccum = 0;
     gameOver = false;
@@ -1273,6 +1340,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
     overlay.hidden = true;
     ctx.onScoreUpdate(0);
+    syncSidebarVisuals();
+    syncCooldownBar();
   };
 
   const restart = (): void => {
@@ -1290,6 +1359,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
   // Initial mount setup
   computeLayout();
+  syncSidebarVisuals();
+  syncCooldownBar();
   ctx.onScoreUpdate(0);
   render();
   loop.start();
@@ -1320,6 +1391,7 @@ export function createGame(ctx: GameContext): GameInstance {
     onThemeChange(nextPalette) {
       if (destroyed) return;
       theme = nextPalette;
+      syncSidebarVisuals();
       render();
     },
     destroy() {
@@ -1348,6 +1420,7 @@ export function createGame(ctx: GameContext): GameInstance {
       shapes.clear();
       mergeQueue.reset();
       fx.clear();
+      sidebar.remove();
       overlay.remove();
       surface.destroy();
     },

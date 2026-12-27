@@ -19,6 +19,7 @@ import {
   getBonusDiscards,
   getBonusHands,
   getModifierById,
+  getModifierCategory,
   getModifierSellValue,
   rollShopOffers,
   type ModifierDef,
@@ -103,6 +104,7 @@ interface ScoringAnimState {
   activeModId: string | null;
   activeBadgeText: string | null;
   activeBadgeKind: 'chips' | 'mult' | 'echo';
+  popTarget: 'chips' | 'mult' | 'both' | 'total' | null;
   comboCount: number;
 }
 
@@ -124,31 +126,78 @@ function formatMult(m: number): string {
   return Number.isInteger(m) ? String(m) : m.toFixed(2).replace(/0$/, '');
 }
 
+/**
+ * Multi-layered geometric emblem SVG for tactile playing cards:
+ * outer crisp stroke, tinted body fill, inner geometric frame, facet ticks, and jewel core.
+ */
 function shapeSvg(shape: ShapeType, colorVar: string, softVar: string, mini = false): string {
-  const sw = mini ? '2.2' : '2.4';
+  if (mini) {
+    switch (shape) {
+      case 'circle':
+        return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="8" fill="${softVar}" stroke="${colorVar}" stroke-width="2.4"/>
+          <circle cx="12" cy="12" r="2.8" fill="${colorVar}"/>
+        </svg>`;
+      case 'triangle':
+        return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <polygon points="12,3.5 21,19.5 3,19.5" fill="${softVar}" stroke="${colorVar}" stroke-width="2.4" stroke-linejoin="round"/>
+        </svg>`;
+      case 'square':
+        return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="4.5" y="4.5" width="15" height="15" rx="2.5" fill="${softVar}" stroke="${colorVar}" stroke-width="2.4"/>
+        </svg>`;
+      case 'diamond':
+        return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <polygon points="12,3 21,12 12,21 3,12" fill="${softVar}" stroke="${colorVar}" stroke-width="2.4" stroke-linejoin="round"/>
+        </svg>`;
+    }
+  }
+
   switch (shape) {
     case 'circle':
-      return `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <circle cx="24" cy="24" r="16" fill="${softVar}" stroke="${colorVar}" stroke-width="${sw}"/>
-        ${mini ? '' : `<circle cx="24" cy="24" r="7.5" stroke="${colorVar}" stroke-width="1.6" stroke-opacity="0.75"/>`}
-        <circle cx="24" cy="24" r="${mini ? '4' : '2.8'}" fill="${colorVar}"/>
+      return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <circle cx="32" cy="32" r="24" stroke="${colorVar}" stroke-opacity="0.28" stroke-width="1.4" stroke-dasharray="3 3"/>
+        <circle cx="32" cy="32" r="19" fill="${softVar}" stroke="${colorVar}" stroke-width="2.5"/>
+        <circle cx="32" cy="32" r="11.5" stroke="${colorVar}" stroke-width="1.5" stroke-opacity="0.78"/>
+        <line x1="32" y1="13" x2="32" y2="18" stroke="${colorVar}" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="32" y1="46" x2="32" y2="51" stroke="${colorVar}" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="13" y1="32" x2="18" y2="32" stroke="${colorVar}" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="46" y1="32" x2="51" y2="32" stroke="${colorVar}" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="32" cy="32" r="4.2" fill="${colorVar}"/>
       </svg>`;
     case 'triangle':
-      return `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <polygon points="24,7 41,38 7,38" fill="${softVar}" stroke="${colorVar}" stroke-width="${sw}" stroke-linejoin="round"/>
-        ${mini ? '' : `<polygon points="24,18 32,33 16,33" stroke="${colorVar}" stroke-width="1.5" stroke-opacity="0.75" stroke-linejoin="round"/>`}
+      return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <polygon points="32,6 57,51 7,51" stroke="${colorVar}" stroke-opacity="0.26" stroke-width="1.3" stroke-linejoin="round"/>
+        <polygon points="32,11 52,48 12,48" fill="${softVar}" stroke="${colorVar}" stroke-width="2.5" stroke-linejoin="round"/>
+        <polygon points="32,22 43,43 21,43" stroke="${colorVar}" stroke-width="1.5" stroke-opacity="0.8" stroke-linejoin="round"/>
+        <line x1="32" y1="11" x2="32" y2="22" stroke="${colorVar}" stroke-width="1.4" stroke-opacity="0.6"/>
+        <polygon points="32,31 36,39 28,39" fill="${colorVar}"/>
       </svg>`;
     case 'square':
-      return `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <rect x="9" y="9" width="30" height="30" rx="5" fill="${softVar}" stroke="${colorVar}" stroke-width="${sw}"/>
-        ${mini ? '' : `<rect x="17" y="17" width="14" height="14" rx="2.5" stroke="${colorVar}" stroke-width="1.6" stroke-opacity="0.75"/>`}
+      return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <rect x="8" y="8" width="48" height="48" rx="8" stroke="${colorVar}" stroke-opacity="0.26" stroke-width="1.3"/>
+        <rect x="13" y="13" width="38" height="38" rx="6" fill="${softVar}" stroke="${colorVar}" stroke-width="2.5"/>
+        <rect x="21" y="21" width="22" height="22" rx="3" stroke="${colorVar}" stroke-width="1.5" stroke-opacity="0.8"/>
+        <polygon points="32,26 38,32 32,38 26,32" fill="${colorVar}"/>
       </svg>`;
     case 'diamond':
-      return `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <polygon points="24,6 42,24 24,42 6,24" fill="${softVar}" stroke="${colorVar}" stroke-width="${sw}" stroke-linejoin="round"/>
-        ${mini ? '' : `<polygon points="24,15 33,24 24,33 15,24" stroke="${colorVar}" stroke-width="1.6" stroke-opacity="0.75" stroke-linejoin="round"/>`}
+      return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+        <polygon points="32,5 59,32 32,59 5,32" stroke="${colorVar}" stroke-opacity="0.26" stroke-width="1.3" stroke-linejoin="round"/>
+        <polygon points="32,10 54,32 32,54 10,32" fill="${softVar}" stroke="${colorVar}" stroke-width="2.5" stroke-linejoin="round"/>
+        <polygon points="32,19 45,32 32,45 19,32" stroke="${colorVar}" stroke-width="1.5" stroke-opacity="0.82" stroke-linejoin="round"/>
+        <line x1="32" y1="10" x2="32" y2="19" stroke="${colorVar}" stroke-width="1.4" stroke-opacity="0.6"/>
+        <line x1="32" y1="45" x2="32" y2="54" stroke="${colorVar}" stroke-width="1.4" stroke-opacity="0.6"/>
+        <polygon points="32,27 37,32 32,37 27,32" fill="${colorVar}"/>
       </svg>`;
   }
+}
+
+function ranksIconSvg(): string {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+    <polygon points="12,3 21,8 12,13 3,8"/>
+    <polyline points="3,13 12,18 21,13"/>
+    <polyline points="3,17.5 12,22 21,17.5"/>
+  </svg>`;
 }
 
 function modifierIconSvg(kind: ModifierDef['iconKind']): string {
@@ -248,18 +297,16 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const applyThemeVars = (palette: ThemePalette): void => {
     theme = palette;
+    const isLight = palette.mode === 'light';
     for (let i = 0; i < 4; i++) {
       const c = palette.shapes[i];
       root.style.setProperty(`--ph-c${i}`, c);
-      root.style.setProperty(
-        `--ph-c${i}-soft`,
-        hexToRgba(c, palette.mode === 'light' ? 0.13 : 0.18)
-      );
+      root.style.setProperty(`--ph-c${i}-soft`, hexToRgba(c, isLight ? 0.13 : 0.18));
+      root.style.setProperty(`--ph-c${i}-frame`, hexToRgba(c, isLight ? 0.28 : 0.34));
+      root.style.setProperty(`--ph-c${i}-sheen`, hexToRgba(c, isLight ? 0.08 : 0.09));
+      root.style.setProperty(`--ph-c${i}-sheen-strong`, hexToRgba(c, isLight ? 0.17 : 0.2));
     }
-    root.style.setProperty(
-      '--ph-card-bg',
-      palette.mode === 'light' ? palette.canvasBg : palette.surface
-    );
+    root.style.setProperty('--ph-card-bg', isLight ? palette.canvasBg : palette.surface);
   };
 
   applyThemeVars(theme);
@@ -463,7 +510,6 @@ export function createGame(ctx: GameContext): GameInstance {
     state.handsLeft = Math.max(0, state.handsLeft - 1);
     state.handsPlayed += 1;
 
-    // Move played cards to discard and refill hand
     const playedSet = new Set(playedCards.map((c) => c.id));
     const remainingHand = state.hand.filter((c) => !playedSet.has(c.id));
     const nextDiscard = state.discardPile.concat(playedCards);
@@ -472,7 +518,6 @@ export function createGame(ctx: GameContext): GameInstance {
     const target = getRoundTarget(state.round);
 
     if (state.roundScore >= target) {
-      // Round cleared!
       const reward = getRoundClearReward(
         state.round,
         state.handsLeft,
@@ -489,7 +534,6 @@ export function createGame(ctx: GameContext): GameInstance {
         state.isNewBest = ctx.submitScore(state.totalRunScore);
         ctx.audio.playWin();
       } else {
-        // Submit score if new high during endless or mid-run clear
         const beatBest = ctx.submitScore(state.totalRunScore);
         if (beatBest) state.isNewBest = true;
         state.phase = 'shop';
@@ -504,14 +548,12 @@ export function createGame(ctx: GameContext): GameInstance {
       state.hand = remainingHand;
       state.discardPile = nextDiscard;
     } else if (state.handsLeft <= 0) {
-      // Out of hands — Game Over
       state.hand = remainingHand;
       state.discardPile = nextDiscard;
       state.phase = 'gameover';
       state.isNewBest = ctx.submitScore(state.totalRunScore);
       ctx.audio.playFail();
     } else {
-      // Continue round — replenish hand safely
       const need = Math.max(0, HAND_SIZE - remainingHand.length);
       const drawRes = drawCards(state.drawPile, nextDiscard, need);
       state.hand = sortCards(remainingHand.concat(drawRes.drawn), state.sortMode);
@@ -535,9 +577,22 @@ export function createGame(ctx: GameContext): GameInstance {
     a.activeCardId = step.cardId ?? null;
     a.activeModId = step.modifierId ?? null;
     a.activeBadgeText = step.kind === 'base' ? null : step.label;
+
+    const hitChips = step.chipsDelta > 0;
+    const hitMult = step.multDelta > 0 || step.multFactor > 1;
+    if (hitChips && hitMult) {
+      a.popTarget = 'both';
+    } else if (hitMult) {
+      a.popTarget = 'mult';
+    } else if (hitChips) {
+      a.popTarget = 'chips';
+    } else {
+      a.popTarget = null;
+    }
+
     if (step.isRetrigger) {
       a.activeBadgeKind = 'echo';
-    } else if (step.multDelta > 0 || step.multFactor > 1) {
+    } else if (hitMult) {
       a.activeBadgeKind = 'mult';
     } else {
       a.activeBadgeKind = 'chips';
@@ -565,6 +620,7 @@ export function createGame(ctx: GameContext): GameInstance {
           anim.activeCardId = null;
           anim.activeModId = null;
           anim.activeBadgeText = null;
+          anim.popTarget = 'total';
           ctx.audio.playMerge(Math.min(5, anim.comboCount));
           renderAll();
         }
@@ -655,15 +711,16 @@ export function createGame(ctx: GameContext): GameInstance {
       activeModId: null,
       activeBadgeText: null,
       activeBadgeKind: 'chips',
+      popTarget: null,
       comboCount: 0,
     };
 
-    // Start immediately on step 1 if present so the first card pops crisply
     if (breakdown.steps.length > 1) {
       anim.stepIndex = 1;
       applyAnimStep(anim, 1);
     } else {
       anim.phase = 'rollup';
+      anim.popTarget = 'total';
     }
 
     renderAll();
@@ -845,7 +902,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const ranksBtn = document.createElement('button');
     ranksBtn.type = 'button';
     ranksBtn.className = 'ph-ranks-btn';
-    ranksBtn.textContent = '? Ranks';
+    ranksBtn.innerHTML = `${ranksIconSvg()}<span>Hand Ranks</span>`;
     ranksBtn.title = 'View all 10 hand ranks & deck rules';
     ranksBtn.addEventListener('click', () => {
       ranksBtn.blur();
@@ -1006,46 +1063,67 @@ export function createGame(ctx: GameContext): GameInstance {
     if (opts.unscored) btn.classList.add('ph-is-unscored');
     if (opts.popping) btn.classList.add('ph-is-popping');
 
-    const cVar = `var(--ph-c${card.colorIndex})`;
-    const sVar = `var(--ph-c${card.colorIndex}-soft)`;
+    const cIdx = card.colorIndex;
+    const cVar = `var(--ph-c${cIdx})`;
+    const sVar = `var(--ph-c${cIdx}-soft)`;
     btn.style.setProperty('--ph-card-color', cVar);
     btn.style.setProperty('--ph-card-soft', sVar);
+    btn.style.setProperty('--ph-card-frame', `var(--ph-c${cIdx}-frame)`);
+    btn.style.setProperty('--ph-card-sheen', `var(--ph-c${cIdx}-sheen)`);
+    btn.style.setProperty('--ph-card-sheen-strong', `var(--ph-c${cIdx}-sheen-strong)`);
     if (opts.tiltDeg !== undefined) {
       btn.style.setProperty('--ph-tilt', `${opts.tiltDeg.toFixed(1)}deg`);
     }
 
-    const label = `${COLOR_LABELS[card.colorIndex]} ${SHAPE_LABELS[card.shape]} ${card.value}`;
+    const label = `${COLOR_LABELS[cIdx]} ${SHAPE_LABELS[card.shape]} ${card.value}`;
     btn.setAttribute('aria-label', label);
     btn.title = label;
 
+    // Top corner: stacked value + mini shape pip on left, hotkey pill on right
     const corner = document.createElement('div');
     corner.className = 'ph-card-corner';
+
+    const topPip = document.createElement('div');
+    topPip.className = 'ph-pip-stack';
     const valEl = document.createElement('span');
     valEl.className = 'ph-card-val';
     valEl.textContent = String(card.value);
-    const miniEl = document.createElement('span');
-    miniEl.className = 'ph-card-mini';
-    miniEl.innerHTML = shapeSvg(card.shape, cVar, sVar, true);
-    corner.append(valEl, miniEl);
+    const miniTop = document.createElement('span');
+    miniTop.className = 'ph-card-mini';
+    miniTop.innerHTML = shapeSvg(card.shape, cVar, sVar, true);
+    topPip.append(valEl, miniTop);
 
-    const center = document.createElement('div');
-    center.className = 'ph-card-center';
-    center.innerHTML = shapeSvg(card.shape, cVar, sVar, false);
-
-    const foot = document.createElement('div');
-    foot.className = 'ph-card-foot';
+    corner.append(topPip);
     if (opts.index !== undefined) {
       const keyBadge = document.createElement('span');
       keyBadge.className = 'ph-card-key';
       keyBadge.textContent = String(opts.index + 1);
-      foot.append(keyBadge);
-    } else {
-      foot.append(document.createElement('span'));
+      corner.append(keyBadge);
     }
+
+    // Center: double-framed intricate geometric emblem
+    const center = document.createElement('div');
+    center.className = 'ph-card-center';
+    center.innerHTML = shapeSvg(card.shape, cVar, sVar, false);
+
+    // Bottom corner: mirrored value + mini shape pip on right, subtle suit dot on left
+    const foot = document.createElement('div');
+    foot.className = 'ph-card-foot';
+
+    const suitDot = document.createElement('span');
+    suitDot.className = 'ph-card-suit-dot';
+
+    const botPip = document.createElement('div');
+    botPip.className = 'ph-pip-stack ph-pip-bottom';
     const valSm = document.createElement('span');
     valSm.className = 'ph-card-val-sm';
     valSm.textContent = String(card.value);
-    foot.append(valSm);
+    const miniBot = document.createElement('span');
+    miniBot.className = 'ph-card-mini';
+    miniBot.innerHTML = shapeSvg(card.shape, cVar, sVar, true);
+    botPip.append(valSm, miniBot);
+
+    foot.append(suitDot, botPip);
 
     btn.append(corner, center, foot);
     return btn;
@@ -1054,26 +1132,48 @@ export function createGame(ctx: GameContext): GameInstance {
   const renderPlayArena = (preview: ScoreBreakdown | null): void => {
     arenaEl.innerHTML = '';
 
+    const target = getRoundTarget(state.round);
+    const engine = document.createElement('section');
+
     if (anim) {
-      const pill = document.createElement('div');
-      pill.className = 'ph-preview-pill ph-is-scoring';
       const totalDisplay =
         anim.phase === 'rollup'
           ? anim.breakdown.total
           : Math.round(anim.displayedChips * anim.displayedMult);
+      const willClear = anim.prevRoundScore + totalDisplay >= target;
+      const popChips = anim.popTarget === 'chips' || anim.popTarget === 'both';
+      const popMult = anim.popTarget === 'mult' || anim.popTarget === 'both';
+      const popTotal = anim.popTarget === 'total';
 
-      pill.innerHTML = `
-        <span class="ph-preview-rank">${anim.breakdown.evaluation.rank.name}</span>
-        <span class="ph-preview-sep">·</span>
-        <span class="ph-eq-chips">${formatNum(anim.displayedChips)}</span>
-        <span class="ph-eq-op">×</span>
-        <span class="ph-eq-mult">${formatMult(anim.displayedMult)}</span>
-        <span class="ph-eq-op">=</span>
-        <span class="ph-eq-total${anim.phase === 'rollup' ? ' ph-is-burst' : ''}">${formatNum(
-          totalDisplay
-        )}</span>
+      engine.className = 'ph-engine ph-is-scoring';
+      engine.innerHTML = `
+        <div class="ph-engine-head">
+          <div class="ph-rank-pill">
+            <span class="ph-rank-badge">${anim.breakdown.evaluation.rank.name}</span>
+            <span class="ph-rank-meta">Base ${anim.breakdown.baseChips} × ${anim.breakdown.baseMult}</span>
+          </div>
+          ${willClear ? `<span class="ph-clear-tag">Target Met</span>` : ''}
+        </div>
+        <div class="ph-eq-row">
+          <div class="ph-counter-box ph-box-chips${popChips ? ' ph-is-popping' : ''}">
+            <span class="ph-counter-label">Chips</span>
+            <span class="ph-counter-val">${formatNum(anim.displayedChips)}</span>
+          </div>
+          <span class="ph-eq-sym">×</span>
+          <div class="ph-counter-box ph-box-mult${popMult ? ' ph-is-popping' : ''}">
+            <span class="ph-counter-label">Mult</span>
+            <span class="ph-counter-val">${formatMult(anim.displayedMult)}</span>
+          </div>
+          <span class="ph-eq-sym">=</span>
+          <div class="ph-counter-box ph-box-total${
+            anim.phase === 'rollup' ? ' ph-is-burst' : ''
+          }${popTotal ? ' ph-is-popping' : ''}">
+            <span class="ph-counter-label">Hand Score</span>
+            <span class="ph-counter-val">${formatNum(totalDisplay)}</span>
+          </div>
+        </div>
       `;
-      arenaEl.append(pill);
+      arenaEl.append(engine);
 
       const stageRow = document.createElement('div');
       stageRow.className = 'ph-score-stage';
@@ -1112,59 +1212,109 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     if (preview) {
-      const pill = document.createElement('div');
-      pill.className = 'ph-preview-pill ph-is-active';
-      pill.innerHTML = `
-        <span class="ph-preview-rank">${preview.evaluation.rank.name}</span>
-        <span class="ph-preview-sep">·</span>
-        <span class="ph-eq-chips">${formatNum(preview.finalChips)}</span>
-        <span class="ph-eq-op">×</span>
-        <span class="ph-eq-mult">${formatMult(preview.finalMult)}</span>
-        <span class="ph-eq-op">=</span>
-        <span class="ph-eq-total">${formatNum(preview.total)}</span>
+      const willClear = state.roundScore + preview.total >= target;
+      const scoredCount = preview.evaluation.scoredCards.length;
+      const playedCount = state.selectedIds.size;
+
+      engine.className = 'ph-engine ph-is-active';
+      engine.innerHTML = `
+        <div class="ph-engine-head">
+          <div class="ph-rank-pill">
+            <span class="ph-rank-badge">${preview.evaluation.rank.name}</span>
+            <span class="ph-rank-meta">Base ${preview.baseChips} × ${preview.baseMult} · ${scoredCount}/${playedCount} scoring</span>
+          </div>
+          ${willClear ? `<span class="ph-clear-tag">Clears Round</span>` : ''}
+        </div>
+        <div class="ph-eq-row">
+          <div class="ph-counter-box ph-box-chips">
+            <span class="ph-counter-label">Chips</span>
+            <span class="ph-counter-val">${formatNum(preview.finalChips)}</span>
+          </div>
+          <span class="ph-eq-sym">×</span>
+          <div class="ph-counter-box ph-box-mult">
+            <span class="ph-counter-label">Mult</span>
+            <span class="ph-counter-val">${formatMult(preview.finalMult)}</span>
+          </div>
+          <span class="ph-eq-sym">=</span>
+          <div class="ph-counter-box ph-box-total${willClear ? ' ph-is-burst' : ''}">
+            <span class="ph-counter-label">Projected</span>
+            <span class="ph-counter-val">${formatNum(preview.total)}</span>
+          </div>
+        </div>
       `;
-      arenaEl.append(pill);
 
       const synergyStrip = document.createElement('div');
       synergyStrip.className = 'ph-synergy-strip';
 
-      const baseNote = document.createElement('span');
-      baseNote.className = 'ph-synergy-pill';
-      baseNote.textContent = `Base ${preview.baseChips} × ${preview.baseMult} · ${preview.evaluation.scoredCards.length} scoring`;
-      synergyStrip.append(baseNote);
-
-      for (const modId of preview.triggeredModifierIds) {
-        const mod = getModifierById(modId);
-        if (!mod) continue;
-        const tag = document.createElement('span');
-        tag.className = 'ph-synergy-pill ph-is-lit';
-        tag.textContent = `${mod.name} (${mod.shortTag})`;
-        synergyStrip.append(tag);
+      if (preview.triggeredModifierIds.length > 0) {
+        for (const modId of preview.triggeredModifierIds) {
+          const mod = getModifierById(modId);
+          if (!mod) continue;
+          const tag = document.createElement('span');
+          tag.className = 'ph-synergy-pill ph-is-lit';
+          tag.style.setProperty('--ph-mod-color', `var(--ph-c${mod.accentIndex})`);
+          tag.style.setProperty('--ph-mod-soft', `var(--ph-c${mod.accentIndex}-soft)`);
+          tag.textContent = `${mod.name} · ${mod.shortTag}`;
+          synergyStrip.append(tag);
+        }
+      } else {
+        const note = document.createElement('span');
+        note.className = 'ph-synergy-pill';
+        note.textContent =
+          state.modifiers.length > 0
+            ? 'No modifier triggers on this selection'
+            : 'Press Enter or Play Hand to score';
+        synergyStrip.append(note);
       }
 
-      arenaEl.append(synergyStrip);
+      engine.append(synergyStrip);
+      arenaEl.append(engine);
       return;
     }
 
-    // Idle onboarding / zero-manual whisper
-    const whisper = document.createElement('div');
-    whisper.className = 'ph-whisper';
-    const shapesRow = document.createElement('div');
-    shapesRow.className = 'ph-whisper-icons';
-    shapesRow.innerHTML =
-      shapeSvg('circle', 'var(--ph-c0)', 'var(--ph-c0-soft)', true) +
-      shapeSvg('triangle', 'var(--ph-c1)', 'var(--ph-c1-soft)', true) +
-      shapeSvg('square', 'var(--ph-c2)', 'var(--ph-c2-soft)', true) +
-      shapeSvg('diamond', 'var(--ph-c3)', 'var(--ph-c3-soft)', true);
-
-    const line = document.createElement('div');
-    line.textContent =
-      state.handsPlayed === 0
-        ? 'Select 1–5 cards to preview a combo · Match Shapes, Colors, Pairs, or Straights'
-        : 'Select 1–5 cards · Keys 1–8 toggle · Enter plays · D discards';
-
-    whisper.append(shapesRow, line);
-    arenaEl.append(whisper);
+    // Idle Score Engine centerpiece (cohesive, zero middle void)
+    const needed = Math.max(0, target - state.roundScore);
+    engine.className = 'ph-engine ph-is-idle';
+    engine.innerHTML = `
+      <div class="ph-engine-head">
+        <div class="ph-rank-pill">
+          <span class="ph-rank-badge">Score Engine</span>
+          <span class="ph-rank-meta">${formatNum(needed)} chips needed to clear</span>
+        </div>
+        <span class="ph-rank-meta">Select 1–5 cards</span>
+      </div>
+      <div class="ph-eq-row">
+        <div class="ph-counter-box ph-box-chips">
+          <span class="ph-counter-label">Chips</span>
+          <span class="ph-counter-val">0</span>
+        </div>
+        <span class="ph-eq-sym">×</span>
+        <div class="ph-counter-box ph-box-mult">
+          <span class="ph-counter-label">Mult</span>
+          <span class="ph-counter-val">0</span>
+        </div>
+        <span class="ph-eq-sym">=</span>
+        <div class="ph-counter-box ph-box-total">
+          <span class="ph-counter-label">Projected</span>
+          <span class="ph-counter-val">0</span>
+        </div>
+      </div>
+      <div class="ph-idle-rail">
+        <span class="ph-idle-suits">
+          ${shapeSvg('circle', 'var(--ph-c0)', 'var(--ph-c0-soft)', true)}
+          ${shapeSvg('triangle', 'var(--ph-c1)', 'var(--ph-c1-soft)', true)}
+          ${shapeSvg('square', 'var(--ph-c2)', 'var(--ph-c2-soft)', true)}
+          ${shapeSvg('diamond', 'var(--ph-c3)', 'var(--ph-c3-soft)', true)}
+          <span>Match Shapes, Colors, Pairs, or Straights</span>
+        </span>
+        <span class="ph-idle-keys">
+          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">1–8</kbd> Toggle</span>
+          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">Enter</kbd> Play</span>
+          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">D</kbd> Discard</span>
+        </span>
+      </div>
+    `;
+    arenaEl.append(engine);
   };
 
   const renderShopArena = (): void => {
@@ -1234,11 +1384,19 @@ export function createGame(ctx: GameContext): GameInstance {
       icon.className = 'ph-shop-icon';
       icon.innerHTML = modifierIconSvg(mod.iconKind);
 
+      const badges = document.createElement('div');
+      badges.className = 'ph-shop-badges';
+
+      const cat = document.createElement('span');
+      cat.className = 'ph-cat-pill';
+      cat.textContent = getModifierCategory(mod);
+
       const rarity = document.createElement('span');
       rarity.className = `ph-rarity-pill ph-rarity-${mod.rarity}`;
       rarity.textContent = mod.rarity;
 
-      top.append(icon, rarity);
+      badges.append(cat, rarity);
+      top.append(icon, badges);
 
       const name = document.createElement('h3');
       name.className = 'ph-shop-card-name';
@@ -1278,7 +1436,7 @@ export function createGame(ctx: GameContext): GameInstance {
     arenaEl.append(shop);
   };
 
-  const renderDock = (): void => {
+  const renderDock = (preview: ScoreBreakdown | null): void => {
     const showDock = state.phase === 'play';
     dockEl.hidden = !showDock;
     if (!showDock) return;
@@ -1288,7 +1446,6 @@ export function createGame(ctx: GameContext): GameInstance {
     const toolbar = document.createElement('div');
     toolbar.className = 'ph-toolbar';
 
-    // Sort controls
     const sortGroup = document.createElement('div');
     sortGroup.className = 'ph-sort-group';
     const sortLabel = document.createElement('span');
@@ -1314,7 +1471,6 @@ export function createGame(ctx: GameContext): GameInstance {
       sortGroup.append(btn);
     }
 
-    // Selection counter
     const selInfo = document.createElement('div');
     selInfo.className = 'ph-sel-info';
     const selCount = state.selectedIds.size;
@@ -1333,14 +1489,13 @@ export function createGame(ctx: GameContext): GameInstance {
       selInfo.append(clearBtn);
     }
 
-    // Action buttons
     const actions = document.createElement('div');
     actions.className = 'ph-actions';
 
     const discardBtn = document.createElement('button');
     discardBtn.type = 'button';
     discardBtn.className = 'arcade-btn';
-    discardBtn.innerHTML = `Discard (${state.discardsLeft}) <span class="ph-kbd">D</span>`;
+    discardBtn.innerHTML = `Discard (${state.discardsLeft}) <kbd class="arcade-kbd">D</kbd>`;
     discardBtn.disabled = Boolean(anim) || selCount === 0 || state.discardsLeft <= 0;
     discardBtn.addEventListener('click', () => {
       discardBtn.blur();
@@ -1350,7 +1505,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const playBtn = document.createElement('button');
     playBtn.type = 'button';
     playBtn.className = 'arcade-btn arcade-btn-primary';
-    playBtn.innerHTML = `Play Hand <span class="ph-kbd">Enter</span>`;
+    playBtn.innerHTML = `Play Hand <kbd class="arcade-kbd">Enter</kbd>`;
     playBtn.disabled = Boolean(anim) || selCount === 0 || state.handsLeft <= 0;
     playBtn.addEventListener('click', () => {
       playBtn.blur();
@@ -1360,11 +1515,14 @@ export function createGame(ctx: GameContext): GameInstance {
     actions.append(discardBtn, playBtn);
     toolbar.append(sortGroup, selInfo, actions);
 
-    // 8-card hand row
+    // 8-card hand row with "SCORING" indicator pills beneath contributing cards
     const handRow = document.createElement('div');
     handRow.className = 'ph-hand';
 
     const playedAnimSet = anim ? new Set(anim.playedCards.map((c) => c.id)) : null;
+    const previewScoredSet = preview
+      ? new Set(preview.evaluation.scoredCards.map((c) => c.id))
+      : null;
     const atMax = selCount >= MAX_PLAY_CARDS;
     const mid = (state.hand.length - 1) / 2;
 
@@ -1373,7 +1531,12 @@ export function createGame(ctx: GameContext): GameInstance {
         return;
       }
       const isSelected = state.selectedIds.has(card.id);
-      const tiltDeg = (idx - mid) * 1.1;
+      const isScoring = !anim && Boolean(previewScoredSet?.has(card.id));
+      const tiltDeg = (idx - mid) * 1.15;
+
+      const slot = document.createElement('div');
+      slot.className = 'ph-card-slot';
+
       const cardEl = buildCardElement(card, {
         index: idx,
         selected: isSelected,
@@ -1385,7 +1548,17 @@ export function createGame(ctx: GameContext): GameInstance {
         cardEl.blur();
         toggleCardSelection(card.id);
       });
-      handRow.append(cardEl);
+      slot.append(cardEl);
+
+      if (isScoring) {
+        const pill = document.createElement('span');
+        pill.className = 'ph-scoring-pill';
+        pill.style.setProperty('--ph-card-color', `var(--ph-c${card.colorIndex})`);
+        pill.textContent = 'SCORING';
+        slot.append(pill);
+      }
+
+      handRow.append(slot);
     });
 
     dockEl.append(toolbar, handRow);
@@ -1481,7 +1654,7 @@ export function createGame(ctx: GameContext): GameInstance {
     summary.className = 'ph-summary-grid';
     summary.innerHTML = `
       <div class="ph-summary-stat">
-        <span class="ph-summary-label">Total Chips</span>
+        <span class="ph-summary-label">Total Score</span>
         <span class="ph-summary-val">${formatNum(state.totalRunScore)}</span>
       </div>
       <div class="ph-summary-stat">
@@ -1550,7 +1723,7 @@ export function createGame(ctx: GameContext): GameInstance {
     } else {
       renderPlayArena(preview);
     }
-    renderDock();
+    renderDock(preview);
     renderRanksModal();
     renderEndModal();
   };
@@ -1590,7 +1763,6 @@ export function createGame(ctx: GameContext): GameInstance {
 
   window.addEventListener('keydown', onKeyDown);
 
-  // Initial HUD sync & render
   syncStageHud();
   renderAll();
 

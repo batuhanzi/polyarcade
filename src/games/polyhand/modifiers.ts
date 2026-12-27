@@ -377,6 +377,33 @@ export function getModifierSellValue(mod: ModifierDef): number {
   return Math.max(2, Math.floor(mod.cost / 2));
 }
 
+export type ModifierCategory = 'Shape' | 'Value' | 'Hand' | 'Trigger' | 'Economy';
+
+export function getModifierCategory(mod: ModifierDef): ModifierCategory {
+  switch (mod.iconKind) {
+    case 'triangle':
+    case 'circle':
+    case 'square':
+    case 'diamond':
+    case 'mono-shape':
+      return 'Shape';
+    case 'even':
+    case 'odd':
+    case 'apex':
+    case 'seed':
+      return 'Value';
+    case 'echo':
+    case 'spark':
+      return 'Trigger';
+    case 'cycle':
+    case 'reserve':
+    case 'dividend':
+      return 'Economy';
+    default:
+      return 'Hand';
+  }
+}
+
 export function getBonusDiscards(modifiers: readonly ModifierDef[]): number {
   return modifiers.reduce((sum, m) => sum + (m.extraDiscards ?? 0), 0);
 }

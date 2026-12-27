@@ -1,4 +1,4 @@
-import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
+import { createHiDPICanvas, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
@@ -39,6 +39,7 @@ interface BoardMetrics {
   cell: number;
   boardW: number;
   boardH: number;
+  framePad: number;
 }
 
 const DEFAULT_CAMPAIGN: SavedCampaign = {
@@ -48,6 +49,10 @@ const DEFAULT_CAMPAIGN: SavedCampaign = {
   currentLevel: 1,
   stars: {},
 };
+
+const SAFE_TOP = 68;
+const SAFE_BOTTOM = 56;
+const SAFE_SIDE = 24;
 
 function sanitizeCampaign(raw: Partial<SavedCampaign> | null | undefined): SavedCampaign {
   if (!raw || typeof raw !== 'object') {
@@ -137,20 +142,17 @@ function drawColorGlyph(
 ): void {
   c.beginPath();
   if (color === 'cyan') {
-    // Diamond
     c.moveTo(cx, cy - r);
     c.lineTo(cx + r, cy);
     c.lineTo(cx, cy + r);
     c.lineTo(cx - r, cy);
     c.closePath();
   } else if (color === 'amber') {
-    // Upward triangle
     c.moveTo(cx, cy - r * 1.08);
     c.lineTo(cx + r * 0.98, cy + r * 0.75);
     c.lineTo(cx - r * 0.98, cy + r * 0.75);
     c.closePath();
   } else if (color === 'magenta') {
-    // Hexagon
     for (let i = 0; i < 6; i++) {
       const a = (Math.PI / 3) * i - Math.PI / 6;
       const px = cx + Math.cos(a) * r;
@@ -160,7 +162,6 @@ function drawColorGlyph(
     }
     c.closePath();
   } else {
-    // Neutral circle
     c.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
   }
 }
@@ -170,6 +171,24 @@ function shortestAngleDelta(from: number, to: number): number {
   if (diff > Math.PI) diff -= Math.PI * 2;
   if (diff < -Math.PI) diff += Math.PI * 2;
   return diff;
+}
+
+function shieldPointerLeak(el: HTMLElement): void {
+  const stop = (e: Event): void => {
+    e.stopPropagation();
+  };
+  el.addEventListener('pointerdown', stop);
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+}
+
+function makeKbd(label: string): HTMLElement {
+  const kbd = document.createElement('kbd');
+  kbd.className = 'arcade-kbd';
+  kbd.textContent = label;
+  return kbd;
 }
 
 export function createGame(ctx: GameContext): GameInstance {
@@ -183,16 +202,22 @@ export function createGame(ctx: GameContext): GameInstance {
   const root = document.createElement('div');
   root.className = 'cp-root';
 
-  const toolbar = document.createElement('div');
-  toolbar.className = 'cp-toolbar';
+  // Full-bleed Canvas Host (floating HUD pills layer cleanly on top)
+  const canvasHost = document.createElement('div');
+  canvasHost.className = 'cp-canvas-host';
 
-  // Left: Level selector
-  const navGroup = document.createElement('div');
-  navGroup.className = 'cp-group';
+  // Floating Top Studio HUD Row
+  const hudTop = document.createElement('div');
+  hudTop.className = 'cp-hud-top';
+
+  // Island 1 (Top-Left): Level Picker Pill
+  const navIsland = document.createElement('div');
+  navIsland.className = 'cp-island';
+  shieldPointerLeak(navIsland);
 
   const prevBtn = document.createElement('button');
   prevBtn.type = 'button';
-  prevBtn.className = 'arcade-btn arcade-btn-sm';
+  prevBtn.className = 'arcade-btn arcade-btn-sm cp-nav-step';
   prevBtn.textContent = '‹';
   prevBtn.title = 'Previous level ([)';
   prevBtn.setAttribute('aria-label', 'Previous level');
@@ -206,68 +231,85 @@ export function createGame(ctx: GameContext): GameInstance {
   const levelStarEl = document.createElement('span');
   const levelNameEl = document.createElement('span');
   levelNameEl.className = 'cp-level-name';
-  levelBtn.append(levelNumEl, levelStarEl, levelNameEl);
+  const levelCaretEl = document.createElement('span');
+  levelCaretEl.className = 'cp-level-caret';
+  levelCaretEl.textContent = '▾';
+  levelBtn.append(levelNumEl, levelStarEl, levelNameEl, levelCaretEl);
 
   const nextBtn = document.createElement('button');
   nextBtn.type = 'button';
-  nextBtn.className = 'arcade-btn arcade-btn-sm';
+  nextBtn.className = 'arcade-btn arcade-btn-sm cp-nav-step';
   nextBtn.textContent = '›';
   nextBtn.title = 'Next level (])';
   nextBtn.setAttribute('aria-label', 'Next level');
 
-  navGroup.append(prevBtn, levelBtn, nextBtn);
+  navIsland.append(prevBtn, levelBtn, nextBtn);
 
-  // Center: Moves / Par + Targets
-  const statsGroup = document.createElement('div');
-  statsGroup.className = 'cp-group';
+  // Island 2 (Top-Center): Moves/Par & Targets Pill
+  const statsIsland = document.createElement('div');
+  statsIsland.className = 'cp-island cp-island-stats';
+  shieldPointerLeak(statsIsland);
 
-  const movesPill = document.createElement('div');
-  movesPill.className = 'cp-pill';
+  const movesStat = document.createElement('div');
+  movesStat.className = 'cp-stat';
   const movesLbl = document.createElement('span');
-  movesLbl.className = 'cp-pill-label';
+  movesLbl.className = 'cp-stat-label';
   movesLbl.textContent = 'Moves';
   const movesVal = document.createElement('span');
-  movesVal.className = 'cp-pill-value';
-  movesPill.append(movesLbl, movesVal);
+  movesVal.className = 'cp-stat-value';
+  movesStat.append(movesLbl, movesVal);
 
-  const targetsPill = document.createElement('div');
-  targetsPill.className = 'cp-pill';
+  const statDivider = document.createElement('span');
+  statDivider.className = 'cp-island-divider';
+
+  const targetsStat = document.createElement('div');
+  targetsStat.className = 'cp-stat';
   const targetsLbl = document.createElement('span');
-  targetsLbl.className = 'cp-pill-label';
+  targetsLbl.className = 'cp-stat-label';
   targetsLbl.textContent = 'Targets';
   const targetsVal = document.createElement('span');
-  targetsVal.className = 'cp-pill-value';
-  targetsPill.append(targetsLbl, targetsVal);
+  targetsVal.className = 'cp-stat-value';
+  targetsStat.append(targetsLbl, targetsVal);
 
-  statsGroup.append(movesPill, targetsPill);
+  statsIsland.append(movesStat, statDivider, targetsStat);
 
-  // Right: Undo + Reset
-  const actionsGroup = document.createElement('div');
-  actionsGroup.className = 'cp-group';
+  // Island 3 (Top-Right): Undo & Reset Pill
+  const actionsIsland = document.createElement('div');
+  actionsIsland.className = 'cp-island';
+  shieldPointerLeak(actionsIsland);
 
   const undoBtn = document.createElement('button');
   undoBtn.type = 'button';
-  undoBtn.className = 'arcade-btn arcade-btn-sm';
-  undoBtn.textContent = 'Undo';
+  undoBtn.className = 'arcade-btn arcade-btn-sm cp-action-btn';
   undoBtn.title = 'Undo last rotation (Z)';
+  const undoLbl = document.createElement('span');
+  undoLbl.textContent = 'Undo';
+  undoBtn.append(undoLbl, makeKbd('Z'));
 
   const resetBtn = document.createElement('button');
   resetBtn.type = 'button';
-  resetBtn.className = 'arcade-btn arcade-btn-sm';
-  resetBtn.textContent = 'Reset Level';
+  resetBtn.className = 'arcade-btn arcade-btn-sm cp-action-btn';
   resetBtn.title = 'Reset current puzzle (R)';
+  const resetLbl = document.createElement('span');
+  resetLbl.textContent = 'Reset';
+  resetBtn.append(resetLbl, makeKbd('R'));
 
-  actionsGroup.append(undoBtn, resetBtn);
-  toolbar.append(navGroup, statsGroup, actionsGroup);
+  actionsIsland.append(undoBtn, resetBtn);
+  hudTop.append(navIsland, statsIsland, actionsIsland);
 
   // Level Picker Popover
   const pickerPopover = document.createElement('div');
   pickerPopover.className = 'cp-picker-popover';
   pickerPopover.hidden = true;
+  shieldPointerLeak(pickerPopover);
 
-  // Canvas Host
-  const canvasHost = document.createElement('div');
-  canvasHost.className = 'cp-canvas-host';
+  // Floating Bottom High-Contrast Hint Pill
+  const hudBottom = document.createElement('div');
+  hudBottom.className = 'cp-hud-bottom';
+  const hintPill = document.createElement('div');
+  hintPill.className = 'cp-hint-pill';
+  shieldPointerLeak(hintPill);
+  hudBottom.append(hintPill);
 
   // Level Clear Modal Overlay
   const clearOverlay = document.createElement('div');
@@ -338,7 +380,7 @@ export function createGame(ctx: GameContext): GameInstance {
   );
   clearOverlay.append(clearModal);
 
-  root.append(toolbar, pickerPopover, canvasHost, clearOverlay);
+  root.append(canvasHost, hudTop, pickerPopover, hudBottom, clearOverlay);
   ctx.container.replaceChildren(root);
 
   const surface = createHiDPICanvas(canvasHost);
@@ -358,7 +400,6 @@ export function createGame(ctx: GameContext): GameInstance {
   let undoStack: UndoEntry[] = [];
   let hoverIdx = -1;
   let animTime = 0;
-  let whisperAlpha = 1;
   let hasInteractedThisLevel = false;
 
   let shellPaused = false;
@@ -370,28 +411,63 @@ export function createGame(ctx: GameContext): GameInstance {
     ctx.saveState(campaign);
   };
 
+  /**
+   * Enlarged board layout strictly bounded within [SAFE_TOP, height - SAFE_BOTTOM]
+   * and [SAFE_SIDE, width - SAFE_SIDE], including the outer chassis frame padding,
+   * so tiles & target halos never collide with the floating HUD pills on 1280x720+.
+   */
   const computeMetrics = (): BoardMetrics => {
-    const padX = 24;
-    const padTop = 20;
-    const padBottom = 42;
-    const availW = Math.max(80, surface.width - padX * 2);
-    const availH = Math.max(80, surface.height - padTop - padBottom);
+    const framePad = 10;
+    const availW = Math.max(80, surface.width - SAFE_SIDE * 2 - framePad * 2);
+    const availH = Math.max(80, surface.height - SAFE_TOP - SAFE_BOTTOM - framePad * 2);
     const cell = Math.max(
-      24,
-      Math.min(78, Math.floor(Math.min(availW / grid.width, availH / grid.height)))
+      26,
+      Math.min(104, Math.floor(Math.min(availW / grid.width, availH / grid.height)))
     );
     const boardW = cell * grid.width;
     const boardH = cell * grid.height;
     const originX = Math.floor((surface.width - boardW) / 2);
-    const originY = Math.floor(padTop + (availH - boardH) / 2);
-    return { originX, originY, cell, boardW, boardH };
+    const originY = Math.floor(SAFE_TOP + framePad + (availH - boardH) / 2);
+    return { originX, originY, cell, boardW, boardH, framePad };
+  };
+
+  const syncHintPill = (): void => {
+    hintPill.replaceChildren();
+    const levelHint = currentLevelDef.hint;
+    if (levelHint && !hasInteractedThisLevel) {
+      const dot = document.createElement('span');
+      dot.className = 'cp-hint-dot';
+      const txt = document.createElement('span');
+      txt.className = 'cp-hint-text';
+      txt.textContent = levelHint;
+      hintPill.append(dot, txt);
+      return;
+    }
+
+    const addItem = (keys: string, label: string, withSep: boolean): void => {
+      if (withSep) {
+        const sep = document.createElement('span');
+        sep.className = 'cp-hint-sep';
+        sep.textContent = '·';
+        hintPill.append(sep);
+      }
+      hintPill.append(makeKbd(keys));
+      const span = document.createElement('span');
+      span.textContent = label;
+      hintPill.append(span);
+    };
+
+    addItem('Click', 'Rotate CW', false);
+    addItem('Right-Click', 'CCW', true);
+    addItem('Z', 'Undo', true);
+    addItem('R', 'Reset', true);
   };
 
   const syncHud = (): void => {
     const id = currentLevelDef.id;
     const labelStr =
       id <= HANDCRAFTED_COUNT
-        ? `Lv ${id} / ${HANDCRAFTED_COUNT}`
+        ? `Lv ${id}/${HANDCRAFTED_COUNT}`
         : `Lv ${id} · Endless`;
     levelNumEl.textContent = labelStr;
     levelNameEl.textContent = currentLevelDef.name;
@@ -413,15 +489,19 @@ export function createGame(ctx: GameContext): GameInstance {
 
     movesVal.textContent = `${moves} / ${currentLevelDef.par}`;
     targetsVal.textContent = `${trace.litTargetCount} / ${trace.totalTargetCount}`;
-    targetsPill.classList.toggle('is-lit', trace.solved);
+    statsIsland.classList.toggle('is-lit', trace.solved);
+    targetsStat.classList.toggle('is-lit', trace.solved);
 
     prevBtn.disabled = id <= 1;
     nextBtn.disabled = id >= campaign.unlockedLevel;
     undoBtn.disabled = undoStack.length === 0 || clearModalOpen || clearPendingTimer !== null;
 
+    syncHintPill();
+
+    // Clean Stage sublabel (no duplicate Lv. X next to Stage CLEARED Lv. X)
     ctx.onScoreUpdate(
       campaign.highestCleared,
-      `Lv. ${id} · Moves ${moves}/${currentLevelDef.par}`
+      `Moves ${moves}/${currentLevelDef.par}`
     );
   };
 
@@ -476,13 +556,11 @@ export function createGame(ctx: GameContext): GameInstance {
 
     pickerPopover.append(header, gridEl);
 
-    // Endless Mode section (unlocked once Lv 15 cleared)
     if (campaign.unlockedLevel > HANDCRAFTED_COUNT) {
       const endlessRow = document.createElement('div');
       endlessRow.className = 'cp-picker-endless';
       const endlessLbl = document.createElement('span');
-      endlessLbl.style.fontSize = '0.8rem';
-      endlessLbl.style.color = 'var(--ink-muted)';
+      endlessLbl.className = 'cp-picker-endless-label';
       endlessLbl.textContent = `Endless unlocked up to Lv. ${campaign.unlockedLevel}`;
       const jumpBtn = document.createElement('button');
       jumpBtn.type = 'button';
@@ -522,7 +600,6 @@ export function createGame(ctx: GameContext): GameInstance {
     undoStack = [];
     hoverIdx = -1;
     hasInteractedThisLevel = preserveInteractionHint;
-    whisperAlpha = preserveInteractionHint ? 0 : 1;
 
     resetClearState();
     fx.clear();
@@ -568,6 +645,9 @@ export function createGame(ctx: GameContext): GameInstance {
     syncHud();
   };
 
+  let pendingClearIsPar = false;
+  let pendingClearIsNewHighest = false;
+
   const triggerLevelSolved = (): void => {
     const id = currentLevelDef.id;
     const isPar = moves <= currentLevelDef.par;
@@ -587,7 +667,6 @@ export function createGame(ctx: GameContext): GameInstance {
     saveCampaign();
     ctx.audio.playWin();
 
-    // Celebratory bursts on every lit target
     const m = computeMetrics();
     for (const t of trace.targets) {
       const cx = m.originX + (t.x + 0.5) * m.cell;
@@ -616,14 +695,10 @@ export function createGame(ctx: GameContext): GameInstance {
     );
 
     clearPendingTimer = 0.42;
-    syncHud();
-    // Stash flags via closure for when timer completes
     pendingClearIsPar = isPar;
     pendingClearIsNewHighest = isNewHighest;
+    syncHud();
   };
-
-  let pendingClearIsPar = false;
-  let pendingClearIsNewHighest = false;
 
   const recomputeTraceAndFeedback = (clickedIdx: number): void => {
     trace = traceBeams(grid);
@@ -729,8 +804,28 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   // =========================================================================
-  // Canvas Rendering (Zero #fff/#000, Zero shadowBlur, Zero lighter)
+  // Studio Canvas Rendering (Strictly ThemePalette tokens only)
   // =========================================================================
+
+  const drawBackdropDots = (
+    c: CanvasRenderingContext2D,
+    width: number,
+    height: number
+  ): void => {
+    const spacing = 28;
+    const isDark = theme.mode === 'dark';
+    c.save();
+    c.fillStyle = theme.border;
+    c.globalAlpha = isDark ? 0.18 : 0.55;
+    const startX = Math.floor((width % spacing) / 2);
+    const startY = Math.floor((height % spacing) / 2);
+    for (let y = startY; y < height; y += spacing) {
+      for (let x = startX; x < width; x += spacing) {
+        c.fillRect(x, y, 1.5, 1.5);
+      }
+    }
+    c.restore();
+  };
 
   const drawTileBase = (
     c: CanvasRenderingContext2D,
@@ -741,18 +836,18 @@ export function createGame(ctx: GameContext): GameInstance {
     isHover: boolean,
     pop: number
   ): void => {
-    const inset = Math.max(2, cell * 0.065);
+    if (tile.kind === 'empty') return;
+
+    const isDark = theme.mode === 'dark';
+    const inset = Math.max(2.5, cell * 0.068);
     const rx = x + inset;
     const ry = y + inset;
     const rw = cell - inset * 2;
     const rh = cell - inset * 2;
-    const radius = Math.max(4, cell * 0.14);
-
-    if (tile.kind === 'empty') {
-      return;
-    }
+    const radius = Math.max(5, cell * 0.14);
 
     if (tile.kind === 'wall') {
+      // Chamfered architectural blocker with subtle bevel
       roundedRectPath(c, rx, ry, rw, rh, radius);
       c.fillStyle = theme.surfaceAlt;
       c.fill();
@@ -760,14 +855,22 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineWidth = 1.5;
       c.stroke();
 
-      // Subtle architectural diagonal hatch
+      // Inner recessed face + diagonal hatch
+      const pad = Math.max(3, cell * 0.065);
       c.save();
-      roundedRectPath(c, rx + 2, ry + 2, rw - 4, rh - 4, Math.max(2, radius - 2));
+      roundedRectPath(
+        c,
+        rx + pad,
+        ry + pad,
+        rw - pad * 2,
+        rh - pad * 2,
+        Math.max(2, radius - 2)
+      );
       c.clip();
       c.strokeStyle = theme.border;
-      c.globalAlpha = theme.mode === 'dark' ? 0.55 : 0.7;
+      c.globalAlpha = isDark ? 0.55 : 0.72;
       c.lineWidth = 1.25;
-      const step = Math.max(8, cell * 0.24);
+      const step = Math.max(8, cell * 0.22);
       for (let d = -rh; d < rw + rh; d += step) {
         c.beginPath();
         c.moveTo(rx + d, ry);
@@ -775,6 +878,20 @@ export function createGame(ctx: GameContext): GameInstance {
         c.stroke();
       }
       c.restore();
+
+      roundedRectPath(
+        c,
+        rx + pad,
+        ry + pad,
+        rw - pad * 2,
+        rh - pad * 2,
+        Math.max(2, radius - 2)
+      );
+      c.strokeStyle = theme.border;
+      c.globalAlpha = isDark ? 0.45 : 0.6;
+      c.lineWidth = 1;
+      c.stroke();
+      c.globalAlpha = 1;
       return;
     }
 
@@ -785,29 +902,67 @@ export function createGame(ctx: GameContext): GameInstance {
     c.translate(-(x + cell / 2), -(y + cell / 2));
 
     if (tile.rotatable) {
-      // Rotatable card with corner ticks & hover highlight
+      // Beveled rotatable turret housing (outer base lip + raised top face)
+      const lipOffset = Math.max(1.5, cell * 0.025);
+      roundedRectPath(c, rx, ry + lipOffset, rw, rh, radius);
+      c.fillStyle = theme.border;
+      c.globalAlpha = isDark ? 0.55 : 0.48;
+      c.fill();
+      c.globalAlpha = 1;
+
       roundedRectPath(c, rx, ry, rw, rh, radius);
       c.fillStyle = theme.surface;
       c.fill();
 
+      // Subtle inner bevel highlight ring
+      const innerPad = Math.max(2.5, cell * 0.048);
+      roundedRectPath(
+        c,
+        rx + innerPad,
+        ry + innerPad,
+        rw - innerPad * 2,
+        rh - innerPad * 2,
+        Math.max(3, radius - 2)
+      );
+      c.strokeStyle = isHover ? theme.accent : theme.ink;
+      c.globalAlpha = isHover ? (isDark ? 0.3 : 0.22) : isDark ? 0.07 : 0.06;
+      c.lineWidth = 1;
+      c.stroke();
+      c.globalAlpha = 1;
+
       if (isHover) {
+        roundedRectPath(c, rx, ry, rw, rh, radius);
         c.save();
-        c.globalAlpha = theme.mode === 'dark' ? 0.14 : 0.1;
+        c.globalAlpha = isDark ? 0.14 : 0.1;
         c.fillStyle = theme.accent;
         c.fill();
         c.restore();
       }
 
+      // Outer beveled stroke
+      roundedRectPath(c, rx, ry, rw, rh, radius);
       c.strokeStyle = isHover ? theme.accent : theme.border;
       c.lineWidth = isHover ? 2 : 1.5;
       c.stroke();
 
+      // Faint precision turntable ring etched in center
+      c.save();
+      c.strokeStyle = isHover ? theme.accent : theme.border;
+      c.globalAlpha = isHover ? 0.45 : isDark ? 0.4 : 0.55;
+      c.lineWidth = 1;
+      c.setLineDash([3, 3]);
+      c.beginPath();
+      c.arc(x + cell / 2, y + cell / 2, cell * 0.27, 0, Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
+
       // Distinct 4 corner L-ticks signifying rotatable interaction
-      const tickOff = Math.max(4, cell * 0.13);
-      const tickLen = Math.max(4, cell * 0.11);
+      const tickOff = Math.max(4.5, cell * 0.13);
+      const tickLen = Math.max(4.5, cell * 0.11);
       c.strokeStyle = isHover ? theme.accent : theme.inkMuted;
-      c.globalAlpha = isHover ? 0.95 : 0.65;
-      c.lineWidth = 1.6;
+      c.globalAlpha = isHover ? 0.96 : 0.68;
+      c.lineWidth = 1.75;
       c.lineCap = 'round';
       const x0 = x + tickOff;
       const y0 = y + tickOff;
@@ -815,25 +970,24 @@ export function createGame(ctx: GameContext): GameInstance {
       const y1 = y + cell - tickOff;
 
       c.beginPath();
-      // Top-left
       c.moveTo(x0, y0 + tickLen);
       c.lineTo(x0, y0);
       c.lineTo(x0 + tickLen, y0);
-      // Top-right
+
       c.moveTo(x1 - tickLen, y0);
       c.lineTo(x1, y0);
       c.lineTo(x1, y0 + tickLen);
-      // Bottom-right
+
       c.moveTo(x1, y1 - tickLen);
       c.lineTo(x1, y1);
       c.lineTo(x1 - tickLen, y1);
-      // Bottom-left
+
       c.moveTo(x0 + tickLen, y1);
       c.lineTo(x0, y1);
       c.lineTo(x0, y1 - tickLen);
       c.stroke();
     } else if (tile.kind === 'mirror' || tile.kind === 'splitter') {
-      // Fixed relay plate with corner rivet pins
+      // Recessed bolted fixed relay plate with corner rivets
       roundedRectPath(c, rx, ry, rw, rh, radius);
       c.fillStyle = theme.surfaceAlt;
       c.fill();
@@ -841,10 +995,10 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineWidth = 1.25;
       c.stroke();
 
-      const pinOff = Math.max(6, cell * 0.17);
-      const pinR = Math.max(1.6, cell * 0.036);
+      const pinOff = Math.max(6.5, cell * 0.17);
+      const pinR = Math.max(1.8, cell * 0.034);
       c.fillStyle = theme.inkMuted;
-      c.globalAlpha = 0.58;
+      c.globalAlpha = 0.62;
       const pins: Array<[number, number]> = [
         [x + pinOff, y + pinOff],
         [x + cell - pinOff, y + pinOff],
@@ -861,24 +1015,37 @@ export function createGame(ctx: GameContext): GameInstance {
     c.restore();
   };
 
+  /**
+   * Mode-aware 3-layer luminous laser beams:
+   * - Dark Slate: broad soft aura + bright mid + vivid core + glowing directional packets inside core.
+   * - Daylight Office: tighter 0.24 saturated halo + rich mid + deep saturated `palette.shapes` core
+   *   + darker narrow energy packets strictly enclosed inside the core (high contrast on light canvas).
+   */
   const drawBeams = (c: CanvasRenderingContext2D, m: BoardMetrics): void => {
     if (trace.segments.length === 0) return;
 
     const isDark = theme.mode === 'dark';
-    const auraW = Math.max(6, m.cell * 0.24);
-    const midW = Math.max(3.5, m.cell * 0.11);
-    const coreW = Math.max(1.8, m.cell * 0.048);
-    const dashLen = Math.max(6, m.cell * 0.2);
-    const gapLen = Math.max(8, m.cell * 0.28);
-    const flowOffset = -(animTime * m.cell * 1.45);
+    const haloW = isDark
+      ? Math.max(7, m.cell * 0.23)
+      : Math.max(5.5, m.cell * 0.155);
+    const midW = isDark
+      ? Math.max(4, m.cell * 0.105)
+      : Math.max(3.6, m.cell * 0.09);
+    const coreW = isDark
+      ? Math.max(2, m.cell * 0.048)
+      : Math.max(2.4, m.cell * 0.054);
+    const packetW = Math.max(1.2, coreW * 0.56);
+    const dashLen = Math.max(6, m.cell * 0.18);
+    const gapLen = Math.max(9, m.cell * 0.28);
+    const flowOffset = -(animTime * m.cell * 1.65);
 
     c.save();
     c.lineCap = 'round';
     c.lineJoin = 'round';
 
-    // Pass 1: Wide translucent aura
-    c.globalAlpha = isDark ? 0.2 : 0.13;
-    c.lineWidth = auraW;
+    // Layer 1: Mode-aware luminous halo
+    c.globalAlpha = isDark ? 0.22 : 0.24;
+    c.lineWidth = haloW;
     for (const seg of trace.segments) {
       c.strokeStyle = beamHex(seg.color, theme);
       c.beginPath();
@@ -887,8 +1054,8 @@ export function createGame(ctx: GameContext): GameInstance {
       c.stroke();
     }
 
-    // Pass 2: Mid intensity beam
-    c.globalAlpha = isDark ? 0.52 : 0.4;
+    // Layer 2: Saturated mid beam
+    c.globalAlpha = isDark ? 0.58 : 0.62;
     c.lineWidth = midW;
     for (const seg of trace.segments) {
       c.strokeStyle = beamHex(seg.color, theme);
@@ -898,8 +1065,8 @@ export function createGame(ctx: GameContext): GameInstance {
       c.stroke();
     }
 
-    // Pass 3: Crisp core beam
-    c.globalAlpha = 0.96;
+    // Layer 3: Crisp core beam
+    c.globalAlpha = 0.98;
     c.lineWidth = coreW;
     for (const seg of trace.segments) {
       c.strokeStyle = beamHex(seg.color, theme);
@@ -909,12 +1076,12 @@ export function createGame(ctx: GameContext): GameInstance {
       c.stroke();
     }
 
-    // Pass 4: Animated directional flowing dashes
+    // Directional flowing energy packets strictly narrower than & enclosed inside the core
     c.setLineDash([dashLen, gapLen]);
     c.lineDashOffset = flowOffset;
-    c.lineWidth = Math.max(1.5, coreW * 0.9);
+    c.lineWidth = packetW;
     c.strokeStyle = theme.ink;
-    c.globalAlpha = isDark ? 0.72 : 0.38;
+    c.globalAlpha = isDark ? 0.78 : 0.42;
     for (const seg of trace.segments) {
       c.beginPath();
       c.moveTo(m.originX + seg.fromX * m.cell, m.originY + seg.fromY * m.cell);
@@ -923,23 +1090,23 @@ export function createGame(ctx: GameContext): GameInstance {
     }
     c.setLineDash([]);
 
-    // Pass 5: Impact sparks at walls, splitter shields, and edges
+    // Impact sparks at walls, splitter shields, and board edges
     for (const imp of trace.impacts) {
       if (imp.kind === 'target') continue;
       const ix = m.originX + imp.x * m.cell;
       const iy = m.originY + imp.y * m.cell;
       const col = beamHex(imp.color, theme);
-      const pulse = 0.85 + 0.25 * Math.sin(animTime * 9 + ix);
+      const pulse = 0.86 + 0.22 * Math.sin(animTime * 9 + ix);
 
-      c.globalAlpha = isDark ? 0.35 : 0.24;
+      c.globalAlpha = isDark ? 0.34 : 0.25;
       c.fillStyle = col;
       c.beginPath();
-      c.arc(ix, iy, Math.max(4, m.cell * 0.11) * pulse, 0, Math.PI * 2);
+      c.arc(ix, iy, Math.max(4, m.cell * 0.1) * pulse, 0, Math.PI * 2);
       c.fill();
 
       c.globalAlpha = 0.95;
       c.beginPath();
-      c.arc(ix, iy, Math.max(2, m.cell * 0.05), 0, Math.PI * 2);
+      c.arc(ix, iy, Math.max(2, m.cell * 0.046), 0, Math.PI * 2);
       c.fill();
     }
 
@@ -958,11 +1125,12 @@ export function createGame(ctx: GameContext): GameInstance {
     const cx = m.originX + (gx + 0.5) * m.cell;
     const cy = m.originY + (gy + 0.5) * m.cell;
     const cell = m.cell;
+    const isDark = theme.mode === 'dark';
     const pop = tilePops[idx] ?? 0;
 
     if (tile.kind === 'mirror') {
       const angle = visualAngles[idx] ?? tile.rot * (Math.PI / 2);
-      const len = cell * 0.33;
+      const len = cell * 0.32;
       const scale = 1 + pop * 0.08;
 
       c.save();
@@ -970,28 +1138,51 @@ export function createGame(ctx: GameContext): GameInstance {
       c.rotate(angle);
       c.scale(scale, scale);
 
-      // Backing metallic housing along '/' (-len,+len) -> (+len,-len)
+      // Beveled outer cradle housing along '/' (-len,+len) -> (+len,-len)
       c.strokeStyle = theme.border;
-      c.lineWidth = Math.max(5.5, cell * 0.14);
+      c.lineWidth = Math.max(6.5, cell * 0.145);
       c.lineCap = 'round';
       c.beginPath();
       c.moveTo(-len, len);
       c.lineTo(len, -len);
       c.stroke();
 
-      // Reflective specular edge
-      c.strokeStyle = tile.rotatable ? theme.ink : theme.inkMuted;
-      c.lineWidth = Math.max(2.4, cell * 0.062);
+      // Inner structural bezel
+      c.strokeStyle = theme.surfaceAlt;
+      c.lineWidth = Math.max(4.2, cell * 0.095);
       c.beginPath();
-      c.moveTo(-len * 0.92, len * 0.92);
-      c.lineTo(len * 0.92, -len * 0.92);
+      c.moveTo(-len * 0.94, len * 0.94);
+      c.lineTo(len * 0.94, -len * 0.94);
       c.stroke();
 
-      // Accent prism glint in center
-      c.fillStyle = tile.rotatable ? theme.accent : theme.inkMuted;
+      // Crisp specular mirror bar
+      c.strokeStyle = tile.rotatable ? theme.ink : theme.inkMuted;
+      c.lineWidth = Math.max(2.2, cell * 0.052);
       c.beginPath();
-      c.arc(0, 0, Math.max(2.4, cell * 0.058), 0, Math.PI * 2);
+      c.moveTo(-len * 0.88, len * 0.88);
+      c.lineTo(len * 0.88, -len * 0.88);
+      c.stroke();
+
+      // Precision end-caps
+      const capR = Math.max(2.2, cell * 0.044);
+      c.fillStyle = tile.rotatable ? theme.accent : theme.inkMuted;
+      for (const [ex, ey] of [
+        [-len * 0.92, len * 0.92],
+        [len * 0.92, -len * 0.92],
+      ]) {
+        c.beginPath();
+        c.arc(ex, ey, capR, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Center pivot jewel
+      c.fillStyle = theme.surface;
+      c.beginPath();
+      c.arc(0, 0, Math.max(3.4, cell * 0.072), 0, Math.PI * 2);
       c.fill();
+      c.strokeStyle = tile.rotatable ? theme.accent : theme.inkMuted;
+      c.lineWidth = 1.6;
+      c.stroke();
 
       c.restore();
       return;
@@ -1001,8 +1192,8 @@ export function createGame(ctx: GameContext): GameInstance {
       const angle = visualAngles[idx] ?? tile.rot * (Math.PI / 2);
       const arm = cell * 0.34;
       const shieldY = cell * 0.24;
-      const shieldHalfW = cell * 0.26;
-      const diamond = cell * 0.15;
+      const shieldHalfW = cell * 0.27;
+      const diamond = cell * 0.155;
       const scale = 1 + pop * 0.08;
 
       c.save();
@@ -1010,9 +1201,9 @@ export function createGame(ctx: GameContext): GameInstance {
       c.rotate(angle);
       c.scale(scale, scale);
 
-      // 3 open conduit arms (N, E, W in local rot=0 space)
-      c.strokeStyle = theme.inkMuted;
-      c.lineWidth = Math.max(3, cell * 0.085);
+      // Outer conduit casing (N, E, W in local rot=0 space)
+      c.strokeStyle = theme.border;
+      c.lineWidth = Math.max(5.5, cell * 0.12);
       c.lineCap = 'round';
       c.beginPath();
       c.moveTo(0, 0);
@@ -1021,22 +1212,35 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineTo(arm, 0);
       c.stroke();
 
+      // Inner optical channel
+      c.strokeStyle = theme.inkMuted;
+      c.lineWidth = Math.max(2.4, cell * 0.055);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(0, -arm);
+      c.moveTo(-arm, 0);
+      c.lineTo(arm, 0);
+      c.stroke();
+
       // Open port collars
-      c.fillStyle = theme.ink;
-      const portR = Math.max(2, cell * 0.048);
+      const portR = Math.max(2.6, cell * 0.052);
       for (const [px, py] of [
         [0, -arm],
         [arm, 0],
         [-arm, 0],
       ]) {
+        c.fillStyle = theme.surface;
         c.beginPath();
         c.arc(px, py, portR, 0, Math.PI * 2);
         c.fill();
+        c.strokeStyle = tile.rotatable ? theme.accent : theme.inkMuted;
+        c.lineWidth = 1.5;
+        c.stroke();
       }
 
-      // Closed metallic back shield on S (+shieldY)
+      // Beveled closed metallic back shield on S (+shieldY)
       c.strokeStyle = theme.border;
-      c.lineWidth = Math.max(4.5, cell * 0.11);
+      c.lineWidth = Math.max(5.5, cell * 0.115);
       c.lineCap = 'round';
       c.beginPath();
       c.moveTo(-shieldHalfW, shieldY);
@@ -1044,13 +1248,13 @@ export function createGame(ctx: GameContext): GameInstance {
       c.stroke();
 
       c.strokeStyle = theme.inkMuted;
-      c.lineWidth = Math.max(1.5, cell * 0.036);
+      c.lineWidth = Math.max(1.8, cell * 0.038);
       c.beginPath();
-      c.moveTo(-shieldHalfW * 0.8, shieldY);
-      c.lineTo(shieldHalfW * 0.8, shieldY);
+      c.moveTo(-shieldHalfW * 0.82, shieldY);
+      c.lineTo(shieldHalfW * 0.82, shieldY);
       c.stroke();
 
-      // Center diamond prism crystal
+      // Dual-layered central diamond prism crystal
       c.beginPath();
       c.moveTo(0, -diamond);
       c.lineTo(diamond, 0);
@@ -1060,7 +1264,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.fillStyle = theme.surface;
       c.fill();
       c.save();
-      c.globalAlpha = 0.28;
+      c.globalAlpha = isDark ? 0.3 : 0.22;
       c.fillStyle = theme.accent;
       c.fill();
       c.restore();
@@ -1068,21 +1272,46 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineWidth = 1.8;
       c.stroke();
 
+      // Inner crystal facet
+      const innerD = diamond * 0.45;
+      c.beginPath();
+      c.moveTo(0, -innerD);
+      c.lineTo(innerD, 0);
+      c.lineTo(0, innerD);
+      c.lineTo(-innerD, 0);
+      c.closePath();
+      c.fillStyle = tile.rotatable ? theme.accent : theme.inkMuted;
+      c.globalAlpha = 0.7;
+      c.fill();
+
       c.restore();
       return;
     }
 
     if (tile.kind === 'source') {
-      const col = beamHex(
-        tile.color === 'amber' || tile.color === 'magenta' ? tile.color : 'cyan',
-        theme
-      );
-      const r = cell * 0.34;
+      const sColor: BeamColor =
+        tile.color === 'amber' || tile.color === 'magenta' ? tile.color : 'cyan';
+      const col = beamHex(sColor, theme);
+      const r = cell * 0.33;
       const dx = DX[tile.rot];
       const dy = DY[tile.rot];
 
       c.save();
-      // Emitter octagonal housing
+
+      // Pulsing outward emitter halo rings (2 staggered waves)
+      for (let w = 0; w < 2; w++) {
+        const phase = (animTime * 0.75 + w * 0.5) % 1;
+        const ringR = r * (0.95 + phase * 0.42);
+        c.strokeStyle = col;
+        c.lineWidth = 1.6;
+        c.globalAlpha = (1 - phase) * (isDark ? 0.38 : 0.28);
+        c.beginPath();
+        c.arc(cx, cy, ringR, 0, Math.PI * 2);
+        c.stroke();
+      }
+      c.globalAlpha = 1;
+
+      // Emitter octagonal chassis
       c.beginPath();
       for (let i = 0; i < 8; i++) {
         const a = (Math.PI / 4) * i + Math.PI / 8;
@@ -1098,32 +1327,41 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineWidth = 2.2;
       c.stroke();
 
-      // Directional nozzle cap
-      const nx = cx + dx * (r * 0.96);
-      const ny = cy + dy * (r * 0.96);
+      // Subtle inner rotating charge ring
+      c.save();
+      c.translate(cx, cy);
+      c.rotate(animTime * 0.9);
+      c.strokeStyle = col;
+      c.globalAlpha = isDark ? 0.48 : 0.42;
+      c.lineWidth = 1.4;
+      c.setLineDash([4, 4]);
+      c.beginPath();
+      c.arc(0, 0, r * 0.68, 0, Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
+
+      // Directional nozzle emitter tip
+      const nx = cx + dx * (r * 0.98);
+      const ny = cy + dy * (r * 0.98);
       c.fillStyle = col;
       c.beginPath();
-      c.arc(nx, ny, Math.max(3, cell * 0.085), 0, Math.PI * 2);
+      c.arc(nx, ny, Math.max(3.2, cell * 0.082), 0, Math.PI * 2);
       c.fill();
 
-      // Pulsing core
-      const pulse = 0.9 + 0.12 * Math.sin(animTime * 5);
+      // Breathing core energy aura
+      const pulse = 0.9 + 0.12 * Math.sin(animTime * 5.2);
       c.save();
-      c.globalAlpha = 0.28;
+      c.globalAlpha = isDark ? 0.3 : 0.22;
       c.fillStyle = col;
       c.beginPath();
-      c.arc(cx, cy, r * 0.65 * pulse, 0, Math.PI * 2);
+      c.arc(cx, cy, r * 0.58 * pulse, 0, Math.PI * 2);
       c.fill();
       c.restore();
 
+      // Crisp center colorblind-friendly glyph
       c.fillStyle = col;
-      drawColorGlyph(
-        c,
-        tile.color === 'amber' || tile.color === 'magenta' ? tile.color : 'cyan',
-        cx,
-        cy,
-        cell * 0.14
-      );
+      drawColorGlyph(c, sColor, cx, cy, cell * 0.135);
       c.fill();
       c.restore();
       return;
@@ -1136,7 +1374,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const r = cell * 0.31;
 
       c.save();
-      // Octagonal optical lens
+      // Outer octagonal prism lens
       c.beginPath();
       for (let i = 0; i < 8; i++) {
         const a = (Math.PI / 4) * i + Math.PI / 8;
@@ -1150,7 +1388,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.fill();
 
       c.save();
-      c.globalAlpha = theme.mode === 'dark' ? 0.25 : 0.18;
+      c.globalAlpha = isDark ? 0.26 : 0.2;
       c.fillStyle = col;
       c.fill();
       c.restore();
@@ -1159,10 +1397,20 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineWidth = 2.2;
       c.stroke();
 
-      // Inner colorblind-friendly glyph
+      // Inner optical lens ring
+      c.save();
+      c.globalAlpha = isDark ? 0.45 : 0.35;
+      c.strokeStyle = col;
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.arc(cx, cy, r * 0.68, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+
+      // Center colorblind-friendly glyph
       drawColorGlyph(c, fColor, cx, cy, cell * 0.13);
       c.strokeStyle = col;
-      c.lineWidth = 1.8;
+      c.lineWidth = 1.9;
       c.stroke();
       c.restore();
       return;
@@ -1174,7 +1422,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const col = targetHex(req, theme);
       const satisfied = status?.satisfied ?? false;
       const wrongColorOnly = !satisfied && (status?.receivedColors.length ?? 0) > 0;
-      const r = cell * 0.32;
+      const r = cell * 0.31;
       const scale = 1 + pop * 0.12;
 
       c.save();
@@ -1182,17 +1430,41 @@ export function createGame(ctx: GameContext): GameInstance {
       c.scale(scale, scale);
 
       if (satisfied) {
-        const pulse = 1 + 0.1 * Math.sin(animTime * 6.5);
+        // Active pulsing dual-ring satisfied halo
+        const pulse = 1 + 0.09 * Math.sin(animTime * 6.2);
         c.save();
-        c.globalAlpha = theme.mode === 'dark' ? 0.26 : 0.18;
+        c.globalAlpha = isDark ? 0.26 : 0.2;
         c.fillStyle = col;
         c.beginPath();
         c.arc(0, 0, r * 1.24 * pulse, 0, Math.PI * 2);
         c.fill();
         c.restore();
+
+        const wave = (animTime * 0.85) % 1;
+        c.save();
+        c.strokeStyle = col;
+        c.lineWidth = 1.6;
+        c.globalAlpha = (1 - wave) * (isDark ? 0.5 : 0.38);
+        c.beginPath();
+        c.arc(0, 0, r * (1.02 + wave * 0.4), 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
+      } else {
+        // Slowly rotating outer receiver reticle
+        c.save();
+        c.rotate(-animTime * 0.55);
+        c.strokeStyle = col;
+        c.globalAlpha = isDark ? 0.32 : 0.28;
+        c.lineWidth = 1.3;
+        c.setLineDash([4, 5]);
+        c.beginPath();
+        c.arc(0, 0, r * 1.16, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
       }
 
-      // Base ring
+      // Base receiver housing
       c.beginPath();
       c.arc(0, 0, r, 0, Math.PI * 2);
       c.fillStyle = theme.surface;
@@ -1200,14 +1472,14 @@ export function createGame(ctx: GameContext): GameInstance {
 
       if (satisfied) {
         c.save();
-        c.globalAlpha = theme.mode === 'dark' ? 0.34 : 0.24;
+        c.globalAlpha = isDark ? 0.34 : 0.25;
         c.fillStyle = col;
         c.fill();
         c.restore();
       }
 
       c.strokeStyle = col;
-      c.lineWidth = satisfied ? 2.6 : 2;
+      c.lineWidth = satisfied ? 2.6 : 2.1;
       if (req === 'any' && !satisfied) {
         c.setLineDash([4, 3]);
       }
@@ -1217,22 +1489,22 @@ export function createGame(ctx: GameContext): GameInstance {
       // Wrong-color mismatch cue
       if (wrongColorOnly) {
         c.strokeStyle = theme.danger;
-        c.lineWidth = 1.6;
+        c.lineWidth = 1.8;
         c.setLineDash([3, 3]);
         c.beginPath();
-        c.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+        c.arc(0, 0, r * 1.2, 0, Math.PI * 2);
         c.stroke();
         c.setLineDash([]);
       }
 
       // Center emblem
-      drawColorGlyph(c, req, 0, 0, cell * 0.145);
+      drawColorGlyph(c, req, 0, 0, cell * 0.14);
       if (satisfied) {
         c.fillStyle = col;
         c.fill();
       } else {
         c.strokeStyle = col;
-        c.lineWidth = 1.7;
+        c.lineWidth = 1.8;
         c.stroke();
       }
 
@@ -1243,30 +1515,43 @@ export function createGame(ctx: GameContext): GameInstance {
   const render = (): void => {
     const { ctx: c, width, height } = surface;
     const m = computeMetrics();
+    const isDark = theme.mode === 'dark';
 
     c.fillStyle = theme.canvasBg;
     c.fillRect(0, 0, width, height);
 
+    drawBackdropDots(c, width, height);
+
     c.save();
     fx.shake.apply(c);
 
-    // Outer board chassis
-    const framePad = 8;
-    roundedRectPath(
-      c,
-      m.originX - framePad,
-      m.originY - framePad,
-      m.boardW + framePad * 2,
-      m.boardH + framePad * 2,
-      14
-    );
+    // Outer recessed studio board chassis
+    const fx0 = m.originX - m.framePad;
+    const fy0 = m.originY - m.framePad;
+    const fw = m.boardW + m.framePad * 2;
+    const fh = m.boardH + m.framePad * 2;
+
+    // Subtle chassis drop edge
+    roundedRectPath(c, fx0, fy0 + 3, fw, fh, 16);
+    c.fillStyle = theme.border;
+    c.globalAlpha = isDark ? 0.35 : 0.4;
+    c.fill();
+    c.globalAlpha = 1;
+
+    roundedRectPath(c, fx0, fy0, fw, fh, 16);
     c.fillStyle = theme.bg;
     c.fill();
     c.strokeStyle = trace.solved ? theme.success : theme.border;
-    c.lineWidth = trace.solved ? 2 : 1.5;
+    c.lineWidth = trace.solved ? 2.2 : 1.5;
     c.stroke();
 
-    // Subtle grid lines
+    // Subtle inner well border
+    roundedRectPath(c, m.originX - 1, m.originY - 1, m.boardW + 2, m.boardH + 2, 10);
+    c.strokeStyle = theme.grid;
+    c.lineWidth = 1;
+    c.stroke();
+
+    // Crisp board grid lines
     c.strokeStyle = theme.grid;
     c.lineWidth = 1;
     c.beginPath();
@@ -1282,7 +1567,17 @@ export function createGame(ctx: GameContext): GameInstance {
     }
     c.stroke();
 
-    // Layer 1: Tile bases (cards, corner ticks, pins, walls)
+    // Subtle intersection dots inside grid
+    c.fillStyle = theme.border;
+    c.globalAlpha = isDark ? 0.45 : 0.65;
+    for (let y = 1; y < grid.height; y++) {
+      for (let x = 1; x < grid.width; x++) {
+        c.fillRect(m.originX + x * m.cell - 1, m.originY + y * m.cell - 1, 2.5, 2.5);
+      }
+    }
+    c.globalAlpha = 1;
+
+    // Layer 1: Tile bases (beveled rotatable cards, corner ticks, pins, walls)
     for (let y = 0; y < grid.height; y++) {
       for (let x = 0; x < grid.width; x++) {
         const idx = y * grid.width + x;
@@ -1298,7 +1593,7 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    // Layer 2: Laser beams with flowing dashes
+    // Layer 2: Mode-aware 3-layer luminous laser beams
     drawBeams(c, m);
 
     // Layer 3: Tile optical hardware (mirrors, splitters, sources, filters, targets)
@@ -1319,35 +1614,6 @@ export function createGame(ctx: GameContext): GameInstance {
     // Layer 4: FX particles, shockwaves, floating texts
     fx.render(c);
 
-    // Layer 5: Diegetic onboarding / level whisper (fades after first action)
-    const hintText = currentLevelDef.hint;
-    if (hintText && whisperAlpha > 0.02) {
-      drawLabel(c, hintText, width / 2, m.originY + m.boardH + 26, {
-        color: theme.inkMuted,
-        fontSize: 12.5,
-        fontWeight: 500,
-        align: 'center',
-        baseline: 'middle',
-        alpha: whisperAlpha,
-        maxWidth: width - 32,
-      });
-    } else if (!clearModalOpen) {
-      // Subtle legend strip below board when whisper is gone
-      const legend =
-        currentLevelDef.procedural
-          ? `Endless Lv. ${currentLevelDef.id} · Click: Rotate CW · Right-click: CCW · Z: Undo`
-          : 'Click: Rotate CW · Right-click: CCW · Z: Undo';
-      drawLabel(c, legend, width / 2, m.originY + m.boardH + 26, {
-        color: theme.inkMuted,
-        fontSize: 11.5,
-        fontWeight: 500,
-        align: 'center',
-        baseline: 'middle',
-        alpha: 0.72,
-        maxWidth: width - 32,
-      });
-    }
-
     c.restore();
   };
 
@@ -1359,7 +1625,6 @@ export function createGame(ctx: GameContext): GameInstance {
     const simDt = fx.update(dt);
     animTime += simDt;
 
-    // Smooth visual rotation interpolation & pop decay
     const lerpRate = 1 - Math.exp(-22 * simDt);
     for (let i = 0; i < grid.tiles.length; i++) {
       const targetAngle = grid.tiles[i].rot * (Math.PI / 2);
@@ -1373,10 +1638,6 @@ export function createGame(ctx: GameContext): GameInstance {
       if (tilePops[i] > 0) {
         tilePops[i] = Math.max(0, tilePops[i] - simDt * 5.2);
       }
-    }
-
-    if (hasInteractedThisLevel && whisperAlpha > 0) {
-      whisperAlpha = Math.max(0, whisperAlpha - simDt * 2.8);
     }
 
     if (clearPendingTimer !== null) {
@@ -1415,10 +1676,13 @@ export function createGame(ctx: GameContext): GameInstance {
   const onPointerDown = (e: PointerEvent): void => {
     if (shellPaused || clearModalOpen || clearPendingTimer !== null) return;
     if (e.button !== 0 && e.button !== 2) return;
+    if (!pickerPopover.hidden) {
+      pickerPopover.hidden = true;
+      return;
+    }
     const pos = getPointerPos(surface.canvas, e);
     const idx = hitTestTile(pos.x, pos.y);
     if (idx < 0) {
-      pickerPopover.hidden = true;
       return;
     }
     e.preventDefault();
@@ -1471,7 +1735,6 @@ export function createGame(ctx: GameContext): GameInstance {
   surface.canvas.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('keydown', onKeyDown);
 
-  // Toolbar & Modal buttons
   const wireBtn = (btn: HTMLButtonElement, fn: () => void): void => {
     btn.addEventListener('click', () => {
       btn.blur();

@@ -51,6 +51,15 @@ interface TrailPoint {
   age: number;
 }
 
+interface WallImpactArc {
+  x: number;
+  y: number;
+  angle: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+}
+
 const RUN_DURATION = 60.0;
 const SLOW_MO_SCALE = 0.2;
 const SLOW_MO_MAX = 1.5;
@@ -76,7 +85,8 @@ const CHAIN_EXTRA_BONUS_SECONDS = 0.5;
 const CLOCK_SHARD_BONUS_SECONDS = 3.0;
 
 const TRAIL_MAX_AGE = 0.24;
-const TRAIL_MAX_POINTS = 20;
+const TRAIL_MAX_POINTS = 16;
+const MAX_WALL_ARCS = 8;
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
@@ -105,6 +115,32 @@ function drawRegularPolygon(
   ctx.closePath();
 }
 
+function drawLockBrackets(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  rot: number
+): void {
+  const half = radius + 6.5;
+  const arm = Math.max(5, radius * 0.34);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const sx = i === 0 || i === 3 ? 1 : -1;
+    const sy = i < 2 ? -1 : 1;
+    const cx = sx * half;
+    const cy = sy * half;
+    ctx.moveTo(cx - sx * arm, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy - sy * arm);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function createGame(ctx: GameContext): GameInstance {
   const surface = createHiDPICanvas(ctx.container);
   const fx = new FxSystem();
@@ -126,6 +162,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let bestChain = 0;
   let targetsSliced = 0;
   let lastHudKey = '';
+  let lastTimerDomKey = '';
   let nextEntityId = 1;
 
   // Player state
@@ -138,8 +175,9 @@ export function createGame(ctx: GameContext): GameInstance {
     invulnTimer: 0,
   };
 
-  // Trail & visual feedback state
+  // Trail, wall arcs & visual feedback state
   const trail: TrailPoint[] = [];
+  const wallArcs: WallImpactArc[] = [];
   let trailSampleAccum = 0;
   let animClock = 0;
   let whisperAlpha = 1;
@@ -148,6 +186,9 @@ export function createGame(ctx: GameContext): GameInstance {
   let slowMoStamina = SLOW_MO_MAX;
   let slowMoActive = false;
   let slowMoDepletedFlash = 0;
+  let watermarkChain = 0;
+  let watermarkAlpha = 0;
+  let watermarkPulse = 0;
   const wallFlash: Record<WallSide, number> = {
     left: 0,
     right: 0,
@@ -172,6 +213,38 @@ export function createGame(ctx: GameContext): GameInstance {
   // Entities
   const targets: TargetEntity[] = [];
   const hazards: HazardEntity[] = [];
+
+  // =========================================================================
+  // Floating Top Timer HUD Pill (Uses shared --hud-surface & --hud-shadow)
+  // =========================================================================
+  const timerWrap = document.createElement('div');
+  timerWrap.className = 'rd-timer-wrap';
+
+  const timerPill = document.createElement('div');
+  timerPill.className = 'rd-timer-pill';
+
+  const timerTrack = document.createElement('div');
+  timerTrack.className = 'rd-timer-track';
+  const timerFill = document.createElement('div');
+  timerFill.className = 'rd-timer-fill';
+  timerTrack.appendChild(timerFill);
+
+  const timerValueEl = document.createElement('span');
+  timerValueEl.className = 'rd-timer-value';
+  timerValueEl.textContent = '60.0s';
+
+  const timerBadgeEl = document.createElement('span');
+  timerBadgeEl.className = 'rd-timer-badge';
+  timerBadgeEl.textContent = 'READY';
+
+  timerPill.append(timerTrack, timerValueEl, timerBadgeEl);
+
+  const chainPillEl = document.createElement('div');
+  chainPillEl.className = 'rd-chain-pill';
+  chainPillEl.hidden = true;
+
+  timerWrap.append(timerPill, chainPillEl);
+  ctx.container.appendChild(timerWrap);
 
   // =========================================================================
   // End-of-Run Summary Modal (Shared .arcade-overlay / .arcade-modal)
@@ -225,7 +298,13 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const keyHint = document.createElement('div');
   keyHint.className = 'rd-key-hint';
-  keyHint.textContent = 'Press Space or Enter to play again';
+  const kbdSpace = document.createElement('kbd');
+  kbdSpace.className = 'arcade-kbd';
+  kbdSpace.textContent = 'Space';
+  const kbdEnter = document.createElement('kbd');
+  kbdEnter.className = 'arcade-kbd';
+  kbdEnter.textContent = 'Enter';
+  keyHint.append('Press', kbdSpace, 'or', kbdEnter, 'to play again');
 
   actions.append(playAgainBtn);
   endModal.append(bestBadge, endTitle, endSubtitle, statsGrid, actions, keyHint);
@@ -245,6 +324,35 @@ export function createGame(ctx: GameContext): GameInstance {
     return { left: padX, top: padTop, right, bottom };
   };
 
+  const syncTimerDom = (force = false): void => {
+    const clampedTime = Math.max(0, timeLeft);
+    const timeStr = `${clampedTime.toFixed(1)}s`;
+    const pct = Math.round(clamp(clampedTime / RUN_DURATION, 0, 1) * 1000) / 10;
+    const isUrgent = hasStarted && !ended && clampedTime > 0 && clampedTime <= 10.0;
+    const isWarning = hasStarted && !ended && clampedTime > 10.0 && clampedTime <= 20.0;
+    const isBonus = timeBonusFlash > 0 && !isUrgent;
+    const isPenalty = damageFlash > 0;
+    const showChain = chainCount >= 2 && !ended;
+
+    const key = `${timeStr}|${pct}|${hasStarted}|${isUrgent}|${isWarning}|${isBonus}|${isPenalty}|${showChain ? chainCount : 0}`;
+    if (!force && key === lastTimerDomKey) return;
+    lastTimerDomKey = key;
+
+    timerValueEl.textContent = timeStr;
+    timerFill.style.transform = `scaleX(${clamp(clampedTime / RUN_DURATION, 0, 1).toFixed(4)})`;
+    timerBadgeEl.hidden = hasStarted || ended;
+
+    timerPill.classList.toggle('is-urgent', isUrgent);
+    timerPill.classList.toggle('is-warning', isWarning && !isBonus && !isPenalty);
+    timerPill.classList.toggle('is-bonus', isBonus && !isPenalty);
+    timerPill.classList.toggle('is-penalty', isPenalty);
+
+    chainPillEl.hidden = !showChain;
+    if (showChain) {
+      chainPillEl.textContent = `×${chainCount} CHAIN`;
+    }
+  };
+
   const syncHud = (force = false): void => {
     const timeStr = `${Math.max(0, timeLeft).toFixed(1)}s`;
     const sublabel = chainCount >= 2 && !ended ? `${timeStr} · ×${chainCount}` : timeStr;
@@ -253,6 +361,7 @@ export function createGame(ctx: GameContext): GameInstance {
       lastHudKey = key;
       ctx.onScoreUpdate(score, sublabel);
     }
+    syncTimerDom(force);
   };
 
   const getTargetColor = (t: TargetEntity): string => {
@@ -268,7 +377,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const margin = radius + 18;
     const minX = arena.left + margin;
     const maxX = Math.max(minX, arena.right - margin);
-    const minY = arena.top + margin + 22; // Keep clear of top timer strip
+    const minY = arena.top + margin + 36; // Keep clear of floating top timer pill
     const maxY = Math.max(minY, arena.bottom - margin);
 
     let bestPos = { x: (minX + maxX) * 0.5, y: (minY + maxY) * 0.5 };
@@ -330,7 +439,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const dir = Math.random() * Math.PI * 2;
     const pos = findSafeSpawnPos(radius, 108);
 
-    // Distinct cool/vivid slots (Sky, Emerald, Cyan, Violet) — distinct from Warning gold & Danger red
+    // Distinct cool/vivid slots (Sky, Cyan, Violet, Emerald) — distinct from Warning gold & Danger red
     const diamondSlots = [0, 5, 1, 2];
     const colorSlot = diamondSlots[Math.floor(Math.random() * diamondSlots.length)];
 
@@ -393,6 +502,27 @@ export function createGame(ctx: GameContext): GameInstance {
     while (hazards.length < wantHazards) {
       spawnHazard();
     }
+  };
+
+  const pushWallImpactArc = (
+    x: number,
+    y: number,
+    nx: number,
+    ny: number,
+    intensity: number
+  ): void => {
+    if (wallArcs.length >= MAX_WALL_ARCS) {
+      wallArcs.shift();
+    }
+    const maxLife = 0.28 + intensity * 0.1;
+    wallArcs.push({
+      x,
+      y,
+      angle: Math.atan2(ny, nx),
+      maxRadius: 34 + intensity * 30,
+      life: maxLife,
+      maxLife,
+    });
   };
 
   const releaseAim = (): void => {
@@ -490,6 +620,7 @@ export function createGame(ctx: GameContext): GameInstance {
     bestChain = 0;
     targetsSliced = 0;
     lastHudKey = '';
+    lastTimerDomKey = '';
 
     player.x = (arena.left + arena.right) * 0.5;
     player.y = (arena.top + arena.bottom) * 0.5;
@@ -499,6 +630,7 @@ export function createGame(ctx: GameContext): GameInstance {
     player.invulnTimer = 0;
 
     trail.length = 0;
+    wallArcs.length = 0;
     trailSampleAccum = 0;
     whisperAlpha = 1;
     damageFlash = 0;
@@ -506,6 +638,9 @@ export function createGame(ctx: GameContext): GameInstance {
     slowMoStamina = SLOW_MO_MAX;
     slowMoActive = false;
     slowMoDepletedFlash = 0;
+    watermarkChain = 0;
+    watermarkAlpha = 0;
+    watermarkPulse = 0;
     wallFlash.left = 0;
     wallFlash.right = 0;
     wallFlash.top = 0;
@@ -517,7 +652,6 @@ export function createGame(ctx: GameContext): GameInstance {
     for (let i = 0; i < 6; i++) spawnTarget('diamond');
     for (let i = 0; i < 2; i++) spawnTarget('pentagon');
     for (let i = 0; i < 3; i++) spawnHazard();
-    // Ensure all initial entities start fully popped in
     for (const t of targets) t.spawnProgress = 1;
     for (const h of hazards) h.spawnProgress = 1;
 
@@ -531,14 +665,30 @@ export function createGame(ctx: GameContext): GameInstance {
   const update = (dt: number): void => {
     animClock += dt;
 
-    // Decay visual flashes in real time
+    // Decay visual flashes & wall shockwave arcs in real time
     damageFlash = Math.max(0, damageFlash - dt);
     timeBonusFlash = Math.max(0, timeBonusFlash - dt);
     slowMoDepletedFlash = Math.max(0, slowMoDepletedFlash - dt);
+    watermarkPulse = Math.max(0, watermarkPulse - dt * 3.8);
     wallFlash.left = Math.max(0, wallFlash.left - dt);
     wallFlash.right = Math.max(0, wallFlash.right - dt);
     wallFlash.top = Math.max(0, wallFlash.top - dt);
     wallFlash.bottom = Math.max(0, wallFlash.bottom - dt);
+
+    for (let i = wallArcs.length - 1; i >= 0; i--) {
+      wallArcs[i].life -= dt;
+      if (wallArcs[i].life <= 0) {
+        wallArcs.splice(i, 1);
+      }
+    }
+
+    // Smooth background combo watermark fade
+    if (chainCount >= 2 && !ended) {
+      watermarkChain = chainCount;
+      watermarkAlpha = Math.min(1, watermarkAlpha + dt * 7.5);
+    } else if (watermarkAlpha > 0) {
+      watermarkAlpha = Math.max(0, watermarkAlpha - dt * 2.6);
+    }
 
     if (hasStarted && whisperAlpha > 0) {
       whisperAlpha = Math.max(0, whisperAlpha - dt * 2.8);
@@ -548,7 +698,6 @@ export function createGame(ctx: GameContext): GameInstance {
     const rawSimDt = fx.update(dt);
 
     if (ended) {
-      // Gently let player coast to a halt after run finishes
       if (rawSimDt > 0) {
         const damp = Math.exp(-5 * rawSimDt);
         player.vx *= damp;
@@ -578,6 +727,7 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     if (rawSimDt <= 0) {
+      syncTimerDom();
       return;
     }
 
@@ -615,7 +765,7 @@ export function createGame(ctx: GameContext): GameInstance {
     for (const t of targets) {
       t.spawnProgress = Math.min(1, t.spawnProgress + rawSimDt * 5.2);
       t.rot += t.vrot * simDt;
-      t.pulsePhase += simDt * 3.2;
+      t.pulsePhase += simDt * 3.4;
 
       const stepped = stepArenaMotion(
         { x: t.x, y: t.y, vx: t.vx, vy: t.vy },
@@ -629,8 +779,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
     for (const h of hazards) {
       h.spawnProgress = Math.min(1, h.spawnProgress + rawSimDt * 4.5);
-      h.rot += 1.1 * simDt;
-      h.pulsePhase += simDt * 4.2;
+      h.rot += 1.35 * simDt;
+      h.pulsePhase += simDt * 4.4;
 
       const stepped = stepArenaMotion(
         { x: h.x, y: h.y, vx: h.vx, vy: h.vy },
@@ -659,17 +809,12 @@ export function createGame(ctx: GameContext): GameInstance {
     player.vx = motion.vx;
     player.vy = motion.vy;
 
-    // Wall bounce feedback
+    // Wall bounce feedback + capped directional shockwave arcs
     for (const b of motion.bounces) {
       wallFlash[b.wall] = 0.24;
       const intensity = clamp(b.impactSpeed / 1200, 0.25, 1);
       ctx.audio.playBounce(intensity);
-      fx.shockwave(b.x, b.y, theme.accent, {
-        startRadius: 4,
-        maxRadius: 28 + intensity * 22,
-        life: 0.24,
-        lineWidth: 2,
-      });
+      pushWallImpactArc(b.x, b.y, b.nx, b.ny, intensity);
       fx.burst(b.x, b.y, theme.accent, 6, {
         speedMin: 55,
         speedMax: 170 * intensity,
@@ -683,7 +828,6 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     // Swept collision resolution across every sub-segment in chronological order
-    // Include a zero-length point segment when stationary so drifting hazards/targets still interact fairly
     const collisionSegments =
       motion.segments.length > 0
         ? motion.segments
@@ -743,6 +887,11 @@ export function createGame(ctx: GameContext): GameInstance {
           chainCount += 1;
           targetsSliced += 1;
           if (chainCount > bestChain) bestChain = chainCount;
+          if (chainCount >= 2) {
+            watermarkChain = chainCount;
+            watermarkAlpha = 1;
+            watermarkPulse = 1;
+          }
 
           const gained = ev.target.points * chainCount;
           score += gained;
@@ -905,7 +1054,7 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    // Update motion ribbon trail
+    // Update capped smooth velocity ribbon trail (<= 16 pts)
     for (let i = trail.length - 1; i >= 0; i--) {
       trail[i].age += simDt;
       if (trail[i].age >= TRAIL_MAX_AGE) {
@@ -913,7 +1062,7 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
     trailSampleAccum += simDt;
-    if (speed > 90 && trailSampleAccum >= 0.012) {
+    if (speed > 85 && trailSampleAccum >= 0.011) {
       trailSampleAccum = 0;
       trail.push({ x: player.x, y: player.y, age: 0 });
       if (trail.length > TRAIL_MAX_POINTS) {
@@ -925,10 +1074,11 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   // =========================================================================
-  // Rendering (Theme Tokens Only — Zero #fff/#000, Zero lighter, Zero shadowBlur)
+  // Rendering (Theme Tokens Only — Mode-Aware Dark Slate & Daylight Office)
   // =========================================================================
   const render = (): void => {
     const { ctx: c, width, height } = surface;
+    const isLight = theme.mode === 'light';
     c.save();
 
     // Base canvas background
@@ -940,35 +1090,107 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const arenaW = arena.right - arena.left;
     const arenaH = arena.bottom - arena.top;
+    const arenaCx = (arena.left + arena.right) * 0.5;
+    const arenaCy = (arena.top + arena.bottom) * 0.5;
 
-    // Subtle geometric dot grid inside arena
+    // Mode-aware geometric dot grid (dark: 0.18 / light: 0.55)
     c.save();
-    c.fillStyle = theme.grid;
+    c.fillStyle = isLight ? theme.border : theme.inkMuted;
+    c.globalAlpha = isLight ? 0.55 : 0.18;
     const gridSpacing = 44;
     const startX = arena.left + ((arenaW % gridSpacing) * 0.5 || gridSpacing * 0.5);
     const startY = arena.top + ((arenaH % gridSpacing) * 0.5 || gridSpacing * 0.5);
     for (let gx = startX; gx < arena.right - 8; gx += gridSpacing) {
       for (let gy = startY; gy < arena.bottom - 8; gy += gridSpacing) {
-        c.fillRect(gx - 1, gy - 1, 2, 2);
+        c.fillRect(gx - 1.2, gy - 1.2, 2.4, 2.4);
       }
     }
     c.restore();
 
-    // Slow-motion crisp frame tint
-    if (slowMoActive) {
+    // Giant subtle background combo watermark centered on the arena grid
+    if (watermarkAlpha > 0.01 && watermarkChain >= 2) {
+      const baseAlpha = isLight ? 0.12 : 0.09;
+      const pulseScale = 1 + watermarkPulse * 0.22;
+      const fontSize = clamp(Math.round(Math.min(arenaW, arenaH) * 0.34), 92, 196);
+      const wmColor = watermarkChain >= 3 ? theme.warning : theme.accent;
+
       c.save();
-      c.globalAlpha = 0.14;
-      c.strokeStyle = theme.accent;
-      c.lineWidth = 6;
-      c.strokeRect(arena.left + 3, arena.top + 3, arenaW - 6, arenaH - 6);
+      c.translate(arenaCx, arenaCy);
+      c.scale(pulseScale, pulseScale);
+      drawLabel(c, `×${watermarkChain}`, 0, 0, {
+        color: wmColor,
+        fontSize,
+        fontWeight: 900,
+        align: 'center',
+        baseline: 'middle',
+        mono: true,
+        alpha: baseAlpha * watermarkAlpha,
+      });
       c.restore();
     }
 
-    // Arena outer border
+    // Mode-aware slow-motion edge feedback
+    if (slowMoActive) {
+      const pulse = 0.5 + 0.5 * Math.sin(animClock * 7.5);
+      c.save();
+      if (isLight) {
+        // Crisp accent-tinted inner frame pulse in Daylight Office (never muddy grey)
+        c.strokeStyle = theme.accent;
+        c.globalAlpha = 0.12 + pulse * 0.06;
+        c.lineWidth = 10;
+        c.strokeRect(arena.left + 5, arena.top + 5, arenaW - 10, arenaH - 10);
+
+        c.globalAlpha = 0.52 + pulse * 0.22;
+        c.lineWidth = 2;
+        c.strokeRect(arena.left + 2, arena.top + 2, arenaW - 4, arenaH - 4);
+      } else {
+        // Subtle stepped dark edge vignette + crisp inner accent rim in Dark Slate
+        c.strokeStyle = theme.bg;
+        c.globalAlpha = 0.38;
+        c.lineWidth = 26;
+        c.strokeRect(arena.left + 13, arena.top + 13, arenaW - 26, arenaH - 26);
+
+        c.globalAlpha = 0.22;
+        c.lineWidth = 48;
+        c.strokeRect(arena.left + 24, arena.top + 24, arenaW - 48, arenaH - 48);
+
+        c.strokeStyle = theme.accent;
+        c.globalAlpha = 0.38 + pulse * 0.18;
+        c.lineWidth = 2;
+        c.strokeRect(arena.left + 2, arena.top + 2, arenaW - 4, arenaH - 4);
+      }
+      c.restore();
+    }
+
+    // Arena outer border + crisp corner studio ticks
     c.save();
     c.strokeStyle = theme.border;
     c.lineWidth = 2;
     c.strokeRect(arena.left, arena.top, arenaW, arenaH);
+
+    // Subtle corner accent ticks
+    const tick = 12;
+    c.strokeStyle = slowMoActive ? theme.accent : theme.inkMuted;
+    c.globalAlpha = slowMoActive ? 0.85 : isLight ? 0.35 : 0.25;
+    c.lineWidth = 2;
+    c.beginPath();
+    // Top-left
+    c.moveTo(arena.left, arena.top + tick);
+    c.lineTo(arena.left, arena.top);
+    c.lineTo(arena.left + tick, arena.top);
+    // Top-right
+    c.moveTo(arena.right - tick, arena.top);
+    c.lineTo(arena.right, arena.top);
+    c.lineTo(arena.right, arena.top + tick);
+    // Bottom-right
+    c.moveTo(arena.right, arena.bottom - tick);
+    c.lineTo(arena.right, arena.bottom);
+    c.lineTo(arena.right - tick, arena.bottom);
+    // Bottom-left
+    c.moveTo(arena.left + tick, arena.bottom);
+    c.lineTo(arena.left, arena.bottom);
+    c.lineTo(arena.left, arena.bottom - tick);
+    c.stroke();
     c.restore();
 
     // Wall ricochet edge flashes
@@ -1000,17 +1222,44 @@ export function createGame(ctx: GameContext): GameInstance {
     drawWallFlash('top', wallFlash.top);
     drawWallFlash('bottom', wallFlash.bottom);
 
+    // Capped directional wall-impact shockwave arcs (<= 8)
+    if (wallArcs.length > 0) {
+      c.save();
+      c.lineCap = 'round';
+      for (const arc of wallArcs) {
+        const p = 1 - clamp(arc.life / arc.maxLife, 0, 1);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const rOuter = 6 + (arc.maxRadius - 6) * eased;
+        const rInner = Math.max(4, rOuter * 0.62);
+        const halfSpread = Math.PI * 0.44;
+
+        c.strokeStyle = theme.accent;
+        c.globalAlpha = (1 - p) * 0.85;
+        c.lineWidth = Math.max(1, 2.6 * (1 - p * 0.55));
+        c.beginPath();
+        c.arc(arc.x, arc.y, rOuter, arc.angle - halfSpread, arc.angle + halfSpread);
+        c.stroke();
+
+        c.globalAlpha = (1 - p) * 0.42;
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.arc(arc.x, arc.y, rInner, arc.angle - halfSpread * 0.8, arc.angle + halfSpread * 0.8);
+        c.stroke();
+      }
+      c.restore();
+    }
+
     // Damage edge flash on hazard hit
     if (damageFlash > 0) {
       c.save();
-      c.globalAlpha = (damageFlash / 0.38) * 0.45;
+      c.globalAlpha = (damageFlash / 0.38) * 0.46;
       c.strokeStyle = theme.danger;
       c.lineWidth = 8;
       c.strokeRect(arena.left + 4, arena.top + 4, arenaW - 8, arenaH - 8);
       c.restore();
     }
 
-    // Compute aim preview if actively aiming so we can highlight locked targets cleanly
+    // Compute 1-bounce aim preview & target lock-on list
     const lockedTargetIds = new Set<number>();
     let aimPreview: ReturnType<typeof traceAimPreview> | null = null;
     if (isAiming && slingshot.valid && !ended) {
@@ -1052,25 +1301,28 @@ export function createGame(ctx: GameContext): GameInstance {
         c.moveTo(p0.x, p0.y);
         c.lineTo(p1.x, p1.y);
         c.strokeStyle = theme.accent;
-        c.lineWidth = i === 0 ? 2.2 : 1.75;
-        c.globalAlpha = i === 0 ? 0.85 : 0.5;
+        c.lineWidth = i === 0 ? 2.3 : 1.8;
+        c.globalAlpha = i === 0 ? 0.88 : 0.54;
         c.setLineDash([7, 7]);
         c.lineDashOffset = dashOffset;
         c.stroke();
       }
       c.setLineDash([]);
 
-      // Wall bounce marker diamond
+      // Wall bounce reticle diamond + normal tick
       for (const b of aimPreview.bounces) {
-        c.globalAlpha = 0.9;
+        c.globalAlpha = 0.92;
         c.strokeStyle = theme.accent;
         c.lineWidth = 2;
-        drawRegularPolygon(c, b.x, b.y, 6, 4, Math.PI / 4);
+        drawRegularPolygon(c, b.x, b.y, 6.5, 4, Math.PI / 4);
         c.stroke();
+        c.fillStyle = theme.accent;
+        c.globalAlpha = 0.25;
+        c.fill();
       }
       c.restore();
 
-      // Subtle pull-back slingshot tether & power bar near anchor
+      // Subtle pull-back slingshot tether & power node
       const pullVisualLen = Math.min(slingshot.pullDist, MAX_PULL) * 0.42;
       const tailX = player.x - slingshot.dx * pullVisualLen;
       const tailY = player.y - slingshot.dy * pullVisualLen;
@@ -1083,25 +1335,28 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineTo(tailX, tailY);
       c.stroke();
 
-      c.globalAlpha = 0.8;
+      c.globalAlpha = 0.85;
       c.fillStyle = theme.accent;
       c.beginPath();
-      c.arc(tailX, tailY, 3.5 + slingshot.power * 2, 0, Math.PI * 2);
+      c.arc(tailX, tailY, 3.5 + slingshot.power * 2.2, 0, Math.PI * 2);
       c.fill();
       c.restore();
     }
 
-    // Render Targets
+    // Render Pulsing Faceted Target Crystals
+    const fillBaseAlpha = isLight ? 0.28 : 0.22;
     for (const t of targets) {
       const color = getTargetColor(t);
-      const scale = 0.2 + 0.8 * (1 - Math.pow(1 - t.spawnProgress, 3));
-      const r = t.radius * scale;
+      const spawnScale = 0.2 + 0.8 * (1 - Math.pow(1 - t.spawnProgress, 3));
+      const breathe = 1 + 0.045 * Math.sin(t.pulsePhase);
+      const r = t.radius * spawnScale * breathe;
       const isLocked = lockedTargetIds.has(t.id);
 
       c.save();
       if (t.kind === 'diamond') {
+        // Outer crystal fill & bevel stroke
         drawRegularPolygon(c, t.x, t.y, r, 4, t.rot);
-        c.globalAlpha = 0.2;
+        c.globalAlpha = fillBaseAlpha;
         c.fillStyle = color;
         c.fill();
         c.globalAlpha = 1;
@@ -1109,14 +1364,35 @@ export function createGame(ctx: GameContext): GameInstance {
         c.lineWidth = 2;
         c.stroke();
 
-        // Crisp inner core diamond
-        drawRegularPolygon(c, t.x, t.y, r * 0.42, 4, t.rot);
+        // Facet lines from vertices to inner core
+        const innerR = r * 0.46;
+        c.globalAlpha = isLight ? 0.55 : 0.48;
+        c.lineWidth = 1.1;
+        c.beginPath();
+        for (let v = 0; v < 4; v++) {
+          const a = t.rot + (v * Math.PI) / 2;
+          c.moveTo(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r);
+          c.lineTo(t.x + Math.cos(a) * innerR, t.y + Math.sin(a) * innerR);
+        }
+        c.stroke();
+
+        // Crisp inner crystal heart
+        c.globalAlpha = isLight ? 0.85 : 0.92;
+        drawRegularPolygon(c, t.x, t.y, innerR, 4, t.rot);
         c.fillStyle = color;
         c.fill();
       } else if (t.kind === 'pentagon') {
-        // High-value golden pentagon with nested geometric ring
+        // Pulsing golden halo ring
+        const pulse = 0.5 + 0.5 * Math.sin(t.pulsePhase);
+        c.globalAlpha = (isLight ? 0.34 : 0.28) * (1 - pulse * 0.45);
+        c.strokeStyle = color;
+        c.lineWidth = 1.4;
+        drawRegularPolygon(c, t.x, t.y, r + 4 + pulse * 3, 5, t.rot);
+        c.stroke();
+
+        // Outer faceted golden pentagon
         drawRegularPolygon(c, t.x, t.y, r, 5, t.rot);
-        c.globalAlpha = 0.22;
+        c.globalAlpha = fillBaseAlpha + 0.04;
         c.fillStyle = color;
         c.fill();
         c.globalAlpha = 1;
@@ -1124,21 +1400,37 @@ export function createGame(ctx: GameContext): GameInstance {
         c.lineWidth = 2.2;
         c.stroke();
 
-        drawRegularPolygon(c, t.x, t.y, r * 0.52, 5, -t.rot * 0.7);
-        c.lineWidth = 1.5;
+        // Facet spokes to nested counter-rotating pentagon
+        const innerR = r * 0.52;
+        c.globalAlpha = isLight ? 0.52 : 0.46;
+        c.lineWidth = 1.1;
+        c.beginPath();
+        for (let v = 0; v < 5; v++) {
+          const a = t.rot + (v * Math.PI * 2) / 5;
+          c.moveTo(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r);
+          c.lineTo(t.x + Math.cos(a) * innerR * 0.88, t.y + Math.sin(a) * innerR * 0.88);
+        }
         c.stroke();
+
+        c.globalAlpha = 0.95;
+        drawRegularPolygon(c, t.x, t.y, innerR, 5, -t.rot * 0.7);
+        c.lineWidth = 1.6;
+        c.stroke();
+        c.globalAlpha = isLight ? 0.38 : 0.34;
+        c.fillStyle = color;
+        c.fill();
       } else {
-        // Rare Clock Bonus Shard (hexagon + clock glyph + subtle pulse)
+        // Rare Clock Bonus Shard (faceted crystal hexagon + dial ring + clock hands)
         const pulse = 0.5 + 0.5 * Math.sin(t.pulsePhase);
-        c.globalAlpha = 0.35 * (1 - pulse * 0.6);
+        c.globalAlpha = 0.42 * (1 - pulse * 0.55);
         c.strokeStyle = color;
         c.lineWidth = 1.5;
         c.beginPath();
-        c.arc(t.x, t.y, r + 4 + pulse * 5, 0, Math.PI * 2);
+        c.arc(t.x, t.y, r + 4 + pulse * 5.5, 0, Math.PI * 2);
         c.stroke();
 
         drawRegularPolygon(c, t.x, t.y, r, 6, t.rot * 0.25);
-        c.globalAlpha = 0.24;
+        c.globalAlpha = fillBaseAlpha + 0.04;
         c.fillStyle = color;
         c.fill();
         c.globalAlpha = 1;
@@ -1146,50 +1438,63 @@ export function createGame(ctx: GameContext): GameInstance {
         c.lineWidth = 2.2;
         c.stroke();
 
-        // Clock hands inside shard
+        // Inner circular crystal bezel
+        c.globalAlpha = 0.45;
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.arc(t.x, t.y, r * 0.62, 0, Math.PI * 2);
+        c.stroke();
+
+        // Crisp clock hands inside shard
+        c.globalAlpha = 1;
         c.beginPath();
         c.moveTo(t.x, t.y);
-        c.lineTo(t.x, t.y - r * 0.52);
+        c.lineTo(t.x, t.y - r * 0.5);
         c.moveTo(t.x, t.y);
-        c.lineTo(t.x + r * 0.38, t.y + r * 0.16);
+        c.lineTo(t.x + r * 0.36, t.y + r * 0.16);
         c.lineWidth = 2;
         c.lineCap = 'round';
         c.stroke();
       }
 
-      // Target-lock bracket when aim preview intersects this target
+      // Target lock-on corner brackets when aim preview intersects this target
       if (isLocked) {
-        c.globalAlpha = 0.85;
-        c.strokeStyle = theme.accent;
-        c.lineWidth = 1.75;
-        c.setLineDash([4, 4]);
-        c.beginPath();
-        c.arc(t.x, t.y, r + 6, 0, Math.PI * 2);
-        c.stroke();
-        c.setLineDash([]);
+        c.globalAlpha = 0.94;
+        c.strokeStyle = t.kind === 'pentagon' ? theme.warning : theme.accent;
+        c.lineWidth = 2;
+        drawLockBrackets(c, t.x, t.y, r, Math.sin(animClock * 5) * 0.08);
       }
       c.restore();
     }
 
-    // Render Fair Hazards (pulsing red danger orbs with X silhouette)
+    // Render Menacing Rotating Hazard Rings
     for (const h of hazards) {
       const scale = 0.25 + 0.75 * (1 - Math.pow(1 - h.spawnProgress, 3));
       const r = h.radius * scale;
       const pulse = 0.5 + 0.5 * Math.sin(h.pulsePhase);
 
       c.save();
-      // Pulsing outer warning outline
-      c.globalAlpha = 0.32 + pulse * 0.36;
+      // Outer rotating 4-segment danger ring
+      const outerR = r + 5.5 + pulse * 3;
+      c.globalAlpha = (isLight ? 0.52 : 0.44) + pulse * 0.32;
       c.strokeStyle = theme.danger;
-      c.lineWidth = 1.6;
-      c.setLineDash([5, 4]);
-      c.beginPath();
-      c.arc(h.x, h.y, r + 4.5 + pulse * 3.5, h.rot, h.rot + Math.PI * 2);
+      c.lineWidth = 1.8;
+      c.lineCap = 'round';
+      for (let seg = 0; seg < 4; seg++) {
+        const startA = h.rot + (seg * Math.PI) / 2;
+        c.beginPath();
+        c.arc(h.x, h.y, outerR, startA, startA + Math.PI * 0.32);
+        c.stroke();
+      }
+
+      // Counter-rotating inner octagonal warning halo
+      c.globalAlpha = isLight ? 0.36 : 0.32;
+      c.lineWidth = 1.25;
+      drawRegularPolygon(c, h.x, h.y, r + 2.4, 8, -h.rot * 1.35);
       c.stroke();
-      c.setLineDash([]);
 
       // Translucent hazard core
-      c.globalAlpha = 0.22;
+      c.globalAlpha = isLight ? 0.2 : 0.24;
       c.fillStyle = theme.danger;
       c.beginPath();
       c.arc(h.x, h.y, r, 0, Math.PI * 2);
@@ -1216,19 +1521,33 @@ export function createGame(ctx: GameContext): GameInstance {
       c.restore();
     }
 
-    // Render Player Ribbon Trail
+    // Render Smooth Capped Velocity Ribbon Trail (<= 16 pts)
     const trailColor = chainCount >= 3 ? theme.warning : theme.accent;
     if (trail.length >= 2) {
       c.save();
       c.lineCap = 'round';
-      for (let i = 1; i < trail.length; i++) {
+      c.lineJoin = 'round';
+      const count = trail.length;
+      for (let i = 1; i < count; i++) {
         const p0 = trail[i - 1];
         const p1 = trail[i];
-        const lifeFrac = 1 - p1.age / TRAIL_MAX_AGE;
-        if (lifeFrac <= 0) continue;
-        c.globalAlpha = lifeFrac * 0.48;
+        const lifeFrac = clamp(1 - p1.age / TRAIL_MAX_AGE, 0, 1);
+        const orderFrac = i / (count - 1);
+        const weight = lifeFrac * orderFrac;
+        if (weight <= 0.01) continue;
+
+        // Soft outer velocity ribbon
+        c.globalAlpha = weight * (isLight ? 0.34 : 0.42);
         c.strokeStyle = trailColor;
-        c.lineWidth = Math.max(1.5, PLAYER_RADIUS * 0.9 * lifeFrac);
+        c.lineWidth = Math.max(1.5, PLAYER_RADIUS * 1.15 * weight);
+        c.beginPath();
+        c.moveTo(p0.x, p0.y);
+        c.lineTo(p1.x, p1.y);
+        c.stroke();
+
+        // Crisp inner core filament
+        c.globalAlpha = weight * (isLight ? 0.65 : 0.78);
+        c.lineWidth = Math.max(1, PLAYER_RADIUS * 0.36 * weight);
         c.beginPath();
         c.moveTo(p0.x, p0.y);
         c.lineTo(p1.x, p1.y);
@@ -1237,7 +1556,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.restore();
     }
 
-    // Pre-start pulsing ring around player triangle
+    // Pre-start pulsing rings around player triangle
     if (!hasStarted && !ended) {
       c.save();
       for (let ring = 0; ring < 2; ring++) {
@@ -1265,19 +1584,17 @@ export function createGame(ctx: GameContext): GameInstance {
             : theme.accent;
 
       c.save();
-      // Subtle track ring
-      c.globalAlpha = 0.45;
+      c.globalAlpha = isLight ? 0.65 : 0.45;
       c.strokeStyle = theme.border;
       c.lineWidth = 3;
       c.beginPath();
       c.arc(player.x, player.y, ringRadius, 0, Math.PI * 2);
       c.stroke();
 
-      // Remaining stamina arc
       if (ratio > 0.005) {
-        c.globalAlpha = isAiming ? 0.95 : 0.65;
+        c.globalAlpha = isAiming ? 0.96 : 0.68;
         c.strokeStyle = staminaColor;
-        c.lineWidth = 3;
+        c.lineWidth = 3.2;
         c.lineCap = 'round';
         c.beginPath();
         c.arc(
@@ -1295,7 +1612,7 @@ export function createGame(ctx: GameContext): GameInstance {
     // Invulnerability ring indicator after hazard hit
     if (player.invulnTimer > 0 && !ended) {
       c.save();
-      c.globalAlpha = 0.6;
+      c.globalAlpha = 0.62;
       c.strokeStyle = theme.danger;
       c.lineWidth = 1.75;
       c.setLineDash([4, 4]);
@@ -1329,7 +1646,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.closePath();
 
       c.save();
-      c.globalAlpha *= 0.26;
+      c.globalAlpha *= isLight ? 0.3 : 0.26;
       c.fillStyle = bodyColor;
       c.fill();
       c.restore();
@@ -1339,10 +1656,10 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineJoin = 'round';
       c.stroke();
 
-      // Inner nose accent dot
+      // Inner directional facet & nose core dot
       c.fillStyle = bodyColor;
       c.beginPath();
-      c.arc(PLAYER_RADIUS * 0.2, 0, 2.6, 0, Math.PI * 2);
+      c.arc(PLAYER_RADIUS * 0.2, 0, 2.7, 0, Math.PI * 2);
       c.fill();
 
       c.restore();
@@ -1357,7 +1674,7 @@ export function createGame(ctx: GameContext): GameInstance {
       drawLabel(
         c,
         'Hold & drag anywhere to aim — release to dash',
-        (arena.left + arena.right) * 0.5,
+        arenaCx,
         whisperY,
         {
           color: theme.inkMuted,
@@ -1365,59 +1682,9 @@ export function createGame(ctx: GameContext): GameInstance {
           fontWeight: 600,
           align: 'center',
           baseline: 'middle',
-          alpha: whisperAlpha * 0.92,
+          alpha: whisperAlpha * 0.94,
         }
       );
-    }
-
-    // Diegetic Top-Center Timer Bar + Active Chain Indicator (no duplicate Score/Best HUD)
-    {
-      const cx = (arena.left + arena.right) * 0.5;
-      const barW = Math.min(220, arenaW * 0.44);
-      const barH = 4;
-      const barX = cx - barW * 0.5;
-      const barY = arena.top + 10;
-      const timerFrac = clamp(timeLeft / RUN_DURATION, 0, 1);
-
-      const timerColor =
-        damageFlash > 0 || timeLeft <= 10
-          ? theme.danger
-          : timeBonusFlash > 0
-            ? theme.success
-            : timeLeft <= 20
-              ? theme.warning
-              : theme.accent;
-
-      c.save();
-      c.fillStyle = theme.border;
-      c.globalAlpha = 0.65;
-      c.fillRect(barX, barY, barW, barH);
-
-      c.fillStyle = timerColor;
-      c.globalAlpha = 0.95;
-      c.fillRect(barX, barY, barW * timerFrac, barH);
-      c.restore();
-
-      const timerLabel = hasStarted ? `${Math.max(0, timeLeft).toFixed(1)}s` : '60.0s · READY';
-      drawLabel(c, timerLabel, cx, barY + 18, {
-        color: hasStarted ? timerColor : theme.inkMuted,
-        fontSize: timeLeft <= 10 && hasStarted ? 15 : 13,
-        fontWeight: 700,
-        align: 'center',
-        baseline: 'middle',
-        mono: true,
-      });
-
-      if (chainCount >= 2 && !ended) {
-        drawLabel(c, `×${chainCount} CHAIN`, cx, barY + 36, {
-          color: chainCount >= 3 ? theme.warning : theme.accent,
-          fontSize: 13,
-          fontWeight: 800,
-          align: 'center',
-          baseline: 'middle',
-          mono: true,
-        });
-      }
     }
 
     c.restore();
@@ -1562,7 +1829,6 @@ export function createGame(ctx: GameContext): GameInstance {
         return clamp(arena.top + v * nextH, arena.top + pad, arena.bottom - pad);
       };
 
-      // Keep player & entities proportionally distributed inside resized arena
       if (!hasStarted) {
         player.x = (arena.left + arena.right) * 0.5;
         player.y = (arena.top + arena.bottom) * 0.5;
@@ -1598,6 +1864,7 @@ export function createGame(ctx: GameContext): GameInstance {
       surface.canvas.removeEventListener('contextmenu', onContextMenu);
       playAgainBtn.removeEventListener('click', onPlayAgainClick);
       window.removeEventListener('keydown', onKeyDown);
+      timerWrap.remove();
       endOverlay.remove();
       surface.destroy();
     },

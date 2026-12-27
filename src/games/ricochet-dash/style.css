@@ -1,3 +1,149 @@
+/* Floating Studio Timer HUD Pill (pointer-events: none so drags never snag) */
+.rd-timer-wrap {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rd-timer-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  color: var(--ink);
+  transition: border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.rd-timer-track {
+  width: 96px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  flex: none;
+}
+
+.rd-timer-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: background-color 140ms ease;
+}
+
+.rd-timer-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  min-width: 44px;
+  text-align: right;
+}
+
+.rd-timer-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.rd-timer-badge[hidden] {
+  display: none;
+}
+
+.rd-chain-pill {
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1px solid var(--warning);
+  box-shadow: var(--hud-shadow);
+  color: var(--warning);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.rd-chain-pill[hidden] {
+  display: none;
+}
+
+.rd-timer-pill.is-warning .rd-timer-fill {
+  background: var(--warning);
+}
+
+.rd-timer-pill.is-warning .rd-timer-value {
+  color: var(--warning);
+}
+
+.rd-timer-pill.is-bonus {
+  border-color: var(--success);
+}
+
+.rd-timer-pill.is-bonus .rd-timer-fill {
+  background: var(--success);
+}
+
+.rd-timer-pill.is-bonus .rd-timer-value {
+  color: var(--success);
+}
+
+.rd-timer-pill.is-penalty {
+  border-color: var(--danger);
+  background: var(--hud-surface);
+}
+
+.rd-timer-pill.is-penalty .rd-timer-fill {
+  background: var(--danger);
+}
+
+.rd-timer-pill.is-penalty .rd-timer-value {
+  color: var(--danger);
+}
+
+.rd-timer-pill.is-urgent {
+  border-color: var(--danger);
+  animation: rd-urgent-pulse 0.68s ease-in-out infinite;
+}
+
+.rd-timer-pill.is-urgent .rd-timer-fill {
+  background: var(--danger);
+}
+
+.rd-timer-pill.is-urgent .rd-timer-value {
+  color: var(--danger);
+}
+
+@keyframes rd-urgent-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    border-color: var(--danger);
+  }
+  50% {
+    transform: scale(1.045);
+    border-color: var(--danger);
+  }
+}
+
+/* End-of-Run Summary Stats */
 .rd-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -37,7 +183,22 @@
 }
 
 .rd-key-hint {
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 0.78rem;
   color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-timer-pill.is-urgent {
+    animation: none;
+  }
+  .rd-timer-pill,
+  .rd-timer-fill {
+    transition: none;
+  }
 }

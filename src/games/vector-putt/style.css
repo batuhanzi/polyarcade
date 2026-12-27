@@ -1,3 +1,170 @@
+/* ============================================================================
+   Vector Putt — Floating Studio HUD & 9-Hole Scorecard (Scoped .vp-*)
+   ============================================================================ */
+
+.vp-hud-bar {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  right: 0;
+  z-index: 8;
+  display: flex;
+  justify-content: center;
+  padding: 0 14px;
+  pointer-events: none;
+}
+
+.vp-hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.vp-hud-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vp-hud-hole-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.vp-hud-hole-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vp-hud-par {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.vp-hud-sep {
+  width: 1px;
+  height: 15px;
+  background: var(--border);
+  flex: none;
+}
+
+.vp-hud-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vp-hud-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  background: transparent;
+  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.vp-hud-dot.is-current {
+  border-color: var(--ink);
+  background: var(--ink);
+  transform: scale(1.22);
+}
+
+.vp-hud-dot.is-birdie {
+  border-color: var(--success);
+  background: var(--success);
+}
+
+.vp-hud-dot.is-par {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.vp-hud-dot.is-bogey {
+  border-color: var(--warning);
+  background: var(--warning);
+}
+
+.vp-hud-dot.is-over {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.vp-hud-strokes {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.vp-hud-strokes.is-muted {
+  color: var(--ink-muted);
+}
+
+.vp-hud-strokes.is-warn {
+  color: var(--warning);
+}
+
+.vp-hud-strokes.is-danger {
+  color: var(--danger);
+}
+
+.vp-drag-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 8;
+  pointer-events: none;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: calc(100% - 28px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.94;
+  transition: opacity 320ms ease;
+}
+
+.vp-drag-hint.is-hidden {
+  opacity: 0;
+}
+
+/* ============================================================================
+   9-Hole Scorecard Modal
+   ============================================================================ */
+
 .vp-scorecard-modal {
   max-width: 540px;
   padding: 24px 22px 20px;
@@ -133,7 +300,30 @@
 }
 
 .vp-hint-key {
-  margin-top: 10px;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
   font-size: 0.78rem;
   color: var(--ink-muted);
+}
+
+@media (max-width: 680px) {
+  .vp-hud-hole-name {
+    display: none;
+  }
+
+  .vp-hud-pill {
+    gap: 8px;
+    padding: 5px 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vp-hud-dot,
+  .vp-drag-hint {
+    transition: none;
+  }
 }

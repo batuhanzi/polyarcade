@@ -63,23 +63,51 @@ interface UpgradeDef {
   formatEffect: (lv: number) => string;
 }
 
+/** Reserved floating dock safe-area bands (in CSS px) */
+const SAFE_TOP = 76;
+const SAFE_BOTTOM = 72;
+
 const UPGRADE_DEFS: readonly UpgradeDef[] = [
   {
     key: 'pulseSpeed',
     label: 'Pulse Speed',
-    formatEffect: (lv) => `×${getPulseSpeedMultiplier({ pulseSpeed: lv, ampBoost: 0, genOverclock: 0 }).toFixed(2)}`,
+    formatEffect: (lv) =>
+      `×${getPulseSpeedMultiplier({ pulseSpeed: lv, ampBoost: 0, genOverclock: 0 }).toFixed(2)}`,
   },
   {
     key: 'ampBoost',
     label: 'Amp Boost',
-    formatEffect: (lv) => `×${getAmplifierMultiplier({ pulseSpeed: 0, ampBoost: lv, genOverclock: 0 }).toFixed(1)}`,
+    formatEffect: (lv) =>
+      `×${getAmplifierMultiplier({ pulseSpeed: 0, ampBoost: lv, genOverclock: 0 }).toFixed(1)}`,
   },
   {
     key: 'genOverclock',
     label: 'Gen Overclock',
-    formatEffect: (lv) => `${getGeneratorBaseOutput({ pulseSpeed: 0, ampBoost: 0, genOverclock: lv }).toFixed(1)}/s`,
+    formatEffect: (lv) =>
+      `${getGeneratorBaseOutput({ pulseSpeed: 0, ampBoost: 0, genOverclock: lv }).toFixed(1)}/s`,
   },
 ];
+
+const TOOL_ICONS: Record<ToolMode, string> = {
+  select: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5L12.5 8L8 9.2L6.2 13.5L3 2.5Z"/></svg>`,
+  generator: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>`,
+  amplifier: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M5.5 5.5L8 8L5.5 10.5M8.8 5.5L11.3 8L8.8 10.5"/></svg>`,
+  splitter: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="8,2 13.5,5 13.5,11 8,14 2.5,11 2.5,5"/><path d="M5 8H8.2L10.8 6M8.2 8L10.8 10"/></svg>`,
+  sink: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><polygon points="8,1.8 14.2,8 8,14.2 1.8,8"/><polygon points="8,5.2 10.8,8 8,10.8 5.2,8"/></svg>`,
+  eraser: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 4.2L11.8 11.8M11.8 4.2L4.2 11.8"/></svg>`,
+};
+
+function guardDockElement(el: HTMLElement): void {
+  const stop = (e: Event): void => {
+    e.stopPropagation();
+  };
+  el.addEventListener('pointerdown', stop);
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  el.addEventListener('wheel', stop, { passive: true });
+}
 
 function evalCubicBezier(p0: Point, c1: Point, c2: Point, p3: Point, t: number): Point {
   const u = 1 - t;
@@ -123,7 +151,7 @@ function computeEdgeCurve(
   const p3 = { x: toPos.x - ux * rim, y: toPos.y - uy * rim };
 
   const span = Math.hypot(p3.x - p0.x, p3.y - p0.y);
-  const bend = Math.max(24, Math.min(96, span * 0.36));
+  const bend = Math.max(24, Math.min(96, span * 0.38));
 
   if (Math.abs(dx) >= Math.abs(dy) * 0.45) {
     const dir = dx >= 0 ? 1 : -1;
@@ -132,7 +160,6 @@ function computeEdgeCurve(
     return { p0, c1, c2, p3 };
   }
 
-  // Primarily vertical connection: gentle vertical S-curve
   const dirY = dy >= 0 ? 1 : -1;
   const c1 = { x: p0.x, y: p0.y + dirY * bend };
   const c2 = { x: p3.x, y: p3.y - dirY * bend };
@@ -172,6 +199,28 @@ function getNodeColor(type: NodeType, theme: ThemePalette): string {
     case 'sink':
       return theme.shapes[1]; // Violet
   }
+}
+
+function drawRoundedRectPath(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const rad = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + rad, y);
+  c.lineTo(x + w - rad, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + rad);
+  c.lineTo(x + w, y + h - rad);
+  c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  c.lineTo(x + rad, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - rad);
+  c.lineTo(x, y + rad);
+  c.quadraticCurveTo(x, y, x + rad, y);
+  c.closePath();
 }
 
 export function createGame(ctx: GameContext): GameInstance {
@@ -223,28 +272,32 @@ export function createGame(ctx: GameContext): GameInstance {
   let simClock = 0;
   let saveAccum = 0;
   let hudAccum = 0;
-  let lastHudCurrencyStr = '';
+  let lastHudSub = '';
   let lastHudRate = -1;
   let rejectedEdge: RejectedEdgeAnim | null = null;
   const nodePopAnim = new Map<string, number>();
   const sinkPulseAnim = new Map<string, number>();
   let sinkFloatCooldown = 0;
 
-  // Toast timer
   let toastTimeout: ReturnType<typeof setTimeout> | null = null;
 
   // ============================================================================
-  // DOM Scaffolding (Scoped .nf-* + shared .arcade-* primitives)
+  // DOM Scaffolding (Full-Bleed Canvas + Sleek Floating --hud-surface Docks)
   // ============================================================================
   const root = document.createElement('div');
   root.className = 'nf-root';
 
-  // Top Toolbar
-  const toolbar = document.createElement('div');
-  toolbar.className = 'nf-toolbar';
+  const canvasWrap = document.createElement('div');
+  canvasWrap.className = 'nf-canvas-wrap';
 
-  const toolGroup = document.createElement('div');
-  toolGroup.className = 'nf-tool-group';
+  // Top Floating Dock Wrapper (pointer-events: none; gaps pass through)
+  const dockTop = document.createElement('div');
+  dockTop.className = 'nf-dock-top';
+
+  // Top-Left Island: Tool Palette with Icons + Hotkey Badges
+  const toolsIsland = document.createElement('div');
+  toolsIsland.className = 'nf-island nf-island-tools';
+  guardDockElement(toolsIsland);
 
   const toolButtons = new Map<ToolMode, HTMLButtonElement>();
   const toolCostEls = new Map<NodeType, HTMLSpanElement>();
@@ -254,19 +307,21 @@ export function createGame(ctx: GameContext): GameInstance {
     mode: ToolMode,
     label: string,
     keyHint: string,
-    swatchClass?: string,
+    iconClass: string,
     nodeType?: NodeType
   ): HTMLButtonElement => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `nf-tool-btn${mode === 'eraser' ? ' nf-tool-eraser' : ''}`;
     btn.dataset.tool = mode;
+    btn.title = nodeType
+      ? `${NODE_META[nodeType].label}: ${NODE_META[nodeType].description} (${keyHint})`
+      : `${label} (${keyHint})`;
 
-    if (swatchClass) {
-      const sw = document.createElement('span');
-      sw.className = `nf-tool-swatch ${swatchClass}`;
-      btn.appendChild(sw);
-    }
+    const iconEl = document.createElement('span');
+    iconEl.className = `nf-tool-icon ${iconClass}`;
+    iconEl.innerHTML = TOOL_ICONS[mode];
+    btn.appendChild(iconEl);
 
     const textSpan = document.createElement('span');
     textSpan.textContent = label;
@@ -282,10 +337,10 @@ export function createGame(ctx: GameContext): GameInstance {
       btn.appendChild(costSpan);
     }
 
-    const keySpan = document.createElement('span');
-    keySpan.className = 'nf-tool-key';
-    keySpan.textContent = keyHint;
-    btn.appendChild(keySpan);
+    const kbdSpan = document.createElement('kbd');
+    kbdSpan.className = 'arcade-kbd nf-tool-kbd';
+    kbdSpan.textContent = keyHint;
+    btn.appendChild(kbdSpan);
 
     btn.addEventListener('click', () => {
       btn.blur();
@@ -297,21 +352,22 @@ export function createGame(ctx: GameContext): GameInstance {
     return btn;
   };
 
-  toolGroup.append(
-    createToolBtn('select', 'Select / Wire', '1'),
-    createToolBtn('generator', 'Generator', '2', 'nf-swatch-gen', 'generator'),
-    createToolBtn('amplifier', 'Amplifier ×2', '3', 'nf-swatch-amp', 'amplifier'),
-    createToolBtn('splitter', 'Splitter', '4', 'nf-swatch-split', 'splitter'),
-    createToolBtn('sink', 'Core Sink', '5', 'nf-swatch-sink', 'sink'),
-    createToolBtn('eraser', 'Eraser', '6')
+  toolsIsland.append(
+    createToolBtn('select', 'Wire', '1', 'nf-icon-select'),
+    createToolBtn('generator', 'Gen', '2', 'nf-icon-gen', 'generator'),
+    createToolBtn('amplifier', 'Amp ×2', '3', 'nf-icon-amp', 'amplifier'),
+    createToolBtn('splitter', 'Split', '4', 'nf-icon-split', 'splitter'),
+    createToolBtn('sink', 'Sink', '5', 'nf-icon-sink', 'sink'),
+    createToolBtn('eraser', 'Erase', '6', 'nf-icon-eraser')
   );
 
-  // Right status: Currency + Prestige
-  const statusGroup = document.createElement('div');
-  statusGroup.className = 'nf-status-group';
+  // Top-Right Island: Pulses + Prestige Pill
+  const statusIsland = document.createElement('div');
+  statusIsland.className = 'nf-island nf-island-status';
+  guardDockElement(statusIsland);
 
-  const currencyPill = document.createElement('div');
-  currencyPill.className = 'nf-currency-pill';
+  const currencyReadout = document.createElement('div');
+  currencyReadout.className = 'nf-currency-readout';
   const currencyLabel = document.createElement('span');
   currencyLabel.className = 'nf-currency-label';
   currencyLabel.textContent = 'Pulses';
@@ -319,7 +375,10 @@ export function createGame(ctx: GameContext): GameInstance {
   currencyValEl.className = 'nf-currency-val';
   const multBadgeEl = document.createElement('span');
   multBadgeEl.className = 'nf-mult-badge';
-  currencyPill.append(currencyLabel, currencyValEl, multBadgeEl);
+  currencyReadout.append(currencyLabel, currencyValEl, multBadgeEl);
+
+  const statusDivider = document.createElement('span');
+  statusDivider.className = 'nf-divider';
 
   const prestigeBtn = document.createElement('button');
   prestigeBtn.type = 'button';
@@ -332,16 +391,13 @@ export function createGame(ctx: GameContext): GameInstance {
     openPrestigeModal();
   });
 
-  statusGroup.append(currencyPill, prestigeBtn);
-  toolbar.append(toolGroup, statusGroup);
+  statusIsland.append(currencyReadout, statusDivider, prestigeBtn);
+  dockTop.append(toolsIsland, statusIsland);
 
-  // Canvas Wrapper
-  const canvasWrap = document.createElement('div');
-  canvasWrap.className = 'nf-canvas-wrap';
-
-  // Dismissible first-goal hint
+  // Dismissible First-Goal Objective Hint (offset neatly below top docks)
   const hintBar = document.createElement('div');
   hintBar.className = 'nf-hint';
+  guardDockElement(hintBar);
   const hintDot = document.createElement('span');
   hintDot.className = 'nf-hint-dot';
   const hintText = document.createElement('span');
@@ -360,15 +416,13 @@ export function createGame(ctx: GameContext): GameInstance {
   });
   hintBar.append(hintDot, hintText, hintCloseBtn);
 
-  // Subtle bottom-left whisper
-  const whisperEl = document.createElement('div');
-  whisperEl.className = 'nf-whisper';
+  // Bottom Floating Dock Wrapper: Upgrades + Contextual Whisper
+  const dockBottom = document.createElement('div');
+  dockBottom.className = 'nf-dock-bottom';
 
-  canvasWrap.append(hintBar, whisperEl);
-
-  // Bottom Upgrades Bar
-  const upgradesBar = document.createElement('div');
-  upgradesBar.className = 'nf-upgrades-bar';
+  const upgradesIsland = document.createElement('div');
+  upgradesIsland.className = 'nf-island nf-island-upgrades';
+  guardDockElement(upgradesIsland);
 
   const upgradesList = document.createElement('div');
   upgradesList.className = 'nf-upgrades-list';
@@ -407,10 +461,14 @@ export function createGame(ctx: GameContext): GameInstance {
     upgradeButtons.set(def.key, { btn, lvEl, effectEl, costEl });
   }
 
-  const networkStatsEl = document.createElement('div');
-  networkStatsEl.className = 'nf-network-stats';
+  const bottomDivider = document.createElement('span');
+  bottomDivider.className = 'nf-divider nf-divider-bottom';
 
-  upgradesBar.append(upgradesList, networkStatsEl);
+  const whisperEl = document.createElement('div');
+  whisperEl.className = 'nf-whisper';
+
+  upgradesIsland.append(upgradesList, bottomDivider, whisperEl);
+  dockBottom.appendChild(upgradesIsland);
 
   // Toast element (.arcade-toast)
   const toastEl = document.createElement('div');
@@ -421,19 +479,20 @@ export function createGame(ctx: GameContext): GameInstance {
   const modalOverlay = document.createElement('div');
   modalOverlay.className = 'arcade-overlay';
   modalOverlay.hidden = true;
+  guardDockElement(modalOverlay);
 
   const modalBox = document.createElement('div');
   modalBox.className = 'arcade-modal';
   modalOverlay.appendChild(modalBox);
 
-  root.append(toolbar, canvasWrap, upgradesBar, toastEl, modalOverlay);
+  root.append(canvasWrap, dockTop, hintBar, dockBottom, toastEl, modalOverlay);
   ctx.container.replaceChildren(root);
 
-  // Create HiDPI canvas inside canvasWrap
+  // Create HiDPI canvas inside full-bleed canvasWrap
   const surface = createHiDPICanvas(canvasWrap);
 
   // ============================================================================
-  // Helpers: Toast, Persistence, Throughput, Grid Metrics
+  // Helpers: Toast, Persistence, Throughput, Safe-Area Grid Metrics
   // ============================================================================
   const showToast = (
     message: string,
@@ -466,7 +525,6 @@ export function createGame(ctx: GameContext): GameInstance {
       ctx.submitScore(throughput.pulsesPerSec);
     }
 
-    // Auto-complete first objective once player wires an Amplifier into an active Sink flow >= 2/s
     if (!state.hintDismissed && throughput.pulsesPerSec >= 2 * state.prestigeMult) {
       const hasAmp = state.graph.nodes.some((n) => n.type === 'amplifier');
       if (hasAmp) {
@@ -478,24 +536,32 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
+  /**
+   * Computes grid projection strictly inside [SAFE_TOP, height - SAFE_BOTTOM]
+   * so no placed node or flow badge is ever hidden behind the floating studio docks.
+   */
   const getGridMetrics = (): GridMetrics => {
     const w = surface.width;
     const h = surface.height;
-    const sidePad = Math.max(26, Math.min(48, w * 0.055));
-    const topPad = state.hintDismissed ? 36 : 54;
-    const bottomPad = 42;
+    const sidePad = Math.max(32, Math.min(58, w * 0.055));
+    const hintReserve = !state.hintDismissed ? 34 : 8;
+    const topBound = SAFE_TOP + hintReserve + 14;
+    const bottomBound = Math.max(topBound + 110, h - SAFE_BOTTOM - 26);
     const availW = Math.max(120, w - sidePad * 2);
-    const availH = Math.max(100, h - topPad - bottomPad);
+    const availH = Math.max(110, bottomBound - topBound);
     const cellW = availW / (GRID_COLS - 1);
     const cellH = availH / (GRID_ROWS - 1);
-    const cellSize = Math.max(26, Math.min(68, Math.min(cellW, cellH)));
+    const cellSize = Math.max(26, Math.min(72, Math.min(cellW, cellH)));
     const totalW = cellSize * (GRID_COLS - 1);
     const totalH = cellSize * (GRID_ROWS - 1);
     const originX = Math.round((w - totalW) / 2);
-    const originY = Math.round(topPad + (availH - totalH) / 2);
-    const nodeRadius = Math.max(15, Math.min(23, cellSize * 0.36));
+    const originY = Math.round(topBound + (availH - totalH) / 2);
+    const nodeRadius = Math.max(15, Math.min(24, cellSize * 0.36));
     return { cellSize, originX, originY, nodeRadius };
   };
+
+  const isInsideSafeArea = (y: number, margin = 0): boolean =>
+    y - margin >= SAFE_TOP && y + margin <= surface.height - SAFE_BOTTOM;
 
   const gridToScreen = (gx: number, gy: number, m: GridMetrics): Point => ({
     x: m.originX + gx * m.cellSize,
@@ -552,15 +618,17 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   // ============================================================================
-  // UI Sync
+  // UI Sync (Clean Stage sublabel without duplicating Pulses/Currency)
   // ============================================================================
   const syncHudScore = (force = false): void => {
-    const currStr = formatCompactNumber(state.currency);
+    const nCount = state.graph.nodes.length;
+    const eCount = state.graph.edges.length;
+    const sub = `${nCount} ${nCount === 1 ? 'node' : 'nodes'} · ${eCount} ${eCount === 1 ? 'wire' : 'wires'}`;
     const rate = throughput.pulsesPerSec;
-    if (force || currStr !== lastHudCurrencyStr || Math.abs(rate - lastHudRate) > 1e-6) {
-      lastHudCurrencyStr = currStr;
+    if (force || sub !== lastHudSub || Math.abs(rate - lastHudRate) > 1e-6) {
+      lastHudSub = sub;
       lastHudRate = rate;
-      ctx.onScoreUpdate(rate, `Currency: ${currStr}`);
+      ctx.onScoreUpdate(rate, sub);
     }
   };
 
@@ -569,35 +637,33 @@ export function createGame(ctx: GameContext): GameInstance {
       const sel = findNodeById(selectedNodeId);
       if (sel) {
         const meta = NODE_META[sel.type];
-        if (meta.maxOutputs > 0) {
-          whisperEl.textContent = `Selected ${meta.label} · Click target node to wire · Del / right-click to refund`;
-        } else {
-          whisperEl.textContent = `Selected ${meta.label} · Del / right-click to refund (100%)`;
-        }
+        whisperEl.textContent =
+          meta.maxOutputs > 0
+            ? `${meta.label} selected · Click target to wire · Del to refund`
+            : `${meta.label} selected · Del or right-click to refund`;
         return;
       }
     }
     if (activeTool === 'eraser') {
-      whisperEl.textContent = 'Eraser active · Click any node (100% refund) or wire to remove';
+      whisperEl.textContent = 'Click node (100% refund) or wire to remove';
     } else if (activeTool === 'select') {
-      whisperEl.textContent = 'Drag or click two nodes to wire · Right-click to remove & refund 100%';
+      whisperEl.textContent = 'Drag or click nodes to wire · Right-click refunds 100%';
     } else {
       const meta = NODE_META[activeTool];
-      whisperEl.textContent = `Click any empty dot to place ${meta.label} (${meta.description}) · Drag nodes to wire`;
+      whisperEl.textContent = `Click dot to place ${meta.label} · Drag nodes to wire`;
     }
   };
 
   const syncUI = (): void => {
     hintBar.hidden = state.hintDismissed;
 
-    // Active tool highlight & costs
     for (const [mode, btn] of toolButtons) {
       btn.classList.toggle('is-active', activeTool === mode);
     }
 
     const ampMult = getAmplifierMultiplier(state.upgrades);
     if (ampLabelEl) {
-      ampLabelEl.textContent = `Amplifier ×${ampMult % 1 === 0 ? ampMult.toFixed(0) : ampMult.toFixed(1)}`;
+      ampLabelEl.textContent = `Amp ×${ampMult % 1 === 0 ? ampMult.toFixed(0) : ampMult.toFixed(1)}`;
     }
 
     const nodeTypes: NodeType[] = ['generator', 'amplifier', 'splitter', 'sink'];
@@ -614,23 +680,20 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    // Currency & Prestige multiplier
     currencyValEl.textContent = formatCompactNumber(state.currency);
     multBadgeEl.textContent = `×${state.prestigeMult.toFixed(1)}`;
 
-    // Prestige button with exact preview
     const preview = getPrestigePreview(state.runEarned, state.prestigeCount, state.prestigeMult);
     prestigeBtn.disabled = !preview.canPrestige;
     prestigeBtn.classList.toggle('is-ready', preview.canPrestige);
     if (preview.canPrestige) {
-      prestigeBtn.textContent = `Reset for ×${preview.nextMult.toFixed(1)} permanent mult`;
-      prestigeBtn.title = `Prestige now to lock in ×${preview.nextMult.toFixed(1)} permanent throughput multiplier`;
+      prestigeBtn.textContent = `Reset for ×${preview.nextMult.toFixed(1)} mult`;
+      prestigeBtn.title = `Prestige now to lock in ×${preview.nextMult.toFixed(1)} permanent multiplier`;
     } else {
-      prestigeBtn.textContent = `Prestige → ×${preview.nextMult.toFixed(1)} (${formatCompactNumber(state.runEarned)}/${formatCompactNumber(preview.threshold)})`;
+      prestigeBtn.textContent = `Prestige ×${preview.nextMult.toFixed(1)} (${formatCompactNumber(state.runEarned)}/${formatCompactNumber(preview.threshold)})`;
       prestigeBtn.title = `Earn ${formatCompactNumber(preview.threshold)} pulses this run to unlock ×${preview.nextMult.toFixed(1)} permanent multiplier`;
     }
 
-    // Upgrades strip
     for (const def of UPGRADE_DEFS) {
       const refs = upgradeButtons.get(def.key);
       if (!refs) continue;
@@ -644,9 +707,6 @@ export function createGame(ctx: GameContext): GameInstance {
       refs.btn.disabled = !affordable;
       refs.btn.classList.toggle('is-affordable', affordable);
     }
-
-    // Network stats
-    networkStatsEl.textContent = `${state.graph.nodes.length} nodes · ${state.graph.edges.length} wires · ${formatRate(throughput.pulsesPerSec)}`;
 
     syncWhisper();
     syncHudScore();
@@ -664,6 +724,13 @@ export function createGame(ctx: GameContext): GameInstance {
   // Graph Mutations (Place, Wire, Remove with 100% Refund, Upgrades, Prestige)
   // ============================================================================
   const placeNode = (type: NodeType, gx: number, gy: number): void => {
+    const m = getGridMetrics();
+    const pos = gridToScreen(gx, gy, m);
+    if (!isInsideSafeArea(pos.y, m.nodeRadius * 0.5)) {
+      ctx.audio.playFail();
+      showToast('Place nodes inside the open grid area', 'danger', 1600);
+      return;
+    }
     if (findNodeAtCell(gx, gy)) return;
     const count = getNodeCount(state.graph, type);
     const cost = getNodeCost(type, count);
@@ -678,10 +745,8 @@ export function createGame(ctx: GameContext): GameInstance {
     state.graph.nodes.push(node);
     nodePopAnim.set(node.id, 0);
 
-    const m = getGridMetrics();
-    const pos = gridToScreen(gx, gy, m);
     const color = getNodeColor(type, theme);
-    fx.shockwave(pos.x, pos.y, color, { startRadius: 8, maxRadius: m.nodeRadius * 2.1, life: 0.34 });
+    fx.shockwave(pos.x, pos.y, color, { startRadius: 8, maxRadius: m.nodeRadius * 2.2, life: 0.34 });
     fx.burst(pos.x, pos.y, color, 10, { speedMin: 40, speedMax: 135, size: 3.5, life: 0.38 });
     if (cost > 0) {
       fx.floatText(pos.x, pos.y - m.nodeRadius - 6, `-${formatCompactNumber(cost)}`, theme.inkMuted, {
@@ -705,7 +770,6 @@ export function createGame(ctx: GameContext): GameInstance {
     const fromPos = gridToScreen(fromNode.gx, fromNode.gy, m);
     const toPos = gridToScreen(toNode.gx, toNode.gy, m);
 
-    // Explicit DAG cycle check FIRST so feedback is crystal clear
     if (fromId === toId || wouldCreateCycle(state.graph, fromId, toId)) {
       rejectedEdge = { fromId, toId, timer: 0.48, maxTimer: 0.48 };
       fx.shakeScreen(4.5, 0.22);
@@ -714,8 +778,6 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
 
-    // Trackpad-friendly auto-reroute: for 1-output nodes (Generator / Amplifier),
-    // wiring to a new valid target smoothly replaces its single outgoing wire.
     const check = validateAddEdge(state.graph, fromId, toId);
     if (!check.ok) {
       if (check.reason === 'output-full' && NODE_META[fromNode.type].maxOutputs === 1) {
@@ -741,7 +803,11 @@ export function createGame(ctx: GameContext): GameInstance {
     const mid = { x: (fromPos.x + toPos.x) / 2, y: (fromPos.y + toPos.y) / 2 };
     const color = getNodeColor(fromNode.type, theme);
     fx.burst(mid.x, mid.y, color, 8, { speedMin: 30, speedMax: 100, size: 3, life: 0.3 });
-    fx.shockwave(toPos.x, toPos.y, color, { startRadius: m.nodeRadius * 0.6, maxRadius: m.nodeRadius * 1.7, life: 0.28 });
+    fx.shockwave(toPos.x, toPos.y, color, {
+      startRadius: m.nodeRadius * 0.6,
+      maxRadius: m.nodeRadius * 1.75,
+      life: 0.28,
+    });
     ctx.audio.playScore(2);
 
     recomputeThroughput();
@@ -820,7 +886,7 @@ export function createGame(ctx: GameContext): GameInstance {
     ctx.audio.playLevelUp();
     fx.shockwave(surface.width / 2, surface.height / 2, theme.accent, {
       startRadius: 20,
-      maxRadius: Math.min(surface.width, surface.height) * 0.38,
+      maxRadius: Math.min(surface.width, surface.height) * 0.36,
       life: 0.45,
       lineWidth: 2,
     });
@@ -990,7 +1056,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // ============================================================================
   const onPointerDown = (e: PointerEvent): void => {
     if (destroyed || activeModal) return;
-    if (e.button === 2) return; // handled by contextmenu
+    if (e.button === 2) return;
     if (e.button !== 0) return;
 
     const pos = getPointerPos(surface.canvas, e);
@@ -1011,7 +1077,6 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     if (hitNode) {
-      // Begin potential drag-to-wire or click-to-wire
       dragPointerId = e.pointerId;
       dragStartNodeId = hitNode.id;
       dragStartPos = pos;
@@ -1026,14 +1091,18 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // Clicked empty grid space
     if (activeTool !== 'select') {
+      if (!isInsideSafeArea(pos.y)) {
+        ctx.audio.playFail();
+        showToast('Keep nodes clear of top & bottom docks', 'danger', 1600);
+        return;
+      }
       const snapped = screenToGrid(pos.x, pos.y, m);
-      if (snapped.dist <= m.cellSize * 0.55) {
+      if (snapped.dist <= m.cellSize * 0.58) {
         placeNode(activeTool, snapped.gx, snapped.gy);
       }
       return;
     }
 
-    // In select mode, clicking empty canvas clears selection
     if (selectedNodeId !== null) {
       selectedNodeId = null;
       syncWhisper();
@@ -1058,13 +1127,12 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    // Update cursor affordance
     if (activeTool === 'eraser') {
       surface.canvas.style.cursor = hoveredNodeId || hoveredEdgeId ? 'pointer' : 'crosshair';
     } else if (isDraggingWire || hoveredNodeId) {
       surface.canvas.style.cursor = 'pointer';
     } else if (activeTool !== 'select') {
-      surface.canvas.style.cursor = 'crosshair';
+      surface.canvas.style.cursor = isInsideSafeArea(pos.y) ? 'crosshair' : 'not-allowed';
     } else {
       surface.canvas.style.cursor = 'default';
     }
@@ -1104,7 +1172,6 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
 
-    // Click (not drag) on a node: support click-source-then-click-target wiring!
     if (selectedNodeId && selectedNodeId !== sourceId) {
       const prevSource = findNodeById(selectedNodeId);
       if (prevSource && NODE_META[prevSource.type].maxOutputs > 0) {
@@ -1240,8 +1307,44 @@ export function createGame(ctx: GameContext): GameInstance {
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   // ============================================================================
-  // Canvas Rendering (Theme tokens only, crisp strokes & translucent fills)
+  // Canvas Rendering (Theme Tokens Only — Layered Geometric Studio Aesthetic)
   // ============================================================================
+  const traceNodePath = (c: CanvasRenderingContext2D, type: NodeType, radius: number): void => {
+    c.beginPath();
+    if (type === 'generator') {
+      c.arc(0, 0, radius, 0, Math.PI * 2);
+    } else if (type === 'amplifier') {
+      const s = radius * 0.92;
+      const corner = Math.max(4, radius * 0.28);
+      c.moveTo(-s + corner, -s);
+      c.lineTo(s - corner, -s);
+      c.quadraticCurveTo(s, -s, s, -s + corner);
+      c.lineTo(s, s - corner);
+      c.quadraticCurveTo(s, s, s - corner, s);
+      c.lineTo(-s + corner, s);
+      c.quadraticCurveTo(-s, s, -s, s - corner);
+      c.lineTo(-s, -s + corner);
+      c.quadraticCurveTo(-s, -s, -s + corner, -s);
+      c.closePath();
+    } else if (type === 'splitter') {
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI / 3) * i;
+        const px = Math.cos(angle) * radius * 1.06;
+        const py = Math.sin(angle) * radius * 1.06;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.closePath();
+    } else {
+      const d = radius * 1.14;
+      c.moveTo(0, -d);
+      c.lineTo(d, 0);
+      c.lineTo(0, d);
+      c.lineTo(-d, 0);
+      c.closePath();
+    }
+  };
+
   const drawNodeShape = (
     c: CanvasRenderingContext2D,
     type: NodeType,
@@ -1250,102 +1353,178 @@ export function createGame(ctx: GameContext): GameInstance {
     r: number,
     color: string,
     fillAlpha: number,
-    strokeWidth: number
+    strokeWidth: number,
+    energized: boolean,
+    sinkShimmer = 0
   ): void => {
     c.save();
     c.translate(x, y);
 
-    const tracePath = (radius: number): void => {
-      c.beginPath();
-      if (type === 'generator') {
-        c.arc(0, 0, radius, 0, Math.PI * 2);
-      } else if (type === 'amplifier') {
-        const s = radius * 0.9;
-        const corner = Math.max(4, radius * 0.28);
-        c.moveTo(-s + corner, -s);
-        c.lineTo(s - corner, -s);
-        c.quadraticCurveTo(s, -s, s, -s + corner);
-        c.lineTo(s, s - corner);
-        c.quadraticCurveTo(s, s, s - corner, s);
-        c.lineTo(-s + corner, s);
-        c.quadraticCurveTo(-s, s, -s, s - corner);
-        c.lineTo(-s, -s + corner);
-        c.quadraticCurveTo(-s, -s, -s + corner, -s);
-        c.closePath();
-      } else if (type === 'splitter') {
-        // Crisp 6-sided hexagon
-        for (let i = 0; i < 6; i++) {
-          const angle = (Math.PI / 3) * i;
-          const px = Math.cos(angle) * radius * 1.05;
-          const py = Math.sin(angle) * radius * 1.05;
-          if (i === 0) c.moveTo(px, py);
-          else c.lineTo(px, py);
-        }
-        c.closePath();
-      } else {
-        // Core Sink: crisp diamond
-        const d = radius * 1.12;
-        c.moveTo(0, -d);
-        c.lineTo(d, 0);
-        c.lineTo(0, d);
-        c.lineTo(-d, 0);
-        c.closePath();
-      }
-    };
-
     // Opaque canvas-matched backing so wires cleanly terminate behind the node
-    tracePath(r);
+    traceNodePath(c, type, r);
     c.fillStyle = theme.canvasBg;
     c.fill();
 
-    // Layered translucent tint fill
-    tracePath(r);
+    // Outer translucent body tint
+    traceNodePath(c, type, r);
     c.globalAlpha = fillAlpha;
     c.fillStyle = color;
     c.fill();
 
+    // Subtle inner faceted bevel layer for tactile geometric depth
+    traceNodePath(c, type, r * 0.78);
+    c.globalAlpha = theme.mode === 'dark' ? 0.12 : 0.1;
+    c.fillStyle = color;
+    c.fill();
+
     // Crisp outer stroke
+    traceNodePath(c, type, r);
     c.globalAlpha = 1;
     c.strokeStyle = color;
     c.lineWidth = strokeWidth;
     c.stroke();
 
-    // Inner geometric detail
+    // Node-specific layered geometric animations
     if (type === 'generator') {
+      // Rotating geometric tri-arc turbine core
+      const rot = simClock * (1.25 + state.upgrades.genOverclock * 0.2);
+      c.save();
+      c.rotate(rot);
+      c.strokeStyle = color;
+      c.lineWidth = 1.65;
+      c.globalAlpha = 0.72;
+      for (let i = 0; i < 3; i++) {
+        const a0 = (i * Math.PI * 2) / 3;
+        c.beginPath();
+        c.arc(0, 0, r * 0.56, a0, a0 + 0.85);
+        c.stroke();
+      }
+      c.restore();
+
+      // Expanding concentric emission pulse ring
       const ringPhase = (simClock * 1.35) % 1;
       c.beginPath();
-      c.arc(0, 0, r * (0.28 + ringPhase * 0.56), 0, Math.PI * 2);
+      c.arc(0, 0, r * (0.24 + ringPhase * 0.62), 0, Math.PI * 2);
       c.globalAlpha = (1 - ringPhase) * 0.55;
-      c.lineWidth = 1.5;
+      c.lineWidth = 1.4;
+      c.strokeStyle = color;
       c.stroke();
 
+      // Solid bright center core
       c.globalAlpha = 1;
       c.beginPath();
       c.arc(0, 0, r * 0.24, 0, Math.PI * 2);
       c.fillStyle = color;
       c.fill();
+    } else if (type === 'amplifier') {
+      // Subtle pulsing directional energy chevrons behind multiplier
+      const pulse = energized ? (simClock * 2.1) % 1 : 0.5;
+      c.strokeStyle = color;
+      c.lineWidth = 1.5;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      for (let i = 0; i < 2; i++) {
+        const shift = energized ? ((pulse + i * 0.5) % 1) : i * 0.45;
+        const cx = -r * 0.48 + shift * r * 0.96;
+        const alpha = energized ? Math.sin(shift * Math.PI) * 0.42 : 0.16;
+        c.globalAlpha = alpha;
+        c.beginPath();
+        c.moveTo(cx - r * 0.18, -r * 0.36);
+        c.lineTo(cx + r * 0.08, 0);
+        c.lineTo(cx - r * 0.18, r * 0.36);
+        c.stroke();
+      }
     } else if (type === 'splitter') {
-      // Crisp geometric 1 -> 2 fork glyph
+      // Inner hex ring bevel
+      traceNodePath(c, 'splitter', r * 0.72);
+      c.globalAlpha = 0.28;
+      c.lineWidth = 1.1;
+      c.strokeStyle = color;
+      c.stroke();
+
+      // Crisp geometric 1 -> 2 fork conduit
+      c.globalAlpha = 1;
       c.strokeStyle = color;
       c.lineWidth = 2;
       c.lineCap = 'round';
       c.lineJoin = 'round';
       c.beginPath();
-      c.moveTo(-r * 0.45, 0);
+      c.moveTo(-r * 0.46, 0);
       c.lineTo(0, 0);
-      c.lineTo(r * 0.4, -r * 0.36);
+      c.lineTo(r * 0.42, -r * 0.36);
       c.moveTo(0, 0);
-      c.lineTo(r * 0.4, r * 0.36);
+      c.lineTo(r * 0.42, r * 0.36);
       c.stroke();
-    } else if (type === 'sink') {
-      // Inner concentric diamond
-      tracePath(r * 0.54);
-      c.globalAlpha = 0.55;
-      c.lineWidth = 1.5;
+
+      // Traveling split sparks when energized
+      if (energized) {
+        const st = (simClock * 2.4) % 1;
+        c.fillStyle = color;
+        c.globalAlpha = 0.9;
+        if (st < 0.45) {
+          const k = st / 0.45;
+          c.beginPath();
+          c.arc(-r * 0.46 + r * 0.46 * k, 0, 2.2, 0, Math.PI * 2);
+          c.fill();
+        } else {
+          const k = (st - 0.45) / 0.55;
+          c.beginPath();
+          c.arc(r * 0.42 * k, -r * 0.36 * k, 2.1, 0, Math.PI * 2);
+          c.arc(r * 0.42 * k, r * 0.36 * k, 2.1, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+    } else {
+      // Core Sink: shimmering nested harmonic diamond + breathing center
+      const breathe = energized ? 0.52 + Math.sin(simClock * 3.4) * 0.07 + sinkShimmer * 0.14 : 0.52;
+      traceNodePath(c, 'sink', r * breathe);
+      c.globalAlpha = energized ? 0.65 + sinkShimmer * 0.35 : 0.45;
+      c.lineWidth = 1.65;
+      c.strokeStyle = color;
       c.stroke();
+
+      // Shimmering center diamond core
+      traceNodePath(c, 'sink', r * (0.24 + sinkShimmer * 0.12));
+      c.globalAlpha = energized ? 0.85 : 0.35;
+      c.fillStyle = color;
+      c.fill();
     }
 
     c.restore();
+  };
+
+  const drawFlowBadge = (
+    c: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    textColor: string,
+    borderColor: string
+  ): void => {
+    c.save();
+    c.font = `700 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+    const tw = c.measureText(text).width;
+    const padX = 6;
+    const bw = tw + padX * 2;
+    const bh = 17;
+    drawRoundedRectPath(c, x - bw / 2, y - bh / 2, bw, bh, 6);
+    c.fillStyle = theme.surface;
+    c.globalAlpha = theme.mode === 'dark' ? 0.9 : 0.94;
+    c.fill();
+    c.strokeStyle = borderColor;
+    c.lineWidth = 1;
+    c.globalAlpha = 0.72;
+    c.stroke();
+    c.restore();
+
+    drawLabel(c, text, x, y + 0.5, {
+      color: textColor,
+      fontSize: 10.5,
+      fontWeight: 700,
+      align: 'center',
+      baseline: 'middle',
+      mono: true,
+    });
   };
 
   const render = (): void => {
@@ -1358,56 +1537,134 @@ export function createGame(ctx: GameContext): GameInstance {
 
     fx.shake.apply(c);
 
-    // 1. Clean Dot Grid
-    c.fillStyle = theme.border;
+    // 1. Mode-Aware Architectural Studio Dot Grid (dark: 0.18, light: 0.55)
+    const dotColor = theme.mode === 'dark' ? theme.inkMuted : theme.border;
+    const baseAlpha = theme.mode === 'dark' ? 0.18 : 0.55;
+    const majorAlpha = theme.mode === 'dark' ? 0.3 : 0.75;
+    c.fillStyle = dotColor;
+    c.strokeStyle = dotColor;
+    c.lineWidth = 1;
+
     for (let gy = 0; gy < GRID_ROWS; gy++) {
       for (let gx = 0; gx < GRID_COLS; gx++) {
         const p = gridToScreen(gx, gy, m);
-        c.globalAlpha = gx % 2 === 0 && gy % 2 === 0 ? 0.65 : 0.35;
-        c.beginPath();
-        c.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
-        c.fill();
+        const isMajor = gx % 3 === 0 && gy % 3 === 0;
+        if (isMajor) {
+          c.globalAlpha = majorAlpha;
+          c.beginPath();
+          c.moveTo(p.x - 3.5, p.y);
+          c.lineTo(p.x + 3.5, p.y);
+          c.moveTo(p.x, p.y - 3.5);
+          c.lineTo(p.x, p.y + 3.5);
+          c.stroke();
+        } else {
+          c.globalAlpha = baseAlpha;
+          c.beginPath();
+          c.arc(p.x, p.y, 1.7, 0, Math.PI * 2);
+          c.fill();
+        }
       }
     }
     c.globalAlpha = 1;
 
-    // 2. Placement Ghost (when a placement tool is active over an empty dot)
+    // 2. Grid-Snapping Placement Ghost Preview (Green Valid / Red Invalid or Dock-Band)
     if (
       pointerInside &&
       pointerPos &&
       !isDraggingWire &&
-      !hoveredNodeId &&
       activeTool !== 'select' &&
       activeTool !== 'eraser'
     ) {
-      const snapped = screenToGrid(pointerPos.x, pointerPos.y, m);
-      if (snapped.dist <= m.cellSize * 0.55 && !findNodeAtCell(snapped.gx, snapped.gy)) {
-        const gp = gridToScreen(snapped.gx, snapped.gy, m);
-        const cost = getNodeCost(activeTool, getNodeCount(state.graph, activeTool));
-        const canAfford = state.currency + 1e-6 >= cost;
-        const ghostColor = canAfford ? getNodeColor(activeTool, theme) : theme.danger;
+      const inSafeBand = isInsideSafeArea(pointerPos.y);
+      const cost = getNodeCost(activeTool, getNodeCount(state.graph, activeTool));
+      const canAfford = state.currency + 1e-6 >= cost;
+
+      if (!inSafeBand) {
+        // Red invalid ghost inside the top/bottom dock safe bands
         c.save();
-        c.globalAlpha = 0.42;
-        drawNodeShape(c, activeTool, gp.x, gp.y, m.nodeRadius, ghostColor, 0.16, 1.8);
+        c.globalAlpha = 0.5;
+        drawNodeShape(c, activeTool, pointerPos.x, pointerPos.y, m.nodeRadius * 0.9, theme.danger, 0.18, 1.8, false);
+        c.strokeStyle = theme.danger;
+        c.lineWidth = 2;
+        c.globalAlpha = 0.9;
+        const s = 6;
+        c.beginPath();
+        c.moveTo(pointerPos.x - s, pointerPos.y - s);
+        c.lineTo(pointerPos.x + s, pointerPos.y + s);
+        c.moveTo(pointerPos.x + s, pointerPos.y - s);
+        c.lineTo(pointerPos.x - s, pointerPos.y + s);
+        c.stroke();
         c.restore();
-        drawLabel(
-          c,
-          cost === 0 ? 'Free' : `${formatCompactNumber(cost)}`,
-          gp.x,
-          gp.y + m.nodeRadius + 13,
-          {
-            color: ghostColor,
-            fontSize: 11,
-            fontWeight: 700,
-            align: 'center',
-            baseline: 'middle',
-            mono: true,
+      } else {
+        const snapped = screenToGrid(pointerPos.x, pointerPos.y, m);
+        if (snapped.dist <= m.cellSize * 0.58) {
+          const gp = gridToScreen(snapped.gx, snapped.gy, m);
+          const occupied = Boolean(findNodeAtCell(snapped.gx, snapped.gy));
+          const dotSafe = isInsideSafeArea(gp.y, m.nodeRadius * 0.5);
+          const valid = !occupied && canAfford && dotSafe;
+          const ghostColor = valid ? theme.success : theme.danger;
+
+          // Crisp corner snap reticle brackets
+          const br = m.nodeRadius + 6;
+          const bl = 6;
+          c.save();
+          c.strokeStyle = ghostColor;
+          c.lineWidth = 1.8;
+          c.globalAlpha = valid ? 0.85 : 0.78;
+          c.beginPath();
+          c.moveTo(gp.x - br, gp.y - br + bl);
+          c.lineTo(gp.x - br, gp.y - br);
+          c.lineTo(gp.x - br + bl, gp.y - br);
+
+          c.moveTo(gp.x + br - bl, gp.y - br);
+          c.lineTo(gp.x + br, gp.y - br);
+          c.lineTo(gp.x + br, gp.y - br + bl);
+
+          c.moveTo(gp.x + br, gp.y + br - bl);
+          c.lineTo(gp.x + br, gp.y + br);
+          c.lineTo(gp.x + br - bl, gp.y + br);
+
+          c.moveTo(gp.x - br + bl, gp.y + br);
+          c.lineTo(gp.x - br, gp.y + br);
+          c.lineTo(gp.x - br, gp.y + br - bl);
+          c.stroke();
+          c.restore();
+
+          if (!occupied) {
+            c.save();
+            c.globalAlpha = valid ? 0.5 : 0.45;
+            drawNodeShape(c, activeTool, gp.x, gp.y, m.nodeRadius, ghostColor, 0.18, 1.8, false);
+            c.restore();
+          } else {
+            // Subtle red X over occupied cell
+            c.save();
+            c.strokeStyle = theme.danger;
+            c.lineWidth = 2;
+            c.globalAlpha = 0.85;
+            c.beginPath();
+            c.moveTo(gp.x - 6, gp.y - 6);
+            c.lineTo(gp.x + 6, gp.y + 6);
+            c.moveTo(gp.x + 6, gp.y - 6);
+            c.lineTo(gp.x - 6, gp.y + 6);
+            c.stroke();
+            c.restore();
           }
-        );
+
+          const tagText = occupied
+            ? 'Occupied'
+            : !dotSafe
+              ? 'Blocked'
+              : !canAfford
+                ? `Need ${formatCompactNumber(cost)}`
+                : cost === 0
+                  ? 'Free'
+                  : `${formatCompactNumber(cost)}`;
+          drawFlowBadge(c, tagText, gp.x, gp.y + m.nodeRadius + 15, ghostColor, ghostColor);
+        }
       }
     }
 
-    // 3. Directional Wires & Traveling Geometric Pulses
+    // 3. Throughput-Scaled Curved Bezier Wires & Dynamic Geometric Pulses
     for (const edge of state.graph.edges) {
       const fromNode = findNodeById(edge.from);
       const toNode = findNodeById(edge.to);
@@ -1422,6 +1679,9 @@ export function createGame(ctx: GameContext): GameInstance {
       const isHovered = hoveredEdgeId === edge.id;
       const isEraseHover = isHovered && activeTool === 'eraser';
 
+      // Logarithmic throughput factor [0..1] driving wire thickness & pulse velocity
+      const flowFactor = flow > 0 ? Math.min(1, Math.log2(1 + flow) / 7) : 0;
+
       const baseColor = isEraseHover
         ? theme.danger
         : reachesSink
@@ -1430,27 +1690,27 @@ export function createGame(ctx: GameContext): GameInstance {
             ? theme.warning
             : theme.inkMuted;
 
-      // Layered translucent halo for active sink-bound wires
+      // Layered translucent halo scaled with throughput
       if (reachesSink || isHovered) {
         c.save();
         c.beginPath();
         c.moveTo(curve.p0.x, curve.p0.y);
         c.bezierCurveTo(curve.c1.x, curve.c1.y, curve.c2.x, curve.c2.y, curve.p3.x, curve.p3.y);
         c.strokeStyle = baseColor;
-        c.lineWidth = isHovered ? 8 : 6.5;
+        c.lineWidth = isHovered ? 9.5 : 5.5 + flowFactor * 5;
         c.lineCap = 'round';
-        c.globalAlpha = isEraseHover ? 0.28 : 0.16;
+        c.globalAlpha = isEraseHover ? 0.28 : theme.mode === 'dark' ? 0.16 : 0.18;
         c.stroke();
         c.restore();
       }
 
-      // Main crisp wire stroke
+      // Main crisp wire stroke scaled with throughput
       c.save();
       c.beginPath();
       c.moveTo(curve.p0.x, curve.p0.y);
       c.bezierCurveTo(curve.c1.x, curve.c1.y, curve.c2.x, curve.c2.y, curve.p3.x, curve.p3.y);
       c.strokeStyle = baseColor;
-      c.lineWidth = isHovered ? 2.8 : reachesSink ? 2.2 : 1.75;
+      c.lineWidth = isHovered ? 3.2 : reachesSink ? 1.9 + flowFactor * 1.7 : 1.7;
       c.lineCap = 'round';
       if (!reachesSink && !isEraseHover) {
         c.setLineDash([5, 5]);
@@ -1478,15 +1738,17 @@ export function createGame(ctx: GameContext): GameInstance {
       c.stroke();
       c.restore();
 
-      // Animated geometric pulses traveling along energized wires
+      // Animated geometric pulses traveling at throughput-scaled speed & density
       if (flow > 0) {
         const pulseCount = Math.min(5, Math.max(1, Math.round(1 + Math.log2(1 + flow))));
         const phaseOffset = hashPhase(edge.id);
+        const speedBoost = 1 + flowFactor * 0.65;
+        const edgePhase = (simClock * (0.58 + Math.min(state.upgrades.pulseSpeed, 12) * 0.1) * speedBoost + phaseOffset) % 1;
         const pulseColor = reachesSink ? getNodeColor(fromNode.type, theme) : theme.warning;
-        const pulseSize = reachesSink ? 4.4 : 3.4;
+        const pulseSize = (reachesSink ? 4.2 : 3.4) + flowFactor * 1.6;
 
         for (let k = 0; k < pulseCount; k++) {
-          const t = (pulsePhase + phaseOffset + k / pulseCount) % 1;
+          const t = (edgePhase + k / pulseCount) % 1;
           const pt = evalCubicBezier(curve.p0, curve.c1, curve.c2, curve.p3, t);
           const ptan = evalCubicTangent(curve.p0, curve.c1, curve.c2, curve.p3, t);
           const pang = Math.atan2(ptan.y, ptan.x);
@@ -1495,25 +1757,25 @@ export function createGame(ctx: GameContext): GameInstance {
           c.translate(pt.x, pt.y);
           c.rotate(pang);
 
-          // Soft outer diamond ring
-          c.globalAlpha = 0.25;
+          // Soft outer diamond aura
+          c.globalAlpha = theme.mode === 'dark' ? 0.28 : 0.24;
           c.fillStyle = pulseColor;
           c.beginPath();
-          c.moveTo(pulseSize * 1.9, 0);
-          c.lineTo(0, pulseSize * 1.25);
-          c.lineTo(-pulseSize * 1.9, 0);
-          c.lineTo(0, -pulseSize * 1.25);
+          c.moveTo(pulseSize * 2.0, 0);
+          c.lineTo(0, pulseSize * 1.2);
+          c.lineTo(-pulseSize * 1.8, 0);
+          c.lineTo(0, -pulseSize * 1.2);
           c.closePath();
           c.fill();
 
-          // Crisp inner geometric pulse diamond
+          // Crisp inner geometric packet diamond
           c.globalAlpha = 1;
           c.fillStyle = pulseColor;
           c.beginPath();
-          c.moveTo(pulseSize * 1.2, 0);
-          c.lineTo(0, pulseSize * 0.72);
-          c.lineTo(-pulseSize * 1.2, 0);
-          c.lineTo(0, -pulseSize * 0.72);
+          c.moveTo(pulseSize * 1.3, 0);
+          c.lineTo(0, pulseSize * 0.7);
+          c.lineTo(-pulseSize * 1.15, 0);
+          c.lineTo(0, -pulseSize * 0.7);
           c.closePath();
           c.fill();
           c.restore();
@@ -1522,14 +1784,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
       // Edge flow rate pill on hover
       if (isHovered && flow > 0) {
-        drawLabel(c, formatRate(flow), mid.x, mid.y - 13, {
-          color: baseColor,
-          fontSize: 11,
-          fontWeight: 700,
-          align: 'center',
-          baseline: 'middle',
-          mono: true,
-        });
+        drawFlowBadge(c, formatRate(flow), mid.x, mid.y - 16, baseColor, baseColor);
       }
     }
 
@@ -1607,19 +1862,13 @@ export function createGame(ctx: GameContext): GameInstance {
 
           if (invalidReason && hoveredTarget) {
             const mid = evalCubicBezier(curve.p0, curve.c1, curve.c2, curve.p3, 0.5);
-            drawLabel(c, invalidReason, mid.x, mid.y - 12, {
-              color: theme.danger,
-              fontSize: 11,
-              fontWeight: 700,
-              align: 'center',
-              baseline: 'middle',
-            });
+            drawFlowBadge(c, invalidReason, mid.x, mid.y - 14, theme.danger, theme.danger);
           }
         }
       }
     }
 
-    // 6. Geometric Nodes
+    // 6. Layered Animated Geometric Nodes & Crisp Flow Badges
     const ampMult = getAmplifierMultiplier(state.upgrades);
     const ampMultText = `×${ampMult % 1 === 0 ? ampMult.toFixed(0) : ampMult.toFixed(1)}`;
 
@@ -1629,28 +1878,32 @@ export function createGame(ctx: GameContext): GameInstance {
       const isHovered = hoveredNodeId === node.id;
       const isEraseHover = isHovered && activeTool === 'eraser';
 
-      // Pop-in & sink pulse bounce scale
       const popT = nodePopAnim.get(node.id);
       let scale = 1;
       if (popT !== undefined) {
         const eased = 1 - Math.pow(1 - popT, 3);
         scale = 0.55 + 0.45 * eased + Math.sin(popT * Math.PI) * 0.12;
       }
-      if (node.type === 'sink') {
-        const sinkBump = sinkPulseAnim.get(node.id) ?? 0;
+      const sinkBump = node.type === 'sink' ? (sinkPulseAnim.get(node.id) ?? 0) : 0;
+      if (sinkBump > 0) {
         scale += sinkBump * 0.1;
       }
 
       const r = m.nodeRadius * scale;
       const color = isEraseHover ? theme.danger : getNodeColor(node.type, theme);
+      const nodeFlow =
+        node.type === 'sink'
+          ? (throughput.sinkInputFlow.get(node.id) ?? 0)
+          : (throughput.nodeOutputFlow.get(node.id) ?? 0);
+      const energized = nodeFlow > 0;
 
-      // Selection halo ring
+      // Selection / hover halo ring
       if (isSelected || isHovered) {
         c.save();
         c.strokeStyle = isEraseHover ? theme.danger : isSelected ? theme.accent : color;
         c.lineWidth = isSelected ? 2 : 1.5;
         c.setLineDash(isSelected ? [4, 3] : []);
-        c.globalAlpha = isSelected ? 0.95 : 0.55;
+        c.globalAlpha = isSelected ? 0.95 : 0.58;
         c.beginPath();
         c.arc(pos.x, pos.y, r + 6.5, 0, Math.PI * 2);
         c.stroke();
@@ -1664,15 +1917,17 @@ export function createGame(ctx: GameContext): GameInstance {
         pos.y,
         r,
         color,
-        theme.mode === 'dark' ? 0.22 : 0.14,
-        isSelected || isHovered ? 2.5 : 2
+        theme.mode === 'dark' ? 0.22 : 0.15,
+        isSelected || isHovered ? 2.5 : 2,
+        energized,
+        sinkBump
       );
 
-      // Inside label for Amplifier
+      // Inside crisp multiplier label for Amplifier
       if (node.type === 'amplifier') {
         drawLabel(c, ampMultText, pos.x, pos.y + 0.5, {
           color: theme.ink,
-          fontSize: Math.max(10, Math.round(r * 0.58)),
+          fontSize: Math.max(10, Math.round(r * 0.56)),
           fontWeight: 750,
           align: 'center',
           baseline: 'middle',
@@ -1680,30 +1935,22 @@ export function createGame(ctx: GameContext): GameInstance {
         });
       }
 
-      // Live throughput badge underneath active nodes
-      let subLabel = '';
+      // Crisp pill flow badge underneath active or inspected nodes
       if (node.type === 'generator') {
-        const out = throughput.nodeOutputFlow.get(node.id) ?? 0;
-        subLabel = formatRate(out);
+        drawFlowBadge(c, formatRate(nodeFlow), pos.x, pos.y + m.nodeRadius + 15, color, theme.border);
       } else if (node.type === 'sink') {
-        const inc = throughput.sinkInputFlow.get(node.id) ?? 0;
-        subLabel = inc > 0 ? `+${formatRate(inc)}` : 'SINK';
+        const badgeText = nodeFlow > 0 ? `+${formatRate(nodeFlow)}` : 'SINK';
+        drawFlowBadge(
+          c,
+          badgeText,
+          pos.x,
+          pos.y + m.nodeRadius + 15,
+          nodeFlow > 0 ? theme.success : theme.inkMuted,
+          nodeFlow > 0 ? theme.success : theme.border
+        );
       } else if (isHovered || isSelected) {
-        const out = throughput.nodeOutputFlow.get(node.id) ?? 0;
-        subLabel = out > 0 ? formatRate(out) : NODE_META[node.type].shortLabel;
-      }
-
-      if (subLabel) {
-        drawLabel(c, subLabel, pos.x, pos.y + m.nodeRadius + 13, {
-          color: node.type === 'sink' && (throughput.sinkInputFlow.get(node.id) ?? 0) > 0
-            ? theme.success
-            : theme.inkMuted,
-          fontSize: 11,
-          fontWeight: 700,
-          align: 'center',
-          baseline: 'middle',
-          mono: true,
-        });
+        const badgeText = nodeFlow > 0 ? formatRate(nodeFlow) : NODE_META[node.type].shortLabel;
+        drawFlowBadge(c, badgeText, pos.x, pos.y + m.nodeRadius + 15, color, color);
       }
     }
 
@@ -1720,12 +1967,10 @@ export function createGame(ctx: GameContext): GameInstance {
     const dt = fx.update(rawDt);
     simClock += dt;
 
-    // Advance pulse travel phase (scales smoothly with Pulse Speed upgrade)
     const speedFactor = 0.58 + Math.min(state.upgrades.pulseSpeed, 12) * 0.1;
     const prevPhase = pulsePhase;
     pulsePhase = (pulsePhase + dt * speedFactor) % 1;
 
-    // Update rejected-edge shake timer
     if (rejectedEdge) {
       rejectedEdge.timer -= dt;
       if (rejectedEdge.timer <= 0) {
@@ -1733,21 +1978,18 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    // Update node pop-in animations
     for (const [id, t] of nodePopAnim) {
       const nextT = t + dt * 4.5;
       if (nextT >= 1) nodePopAnim.delete(id);
       else nodePopAnim.set(id, nextT);
     }
 
-    // Decay sink receive pulse animations
     for (const [id, v] of sinkPulseAnim) {
       const nextV = v - dt * 4.2;
       if (nextV <= 0) sinkPulseAnim.delete(id);
       else sinkPulseAnim.set(id, nextV);
     }
 
-    // Trigger sink rim pulse whenever a pulse packet arrives at an energized Core Sink
     if (sinkFloatCooldown > 0) sinkFloatCooldown -= dt;
     if (throughput.pulsesPerSec > 0 && pulsePhase < prevPhase) {
       const m = getGridMetrics();
@@ -1759,11 +2001,17 @@ export function createGame(ctx: GameContext): GameInstance {
           if (sinkNode) {
             const p = gridToScreen(sinkNode.gx, sinkNode.gy, m);
             const packetVal = flow / speedFactor;
-            fx.floatText(p.x, p.y - m.nodeRadius - 4, `+${formatCompactNumber(packetVal)}`, theme.success, {
-              size: 12,
-              life: 0.72,
-              vy: -36,
-            });
+            fx.floatText(
+              p.x,
+              p.y - m.nodeRadius - 6,
+              `+${formatCompactNumber(packetVal)}`,
+              theme.success,
+              {
+                size: 12,
+                life: 0.72,
+                vy: -36,
+              }
+            );
           }
         }
       }
@@ -1772,21 +2020,18 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    // Accumulate steady-state currency smoothly
     if (throughput.pulsesPerSec > 0 && !activeModal) {
       const earned = throughput.pulsesPerSec * dt;
       state.currency += earned;
       state.runEarned += earned;
     }
 
-    // Throttle DOM & HUD updates (~6x/sec) so we never thrash DOM every frame
     hudAccum += dt;
     if (hudAccum >= 0.16) {
       hudAccum = 0;
       syncUI();
     }
 
-    // Throttled auto-save every 8 seconds (never every frame!)
     saveAccum += dt;
     if (saveAccum >= 8) {
       saveAccum = 0;
@@ -1807,12 +2052,10 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
-  // Initial startup offline gain check (if returning to a saved factory after >= 10s)
   if (!loaded.wasFresh && state.savedAtMs > 0 && throughput.pulsesPerSec > 0) {
     applyOfflineReturn(state.savedAtMs);
   }
 
-  // Initial score sync & peak registration
   if (throughput.pulsesPerSec > state.peakFlow) {
     state.peakFlow = throughput.pulsesPerSec;
     ctx.submitScore(throughput.pulsesPerSec);
@@ -1820,7 +2063,6 @@ export function createGame(ctx: GameContext): GameInstance {
   syncUI();
   syncHudScore(true);
 
-  // Defer one frame resize so flexbox toolbar heights settle cleanly
   const initialResizeRaf = requestAnimationFrame(() => {
     if (!destroyed) {
       surface.resize();

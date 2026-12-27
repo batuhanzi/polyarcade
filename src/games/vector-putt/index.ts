@@ -14,9 +14,11 @@ import {
   createBall,
   getBumperVertices,
   isBallMoving,
+  pointInPolygon,
   stepBallPhysics,
   type BallState,
   type HoleDef,
+  type SandTrap,
   type Vec2,
   type WallSegment,
 } from './physics';
@@ -26,6 +28,14 @@ const MAX_DRAG_PX = 175;
 const BANNER_DURATION = 1.2;
 const STROKE_CAP_OVER_PAR = 5;
 const MAX_TRAIL_POINTS = 14;
+
+/** Tight active course framing inside 960x560 world space (~23% larger on screen) */
+const COURSE_MIN_X = 76;
+const COURSE_MAX_X = 884;
+const COURSE_MIN_Y = 56;
+const COURSE_MAX_Y = 514;
+const COURSE_SPAN_W = COURSE_MAX_X - COURSE_MIN_X;
+const COURSE_SPAN_H = COURSE_MAX_Y - COURSE_MIN_Y;
 
 type RoundPhase = 'aiming' | 'rolling' | 'hole-complete' | 'scorecard';
 
@@ -40,6 +50,19 @@ interface ViewportTransform {
   scale: number;
   offsetX: number;
   offsetY: number;
+}
+
+interface WallJoint {
+  x: number;
+  y: number;
+  angled: boolean;
+}
+
+interface SandStipple {
+  x: number;
+  y: number;
+  r: number;
+  alpha: number;
 }
 
 function getHoleOutcome(
@@ -77,6 +100,67 @@ function formatRelativeToPar(diff: number): string {
   return diff < 0 ? `${diff} Under Par` : `+${diff} Over Par`;
 }
 
+function buildWallJoints(segments: readonly WallSegment[]): WallJoint[] {
+  const map = new Map<string, WallJoint>();
+  const addPoint = (x: number, y: number, angled: boolean): void => {
+    const key = `${Math.round(x * 2)},${Math.round(y * 2)}`;
+    const existing = map.get(key);
+    if (existing) {
+      if (angled) existing.angled = true;
+    } else {
+      map.set(key, { x, y, angled });
+    }
+  };
+
+  for (const seg of segments) {
+    if (seg.kind === 'bumper') continue;
+    const isAngled = seg.kind === 'angled';
+    addPoint(seg.ax, seg.ay, isAngled);
+    addPoint(seg.bx, seg.by, isAngled);
+  }
+  return Array.from(map.values());
+}
+
+function buildSandStipples(holeId: number, traps: readonly SandTrap[]): SandStipple[][] {
+  return traps.map((trap, trapIdx) => {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of trap.points) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+
+    // Deterministic LCG seeded per hole & trap so sand grains never flicker
+    let seed = ((holeId * 7919 + trapIdx * 104729 + 31337) >>> 0) || 1;
+    const nextRand = (): number => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const dots: SandStipple[] = [];
+    const step = 11;
+    for (let gx = minX + 5; gx <= maxX - 5; gx += step) {
+      for (let gy = minY + 5; gy <= maxY - 5; gy += step) {
+        const px = gx + (nextRand() - 0.5) * 6.5;
+        const py = gy + (nextRand() - 0.5) * 6.5;
+        if (pointInPolygon(px, py, trap.points)) {
+          dots.push({
+            x: px,
+            y: py,
+            r: 0.95 + nextRand() * 1.15,
+            alpha: 0.38 + nextRand() * 0.34,
+          });
+        }
+      }
+    }
+    return dots;
+  });
+}
+
 export function createGame(ctx: GameContext): GameInstance {
   const surface = createHiDPICanvas(ctx.container);
   const fx = new FxSystem();
@@ -90,6 +174,8 @@ export function createGame(ctx: GameContext): GameInstance {
   let holeIndex = 0;
   let hole: HoleDef = HOLES[0];
   let holeSegments: WallSegment[] = collectHoleSegments(hole);
+  let wallJoints: WallJoint[] = buildWallJoints(holeSegments);
+  let sandStipples: SandStipple[][] = buildSandStipples(hole.id, hole.sandTraps);
   let ball: BallState = createBall(hole.start.x, hole.start.y);
   let holeStrokes = 0;
   let totalStrokes = 0;
@@ -99,7 +185,6 @@ export function createGame(ctx: GameContext): GameInstance {
 
   // Diegetic onboarding hint (fades smoothly after first putt)
   let hasTakenFirstPutt = false;
-  let hintAlpha = 1;
 
   // Visual animation state
   let cupSinkProgress = 0;
@@ -113,8 +198,60 @@ export function createGame(ctx: GameContext): GameInstance {
   let dragStartScreen: Vec2 | null = null;
   let dragCurrScreen: Vec2 | null = null;
 
-  // Viewport transform (world 960x560 -> canvas CSS pixels)
+  // Viewport transform (tight course framing -> canvas CSS pixels)
   let view: ViewportTransform = { scale: 1, offsetX: 0, offsetY: 0 };
+
+  // =========================================================================
+  // Floating Studio HUD Pill & Diegetic Hint (DOM inside ctx.container)
+  // =========================================================================
+
+  const hudBar = document.createElement('div');
+  hudBar.className = 'vp-hud-bar';
+
+  const hudPill = document.createElement('div');
+  hudPill.className = 'vp-hud-pill';
+
+  const leftGroup = document.createElement('div');
+  leftGroup.className = 'vp-hud-group';
+  const hudHoleTag = document.createElement('span');
+  hudHoleTag.className = 'vp-hud-hole-tag';
+  const hudHoleName = document.createElement('span');
+  hudHoleName.className = 'vp-hud-hole-name';
+  const hudParChip = document.createElement('span');
+  hudParChip.className = 'vp-hud-par';
+  leftGroup.append(hudHoleTag, hudHoleName, hudParChip);
+
+  const sep1 = document.createElement('span');
+  sep1.className = 'vp-hud-sep';
+  sep1.setAttribute('aria-hidden', 'true');
+
+  const hudDotsWrap = document.createElement('div');
+  hudDotsWrap.className = 'vp-hud-dots';
+  hudDotsWrap.setAttribute('aria-label', '9-hole progress');
+  const hudDotEls: HTMLSpanElement[] = [];
+  for (let i = 0; i < HOLES.length; i++) {
+    const dot = document.createElement('span');
+    dot.className = 'vp-hud-dot';
+    hudDotsWrap.appendChild(dot);
+    hudDotEls.push(dot);
+  }
+
+  const sep2 = document.createElement('span');
+  sep2.className = 'vp-hud-sep';
+  sep2.setAttribute('aria-hidden', 'true');
+
+  const hudStrokesEl = document.createElement('span');
+  hudStrokesEl.className = 'vp-hud-strokes';
+
+  hudPill.append(leftGroup, sep1, hudDotsWrap, sep2, hudStrokesEl);
+  hudBar.appendChild(hudPill);
+  ctx.container.appendChild(hudBar);
+
+  const dragHintEl = document.createElement('div');
+  dragHintEl.className = 'vp-drag-hint';
+  dragHintEl.textContent =
+    'Drag back anywhere to aim & putt · Drag back or right-click to cancel';
+  ctx.container.appendChild(dragHintEl);
 
   // Scorecard modal DOM (owned inside ctx.container)
   const scorecardOverlay = document.createElement('div');
@@ -122,25 +259,62 @@ export function createGame(ctx: GameContext): GameInstance {
   scorecardOverlay.hidden = true;
   ctx.container.appendChild(scorecardOverlay);
 
+  const syncFloatingHud = (): void => {
+    hudHoleTag.textContent = `HOLE ${hole.id}/${HOLES.length}`;
+    hudHoleName.textContent = hole.name;
+    hudParChip.textContent = `PAR ${hole.par}`;
+
+    const maxStrokes = hole.par + STROKE_CAP_OVER_PAR;
+    hudStrokesEl.textContent = `Stroke ${holeStrokes}/${maxStrokes}`;
+    hudStrokesEl.className = 'vp-hud-strokes';
+    if (holeStrokes === 0) {
+      hudStrokesEl.classList.add('is-muted');
+    } else if (holeStrokes >= maxStrokes - 1) {
+      hudStrokesEl.classList.add('is-danger');
+    } else if (holeStrokes > hole.par) {
+      hudStrokesEl.classList.add('is-warn');
+    }
+
+    for (let i = 0; i < HOLES.length; i++) {
+      const dot = hudDotEls[i];
+      const sc = holeScores[i];
+      const isCurrent = i === holeIndex && phase !== 'scorecard';
+      dot.className = 'vp-hud-dot';
+      if (sc !== null) {
+        const diff = sc - HOLES[i].par;
+        if (diff < 0) dot.classList.add('is-birdie');
+        else if (diff === 0) dot.classList.add('is-par');
+        else if (diff === 1) dot.classList.add('is-bogey');
+        else dot.classList.add('is-over');
+      } else if (isCurrent) {
+        dot.classList.add('is-current');
+      }
+    }
+
+    hudBar.hidden = phase === 'scorecard';
+    dragHintEl.classList.toggle('is-hidden', hasTakenFirstPutt || phase === 'scorecard');
+  };
+
   const updateViewport = (): void => {
     const { width, height } = surface;
-    const padX = Math.max(14, Math.min(34, width * 0.035));
-    const padTop = Math.max(46, Math.min(60, height * 0.095));
-    const padBottom = Math.max(26, Math.min(40, height * 0.065));
+    const padX = Math.max(16, Math.min(30, width * 0.025));
+    const padTop = Math.max(54, Math.min(64, height * 0.095));
+    const padBottom = Math.max(24, Math.min(38, height * 0.055));
     const availW = Math.max(1, width - padX * 2);
     const availH = Math.max(1, height - padTop - padBottom);
-    const scale = Math.min(availW / WORLD_WIDTH, availH / WORLD_HEIGHT);
-    const offsetX = (width - WORLD_WIDTH * scale) * 0.5;
-    const offsetY = padTop + (availH - WORLD_HEIGHT * scale) * 0.5;
+    const scale = Math.min(availW / COURSE_SPAN_W, availH / COURSE_SPAN_H);
+    const offsetX = (width - COURSE_SPAN_W * scale) * 0.5 - COURSE_MIN_X * scale;
+    const offsetY = padTop + (availH - COURSE_SPAN_H * scale) * 0.5 - COURSE_MIN_Y * scale;
     view = { scale, offsetX, offsetY };
   };
 
   const syncStageScore = (): void => {
     if (phase === 'scorecard') {
-      ctx.onScoreUpdate(totalStrokes, `Final · 9/9`);
+      ctx.onScoreUpdate(totalStrokes, 'Final · 9/9');
     } else {
       ctx.onScoreUpdate(totalStrokes, `Hole ${hole.id}/${HOLES.length} · Par ${hole.par}`);
     }
+    syncFloatingHud();
   };
 
   const cancelAim = (): void => {
@@ -162,6 +336,8 @@ export function createGame(ctx: GameContext): GameInstance {
     holeIndex = index;
     hole = HOLES[holeIndex];
     holeSegments = collectHoleSegments(hole);
+    wallJoints = buildWallJoints(holeSegments);
+    sandStipples = buildSandStipples(hole.id, hole.sandTraps);
     ball = createBall(hole.start.x, hole.start.y);
     holeStrokes = 0;
     phase = 'aiming';
@@ -201,6 +377,8 @@ export function createGame(ctx: GameContext): GameInstance {
   const beginHoleComplete = (sunk: boolean): void => {
     phase = 'hole-complete';
     holeScores[holeIndex] = holeStrokes;
+    syncFloatingHud();
+
     const outcome = getHoleOutcome(holeStrokes, hole.par, sunk);
     const diff = holeStrokes - hole.par;
     const diffStr = diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`;
@@ -388,7 +566,13 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const keyHint = document.createElement('div');
     keyHint.className = 'vp-hint-key';
-    keyHint.textContent = 'Press Space or Enter to start a new 9-hole round';
+    const kSpace = document.createElement('kbd');
+    kSpace.className = 'arcade-kbd';
+    kSpace.textContent = 'Space';
+    const kEnter = document.createElement('kbd');
+    kEnter.className = 'arcade-kbd';
+    kEnter.textContent = 'Enter';
+    keyHint.append('Press', kSpace, 'or', kEnter, 'to start a new 9-hole round');
     modal.appendChild(keyHint);
 
     scorecardOverlay.replaceChildren(modal);
@@ -416,10 +600,6 @@ export function createGame(ctx: GameContext): GameInstance {
       boostSfxCooldown = Math.max(0, boostSfxCooldown - dt);
     }
 
-    if (hasTakenFirstPutt && hintAlpha > 0) {
-      hintAlpha = Math.max(0, hintAlpha - dt * 1.8);
-    }
-
     // Decay bumper hit pulses
     for (const [id, val] of bumperPulses) {
       const next = val - dt * 4.5;
@@ -444,7 +624,7 @@ export function createGame(ctx: GameContext): GameInstance {
           if (intensity > 0.08) {
             ctx.audio.playBounce(intensity);
             const burstColor = ev.angled ? theme.accent : theme.inkMuted;
-            fx.burst(ev.x, ev.y, burstColor, ev.angled ? 8 : 5, {
+            fx.burst(ev.x, ev.y, burstColor, ev.angled ? 9 : 5, {
               speedMin: 35,
               speedMax: 120 * Math.max(0.4, intensity),
               size: 2.8,
@@ -546,7 +726,7 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   // =========================================================================
-  // Rendering (100% Theme Tokens, Zero shadowBlur, Zero 'lighter')
+  // Architectural Studio Rendering (Strict Theme Tokens Only)
   // =========================================================================
 
   const tracePolygon = (c: CanvasRenderingContext2D, pts: readonly Vec2[]): void => {
@@ -560,62 +740,103 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const renderWorld = (c: CanvasRenderingContext2D): void => {
-    // 1. Fairway outlines
+    const isLight = theme.mode === 'light';
+
+    // 1. Subtle architectural plinth depth offset under fairway polygons
+    for (const poly of hole.outlines) {
+      c.save();
+      c.translate(0, 4);
+      tracePolygon(c, poly);
+      c.fillStyle = theme.border;
+      c.globalAlpha = isLight ? 0.42 : 0.35;
+      c.fill();
+      c.restore();
+    }
+
+    // 2. Fairway outlines with alternating mowed turf bands + drafting grid
     for (const poly of hole.outlines) {
       c.save();
       tracePolygon(c, poly);
       c.fillStyle = theme.surface;
       c.fill();
 
-      // Clipped subtle geometric grid inside fairway
       c.clip();
+
+      // Alternating mowed fairway bands (subtle architectural stripes)
+      const bandWidth = 44;
+      c.fillStyle = theme.surfaceAlt;
+      c.globalAlpha = isLight ? 0.42 : 0.38;
+      for (let bx = COURSE_MIN_X; bx < COURSE_MAX_X; bx += bandWidth * 2) {
+        c.fillRect(bx, COURSE_MIN_Y, bandWidth, COURSE_SPAN_H);
+      }
+
+      // Fine architectural blueprint grid inside fairway
       c.strokeStyle = theme.grid;
       c.lineWidth = 1;
-      c.globalAlpha = theme.mode === 'dark' ? 0.55 : 0.7;
+      c.globalAlpha = isLight ? 0.48 : 0.34;
       c.beginPath();
-      for (let gx = 80; gx <= WORLD_WIDTH - 40; gx += 40) {
+      for (let gx = 88; gx <= WORLD_WIDTH - 40; gx += 44) {
         c.moveTo(gx, 40);
         c.lineTo(gx, WORLD_HEIGHT - 40);
       }
-      for (let gy = 60; gy <= WORLD_HEIGHT - 40; gy += 40) {
+      for (let gy = 68; gy <= WORLD_HEIGHT - 40; gy += 44) {
         c.moveTo(40, gy);
         c.lineTo(WORLD_WIDTH - 40, gy);
       }
       c.stroke();
+
+      // Crisp inner inset border contour
+      tracePolygon(c, poly);
+      c.strokeStyle = theme.border;
+      c.globalAlpha = isLight ? 0.5 : 0.4;
+      c.lineWidth = 10;
+      c.stroke();
+
       c.restore();
     }
 
-    // 2. Sand traps (hatched geometric bunkers)
-    for (const trap of hole.sandTraps) {
+    // 3. Stippled sand traps
+    for (let tIdx = 0; tIdx < hole.sandTraps.length; tIdx++) {
+      const trap = hole.sandTraps[tIdx];
+      const dots = sandStipples[tIdx] ?? [];
+
       c.save();
       tracePolygon(c, trap.points);
       c.fillStyle = theme.warning;
-      c.globalAlpha = theme.mode === 'dark' ? 0.14 : 0.16;
+      c.globalAlpha = isLight ? 0.19 : 0.14;
       c.fill();
 
       c.clip();
+
+      // Recessed edge contour inside bunker
+      tracePolygon(c, trap.points);
       c.strokeStyle = theme.warning;
-      c.globalAlpha = theme.mode === 'dark' ? 0.25 : 0.3;
-      c.lineWidth = 1.25;
-      c.beginPath();
-      for (let d = -WORLD_HEIGHT; d < WORLD_WIDTH + WORLD_HEIGHT; d += 12) {
-        c.moveTo(d, 0);
-        c.lineTo(d + WORLD_HEIGHT, WORLD_HEIGHT);
-      }
+      c.globalAlpha = isLight ? 0.24 : 0.2;
+      c.lineWidth = 6;
       c.stroke();
+
+      // Deterministic sand grain stipples
+      c.fillStyle = theme.warning;
+      for (let i = 0; i < dots.length; i++) {
+        const d = dots[i];
+        c.globalAlpha = isLight ? d.alpha * 1.05 : d.alpha * 0.88;
+        c.beginPath();
+        c.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        c.fill();
+      }
       c.restore();
 
       c.save();
       tracePolygon(c, trap.points);
       c.strokeStyle = theme.warning;
-      c.globalAlpha = 0.72;
-      c.lineWidth = 1.5;
+      c.globalAlpha = isLight ? 0.85 : 0.76;
+      c.lineWidth = 1.6;
       c.setLineDash([5, 4]);
       c.stroke();
       c.restore();
     }
 
-    // 3. Boost pads (directional marching chevrons)
+    // 4. Animated chevron boost pads
     for (const pad of hole.boostPads) {
       const angle = Math.atan2(pad.dirY, pad.dirX);
       c.save();
@@ -624,93 +845,137 @@ export function createGame(ctx: GameContext): GameInstance {
 
       const hw = pad.width * 0.5;
       const hh = pad.height * 0.5;
+
+      // Translucent track bed
       c.fillStyle = theme.success;
-      c.globalAlpha = theme.mode === 'dark' ? 0.14 : 0.15;
+      c.globalAlpha = isLight ? 0.17 : 0.14;
       c.fillRect(-hw, -hh, pad.width, pad.height);
 
+      // Subtle side guide rails
+      c.fillStyle = theme.success;
+      c.globalAlpha = isLight ? 0.28 : 0.22;
+      c.fillRect(-hw, -hh, pad.width, 3.5);
+      c.fillRect(-hw, hh - 3.5, pad.width, 3.5);
+
+      // Crisp pad frame
       c.strokeStyle = theme.success;
-      c.globalAlpha = 0.72;
+      c.globalAlpha = isLight ? 0.85 : 0.78;
       c.lineWidth = 1.6;
       c.strokeRect(-hw, -hh, pad.width, pad.height);
 
-      // Animated marching chevrons clipped inside pad
+      // Clipped double-layered marching chevrons
       c.beginPath();
-      c.rect(-hw + 2, -hh + 2, pad.width - 4, pad.height - 4);
+      c.rect(-hw + 3, -hh + 3, pad.width - 6, pad.height - 6);
       c.clip();
 
-      const spacing = 26;
-      const shift = (elapsedTime * 72) % spacing;
+      const spacing = 24;
+      const shift = (elapsedTime * 78) % spacing;
       c.strokeStyle = theme.success;
-      c.lineWidth = 2.2;
       c.lineCap = 'round';
       c.lineJoin = 'round';
 
       for (let x = -hw - spacing + shift; x <= hw + spacing; x += spacing) {
         const norm = (x + hw) / Math.max(1, pad.width);
-        c.globalAlpha = 0.35 + 0.55 * Math.sin(Math.max(0, Math.min(1, norm)) * Math.PI);
+        const env = Math.sin(Math.max(0, Math.min(1, norm)) * Math.PI);
+
+        // Soft backing chevron
+        c.globalAlpha = (0.16 + 0.26 * env) * (isLight ? 1.1 : 1);
+        c.lineWidth = 4.6;
         c.beginPath();
-        c.moveTo(x - 7, -hh * 0.52);
-        c.lineTo(x + 4, 0);
-        c.lineTo(x - 7, hh * 0.52);
+        c.moveTo(x - 7, -hh * 0.54);
+        c.lineTo(x + 4.5, 0);
+        c.lineTo(x - 7, hh * 0.54);
+        c.stroke();
+
+        // Crisp foreground chevron
+        c.globalAlpha = 0.42 + 0.55 * env;
+        c.lineWidth = 2.1;
+        c.beginPath();
+        c.moveTo(x - 7, -hh * 0.54);
+        c.lineTo(x + 4.5, 0);
+        c.lineTo(x - 7, hh * 0.54);
         c.stroke();
       }
 
       c.restore();
     }
 
-    // 4. Tee marker at start position
+    // 5. Architectural tee pad marker at start position
     c.save();
     c.strokeStyle = theme.inkMuted;
-    c.globalAlpha = 0.4;
+    c.globalAlpha = isLight ? 0.5 : 0.42;
     c.lineWidth = 1.4;
     c.beginPath();
-    c.arc(hole.start.x, hole.start.y, 14, 0, Math.PI * 2);
+    c.arc(hole.start.x, hole.start.y, 15, 0, Math.PI * 2);
     c.stroke();
     c.beginPath();
-    c.moveTo(hole.start.x - 5, hole.start.y);
-    c.lineTo(hole.start.x + 5, hole.start.y);
-    c.moveTo(hole.start.x, hole.start.y - 5);
-    c.lineTo(hole.start.x, hole.start.y + 5);
+    c.moveTo(hole.start.x - 5.5, hole.start.y);
+    c.lineTo(hole.start.x + 5.5, hole.start.y);
+    c.moveTo(hole.start.x, hole.start.y - 5.5);
+    c.lineTo(hole.start.x, hole.start.y + 5.5);
     c.stroke();
     c.restore();
 
-    // 5. Linked warp portals
+    // 6. Rotating concentric warp rings
     for (let pairIdx = 0; pairIdx < hole.portals.length; pairIdx++) {
       const pair = hole.portals[pairIdx];
       const pColor = theme.shapes[pair.colorIndex % theme.shapes.length];
       const cooling = ball.portalCooldown > 0;
-      const rot = elapsedTime * (pairIdx % 2 === 0 ? 1.8 : -1.8);
+      const rot = elapsedTime * (pairIdx % 2 === 0 ? 1.7 : -1.7);
+      const breathe = 0.5 + 0.5 * Math.sin(elapsedTime * 3.4 + pairIdx);
 
       for (const endpoint of [pair.a, pair.b]) {
         c.save();
         c.translate(endpoint.x, endpoint.y);
 
-        // Translucent core well
+        // Outer concentric pulse halo ring
+        c.strokeStyle = pColor;
+        c.globalAlpha = cooling ? 0.14 : 0.22 + breathe * 0.2;
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.arc(0, 0, pair.radius + 3.5 + breathe * 2.5, 0, Math.PI * 2);
+        c.stroke();
+
+        // Translucent portal core well
         c.fillStyle = pColor;
-        c.globalAlpha = cooling ? 0.1 : 0.2;
+        c.globalAlpha = cooling ? 0.1 : isLight ? 0.2 : 0.18;
         c.beginPath();
         c.arc(0, 0, pair.radius, 0, Math.PI * 2);
         c.fill();
 
-        // Rotating dashed outer ring
+        // Outer rotating dashed ring
         c.save();
         c.rotate(rot);
         c.strokeStyle = pColor;
-        c.globalAlpha = cooling ? 0.45 : 0.92;
+        c.globalAlpha = cooling ? 0.42 : 0.94;
         c.lineWidth = 2.2;
-        c.setLineDash([7, 5]);
+        c.setLineDash([8, 5]);
         c.beginPath();
         c.arc(0, 0, pair.radius, 0, Math.PI * 2);
         c.stroke();
         c.restore();
 
-        // Counter-rotating inner geometric emblem (diamond for Pair 1, triangle for Pair 2)
+        // Mid counter-rotating segmented concentric arcs
         c.save();
-        c.rotate(-rot * 1.35);
+        c.rotate(-rot * 1.4);
         c.strokeStyle = pColor;
-        c.globalAlpha = cooling ? 0.35 : 0.85;
+        c.globalAlpha = cooling ? 0.35 : 0.8;
         c.lineWidth = 1.8;
-        const ir = pair.radius * 0.52;
+        c.beginPath();
+        c.arc(0, 0, pair.radius * 0.72, 0, Math.PI * 0.7);
+        c.stroke();
+        c.beginPath();
+        c.arc(0, 0, pair.radius * 0.72, Math.PI, Math.PI * 1.7);
+        c.stroke();
+        c.restore();
+
+        // Inner rotating geometric emblem (diamond for Pair 1, triangle for Pair 2)
+        c.save();
+        c.rotate(rot * 0.9);
+        c.strokeStyle = pColor;
+        c.globalAlpha = cooling ? 0.35 : 0.88;
+        c.lineWidth = 1.7;
+        const ir = pair.radius * 0.44;
         c.beginPath();
         if (pairIdx % 2 === 0) {
           c.moveTo(0, -ir);
@@ -720,8 +985,8 @@ export function createGame(ctx: GameContext): GameInstance {
         } else {
           for (let k = 0; k < 3; k++) {
             const a = (k * Math.PI * 2) / 3 - Math.PI / 2;
-            const px = Math.cos(a) * ir * 1.1;
-            const py = Math.sin(a) * ir * 1.1;
+            const px = Math.cos(a) * ir * 1.15;
+            const py = Math.sin(a) * ir * 1.15;
             if (k === 0) c.moveTo(px, py);
             else c.lineTo(px, py);
           }
@@ -730,23 +995,30 @@ export function createGame(ctx: GameContext): GameInstance {
         c.stroke();
         c.restore();
 
+        // Crisp center pip
+        c.fillStyle = pColor;
+        c.globalAlpha = cooling ? 0.4 : 0.92;
+        c.beginPath();
+        c.arc(0, 0, 2.3, 0, Math.PI * 2);
+        c.fill();
+
         c.restore();
       }
     }
 
-    // 6. Cup & geometric flag pin
+    // 7. Cup & softly waving geometric flag
     {
       const cx = hole.cup.x;
       const cy = hole.cup.y;
       const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 3.2);
 
       c.save();
-      // Subtle target ring around cup
+      // Pulsing target halo ring
       c.strokeStyle = theme.success;
-      c.globalAlpha = 0.28 + pulse * 0.22;
-      c.lineWidth = 1.5;
+      c.globalAlpha = (isLight ? 0.32 : 0.26) + pulse * 0.22;
+      c.lineWidth = 1.6;
       c.beginPath();
-      c.arc(cx, cy, CUP_RADIUS + 4 + pulse * 2.5, 0, Math.PI * 2);
+      c.arc(cx, cy, CUP_RADIUS + 4.5 + pulse * 2.6, 0, Math.PI * 2);
       c.stroke();
 
       // Recessed cup well
@@ -756,47 +1028,74 @@ export function createGame(ctx: GameContext): GameInstance {
       c.arc(cx, cy, CUP_RADIUS, 0, Math.PI * 2);
       c.fill();
 
-      // Inner cup depth rim
+      // Inner recessed depth rim
       c.strokeStyle = theme.ink;
-      c.globalAlpha = 0.22;
-      c.lineWidth = 2;
+      c.globalAlpha = isLight ? 0.2 : 0.26;
+      c.lineWidth = 2.4;
       c.beginPath();
-      c.arc(cx, cy, CUP_RADIUS - 3, 0, Math.PI * 2);
+      c.arc(cx, cy, CUP_RADIUS - 3.2, 0, Math.PI * 2);
       c.stroke();
 
-      // Outer crisp success rim
+      // Inner center pin socket
+      c.fillStyle = theme.border;
+      c.globalAlpha = 0.65;
+      c.beginPath();
+      c.arc(cx, cy, 2.5, 0, Math.PI * 2);
+      c.fill();
+
+      // Crisp outer cup collar
       c.strokeStyle = theme.success;
-      c.globalAlpha = 0.95;
-      c.lineWidth = 2.4;
+      c.globalAlpha = 0.96;
+      c.lineWidth = 2.5;
       c.beginPath();
       c.arc(cx, cy, CUP_RADIUS, 0, Math.PI * 2);
       c.stroke();
 
-      // Minimalist flag pin (fades smoothly as ball approaches)
+      // Softly waving geometric flag (fades smoothly as ball approaches)
       const distBall = Math.hypot(ball.x - cx, ball.y - cy);
-      const flagAlpha = ball.inCup ? 0 : Math.min(1, Math.max(0, (distBall - 24) / 38));
+      const flagAlpha = ball.inCup ? 0 : Math.min(1, Math.max(0, (distBall - 22) / 36));
       if (flagAlpha > 0.02) {
+        const wave1 = Math.sin(elapsedTime * 4.2) * 2.2;
+        const wave2 = Math.cos(elapsedTime * 4.2 - 0.8) * 1.6;
+
         c.globalAlpha = flagAlpha;
+        // Mast pole
         c.strokeStyle = theme.ink;
         c.lineWidth = 2;
         c.lineCap = 'round';
         c.beginPath();
         c.moveTo(cx, cy);
-        c.lineTo(cx, cy - 30);
+        c.lineTo(cx, cy - 33);
         c.stroke();
 
+        // Top finial dot
+        c.fillStyle = theme.ink;
+        c.beginPath();
+        c.arc(cx, cy - 33.5, 1.8, 0, Math.PI * 2);
+        c.fill();
+
+        // Waving geometric pennant
         c.fillStyle = theme.success;
         c.beginPath();
-        c.moveTo(cx + 1, cy - 30);
-        c.lineTo(cx + 17, cy - 23.5);
-        c.lineTo(cx + 1, cy - 17);
+        c.moveTo(cx + 1, cy - 32.5);
+        c.quadraticCurveTo(cx + 10, cy - 30.5 + wave1, cx + 19.5, cy - 25.5 + wave2);
+        c.quadraticCurveTo(cx + 10, cy - 21 + wave1 * 0.75, cx + 1, cy - 18.5);
         c.closePath();
         c.fill();
+
+        // Crisp pennant accent stripe
+        c.strokeStyle = theme.canvasBg;
+        c.globalAlpha = flagAlpha * 0.5;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(cx + 3, cy - 25.5);
+        c.quadraticCurveTo(cx + 9.5, cy - 25.5 + wave1 * 0.65, cx + 15.5, cy - 25.5 + wave2 * 0.85);
+        c.stroke();
       }
       c.restore();
     }
 
-    // 7. Solid carved obstacle pillars
+    // 8. Solid carved obstacle pillars
     if (hole.obstacles) {
       for (const obs of hole.obstacles) {
         c.save();
@@ -806,8 +1105,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
         c.clip();
         c.strokeStyle = theme.border;
-        c.globalAlpha = 0.45;
-        c.lineWidth = 1.2;
+        c.globalAlpha = isLight ? 0.55 : 0.45;
+        c.lineWidth = 1.25;
         c.beginPath();
         for (let d = -WORLD_HEIGHT; d < WORLD_WIDTH + WORLD_HEIGHT; d += 14) {
           c.moveTo(d, WORLD_HEIGHT);
@@ -818,51 +1117,87 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    // 8. Course Walls & Highlighted Angled Ricochet Deflectors
+    // 9. Double-Beveled Course Walls & Highlighted Angled Ricochet Deflectors
     c.save();
     c.lineCap = 'round';
     c.lineJoin = 'round';
 
-    // Standard walls first
+    // Standard walls: outer bevel casing -> solid rail -> crisp inner specular bevel
     for (const seg of holeSegments) {
       if (seg.kind !== 'wall') continue;
+
       c.strokeStyle = theme.border;
-      c.lineWidth = 5;
-      c.beginPath();
-      c.moveTo(seg.ax, seg.ay);
-      c.lineTo(seg.bx, seg.by);
-      c.stroke();
-
-      c.strokeStyle = theme.ink;
-      c.lineWidth = 2.4;
-      c.beginPath();
-      c.moveTo(seg.ax, seg.ay);
-      c.lineTo(seg.bx, seg.by);
-      c.stroke();
-    }
-
-    // Angled ricochet walls highlighted in accent color
-    for (const seg of holeSegments) {
-      if (seg.kind !== 'angled') continue;
-      c.strokeStyle = theme.accent;
-      c.globalAlpha = 0.25;
+      c.globalAlpha = isLight ? 0.92 : 0.85;
       c.lineWidth = 7;
       c.beginPath();
       c.moveTo(seg.ax, seg.ay);
       c.lineTo(seg.bx, seg.by);
       c.stroke();
 
-      c.globalAlpha = 1;
-      c.strokeStyle = theme.accent;
-      c.lineWidth = 3;
+      c.strokeStyle = theme.ink;
+      c.globalAlpha = 0.92;
+      c.lineWidth = 3.6;
+      c.beginPath();
+      c.moveTo(seg.ax, seg.ay);
+      c.lineTo(seg.bx, seg.by);
+      c.stroke();
+
+      c.strokeStyle = isLight ? theme.surfaceAlt : theme.surface;
+      c.globalAlpha = isLight ? 0.4 : 0.35;
+      c.lineWidth = 1.1;
       c.beginPath();
       c.moveTo(seg.ax, seg.ay);
       c.lineTo(seg.bx, seg.by);
       c.stroke();
     }
+
+    // Angled ricochet walls: double-beveled accent rail
+    for (const seg of holeSegments) {
+      if (seg.kind !== 'angled') continue;
+
+      c.strokeStyle = theme.accent;
+      c.globalAlpha = isLight ? 0.24 : 0.26;
+      c.lineWidth = 8.5;
+      c.beginPath();
+      c.moveTo(seg.ax, seg.ay);
+      c.lineTo(seg.bx, seg.by);
+      c.stroke();
+
+      c.strokeStyle = theme.accent;
+      c.globalAlpha = 1;
+      c.lineWidth = 3.5;
+      c.beginPath();
+      c.moveTo(seg.ax, seg.ay);
+      c.lineTo(seg.bx, seg.by);
+      c.stroke();
+
+      c.strokeStyle = theme.canvasBg;
+      c.globalAlpha = isLight ? 0.5 : 0.38;
+      c.lineWidth = 1.1;
+      c.beginPath();
+      c.moveTo(seg.ax, seg.ay);
+      c.lineTo(seg.bx, seg.by);
+      c.stroke();
+    }
+
+    // Bright precision corner joints
+    for (let i = 0; i < wallJoints.length; i++) {
+      const j = wallJoints[i];
+      c.globalAlpha = 1;
+      c.fillStyle = j.angled ? theme.accent : theme.ink;
+      c.beginPath();
+      c.arc(j.x, j.y, j.angled ? 4.4 : 3.9, 0, Math.PI * 2);
+      c.fill();
+
+      c.fillStyle = j.angled ? theme.canvasBg : theme.surface;
+      c.globalAlpha = j.angled ? 0.92 : 0.85;
+      c.beginPath();
+      c.arc(j.x, j.y, j.angled ? 1.9 : 1.6, 0, Math.PI * 2);
+      c.fill();
+    }
     c.restore();
 
-    // 9. Diamond Bumpers
+    // 10. Faceted Diamond Bumpers
     for (const bumper of hole.bumpers) {
       const pulse = bumperPulses.get(bumper.id) ?? 0;
       const scale = 1 + pulse * 0.16;
@@ -873,33 +1208,56 @@ export function createGame(ctx: GameContext): GameInstance {
       });
       const innerVerts = getBumperVertices({
         ...bumper,
-        rx: bumper.rx * 0.48 * scale,
-        ry: bumper.ry * 0.48 * scale,
+        rx: bumper.rx * 0.54 * scale,
+        ry: bumper.ry * 0.54 * scale,
       });
 
       c.save();
+      // Subtle outer bezel ring on hit
+      if (pulse > 0.02) {
+        const ringVerts = getBumperVertices({
+          ...bumper,
+          rx: bumper.rx * (1.12 + pulse * 0.25),
+          ry: bumper.ry * (1.12 + pulse * 0.25),
+        });
+        tracePolygon(c, ringVerts);
+        c.strokeStyle = theme.warning;
+        c.globalAlpha = pulse * 0.65;
+        c.lineWidth = 1.6;
+        c.stroke();
+      }
+
+      // Main faceted fill + crisp outer bevel
       tracePolygon(c, verts);
       c.fillStyle = theme.warning;
-      c.globalAlpha = (theme.mode === 'dark' ? 0.2 : 0.18) + pulse * 0.28;
+      c.globalAlpha = (isLight ? 0.26 : 0.2) + pulse * 0.26;
       c.fill();
 
       c.globalAlpha = 1;
       c.strokeStyle = theme.warning;
-      c.lineWidth = 2.4;
+      c.lineWidth = 2.5;
       c.lineJoin = 'round';
       c.stroke();
 
+      // Inner jewel facet
       tracePolygon(c, innerVerts);
       c.fillStyle = theme.warning;
-      c.globalAlpha = 0.55 + pulse * 0.4;
+      c.globalAlpha = (isLight ? 0.42 : 0.52) + pulse * 0.35;
+      c.fill();
+
+      // Center precision pip
+      c.fillStyle = theme.canvasBg;
+      c.globalAlpha = 0.82;
+      c.beginPath();
+      c.arc(bumper.x, bumper.y, 2.4, 0, Math.PI * 2);
       c.fill();
       c.restore();
     }
 
-    // 10. Aiming Trajectory Preview & Power Meter
+    // 11. Aiming Trajectory Preview, Impact Reticle & Radial Power Arc Gauge
     const pull = phase === 'aiming' ? getPullVector() : null;
     if (pull && !pull.cancelled && pull.power > 0.01) {
-      const previewLen = 75 + pull.power * 230;
+      const previewLen = 82 + pull.power * 245;
       const preview = computeTrajectoryPreview(
         { x: ball.x, y: ball.y },
         { x: pull.dirX, y: pull.dirY },
@@ -909,11 +1267,10 @@ export function createGame(ctx: GameContext): GameInstance {
         holeSegments
       );
 
-      // Dotted 1-bounce trajectory line
+      // Crisper 1-bounce dotted trajectory line
       c.save();
       let walked = 0;
-      const totalApprox = previewLen;
-      const dotSpacing = 12;
+      const dotSpacing = 11;
 
       for (let i = 0; i < preview.points.length - 1; i++) {
         const a = preview.points[i];
@@ -923,13 +1280,13 @@ export function createGame(ctx: GameContext): GameInstance {
         const ux = (b.x - a.x) / segLen;
         const uy = (b.y - a.y) / segLen;
 
-        for (let d = i === 0 ? 15 : 8; d <= segLen; d += dotSpacing) {
+        for (let d = i === 0 ? 16 : 9; d <= segLen - 3; d += dotSpacing) {
           const px = a.x + ux * d;
           const py = a.y + uy * d;
-          const progress = Math.min(1, (walked + d) / totalApprox);
-          const alpha = (1 - progress * 0.78) * (i === 0 ? 0.9 : 0.72);
-          const r = i === 0 ? 2.6 - progress * 0.8 : 2.1 - progress * 0.6;
-          c.globalAlpha = Math.max(0.12, alpha);
+          const progress = Math.min(1, (walked + d) / previewLen);
+          const alpha = (1 - progress * 0.72) * (i === 0 ? 0.94 : 0.74);
+          const r = i === 0 ? 2.7 - progress * 0.9 : 2.1 - progress * 0.65;
+          c.globalAlpha = Math.max(0.16, alpha);
           c.fillStyle = i === 0 ? theme.accent : theme.ink;
           c.beginPath();
           c.arc(px, py, Math.max(1.2, r), 0, Math.PI * 2);
@@ -938,8 +1295,10 @@ export function createGame(ctx: GameContext): GameInstance {
         walked += segLen;
       }
 
-      // Bounce / target indicator marker
+      // Impact reticle dot at 1st bounce / target contact point
       if (preview.hitPoint && preview.hitKind) {
+        const rx = preview.hitPoint.x;
+        const ry = preview.hitPoint.y;
         const markerColor =
           preview.hitKind === 'cup'
             ? theme.success
@@ -948,65 +1307,106 @@ export function createGame(ctx: GameContext): GameInstance {
               : preview.hitKind === 'portal'
                 ? theme.shapes[1]
                 : theme.accent;
-        c.globalAlpha = 0.9;
+
+        c.globalAlpha = 0.95;
         c.strokeStyle = markerColor;
-        c.lineWidth = 1.8;
+        c.lineWidth = 1.7;
         c.beginPath();
-        c.arc(preview.hitPoint.x, preview.hitPoint.y, 5.5, 0, Math.PI * 2);
+        c.arc(rx, ry, 6.5, 0, Math.PI * 2);
         c.stroke();
+
+        // 4 subtle crosshair ticks around reticle
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.moveTo(rx - 9.5, ry);
+        c.lineTo(rx - 5.2, ry);
+        c.moveTo(rx + 5.2, ry);
+        c.lineTo(rx + 9.5, ry);
+        c.moveTo(rx, ry - 9.5);
+        c.lineTo(rx, ry - 5.2);
+        c.moveTo(rx, ry + 5.2);
+        c.lineTo(rx, ry + 9.5);
+        c.stroke();
+
+        // Solid bright center reticle dot
+        c.fillStyle = markerColor;
+        c.beginPath();
+        c.arc(rx, ry, 2.5, 0, Math.PI * 2);
+        c.fill();
       }
       c.restore();
 
-      // Slingshot pull-back vector + radial power arc around ball
+      // Radial Power Arc Gauge around ball + pull-back elastic vector
       const powerColor =
         pull.power < 0.45 ? theme.success : pull.power < 0.8 ? theme.warning : theme.danger;
-      const pullVisLen = 18 + pull.power * 82;
+      const pullVisLen = 19 + pull.power * 76;
       const tailX = ball.x - pull.dirX * pullVisLen;
       const tailY = ball.y - pull.dirY * pullVisLen;
 
       c.save();
-      // Pull-back line
-      c.strokeStyle = powerColor;
-      c.lineWidth = 2.4;
+      const gaugeR = ball.radius + 10.5;
+      const aimAngle = Math.atan2(pull.dirY, pull.dirX);
+      const arcSpan = Math.PI * 1.5; // 270° calibrated gauge centered opposite aim
+      const arcStart = aimAngle + Math.PI - arcSpan * 0.5;
+
+      // Track backing arc
+      c.strokeStyle = theme.border;
+      c.globalAlpha = isLight ? 0.85 : 0.72;
+      c.lineWidth = 3.2;
       c.lineCap = 'round';
-      c.globalAlpha = 0.88;
       c.beginPath();
-      c.moveTo(ball.x - pull.dirX * (ball.radius + 4), ball.y - pull.dirY * (ball.radius + 4));
+      c.arc(ball.x, ball.y, gaugeR, arcStart, arcStart + arcSpan);
+      c.stroke();
+
+      // Quarter calibration tick marks (25%, 50%, 75%)
+      c.strokeStyle = theme.inkMuted;
+      c.globalAlpha = 0.55;
+      c.lineWidth = 1.2;
+      for (let t = 1; t <= 3; t++) {
+        const ang = arcStart + (arcSpan * t) / 4;
+        c.beginPath();
+        c.moveTo(ball.x + Math.cos(ang) * (gaugeR - 3), ball.y + Math.sin(ang) * (gaugeR - 3));
+        c.lineTo(ball.x + Math.cos(ang) * (gaugeR + 3), ball.y + Math.sin(ang) * (gaugeR + 3));
+        c.stroke();
+      }
+
+      // Active power sweep arc
+      c.strokeStyle = powerColor;
+      c.globalAlpha = 0.98;
+      c.lineWidth = 3.6;
+      c.beginPath();
+      c.arc(ball.x, ball.y, gaugeR, arcStart, arcStart + arcSpan * pull.power);
+      c.stroke();
+
+      // Slingshot pull-back elastic tether
+      c.strokeStyle = powerColor;
+      c.lineWidth = 2.2;
+      c.globalAlpha = 0.86;
+      c.beginPath();
+      c.moveTo(ball.x - pull.dirX * (gaugeR + 2), ball.y - pull.dirY * (gaugeR + 2));
       c.lineTo(tailX, tailY);
       c.stroke();
 
       // Tail handle ring
-      c.fillStyle = powerColor;
+      c.fillStyle = theme.surface;
+      c.strokeStyle = powerColor;
+      c.lineWidth = 2.2;
+      c.globalAlpha = 1;
       c.beginPath();
       c.arc(tailX, tailY, 4.5, 0, Math.PI * 2);
       c.fill();
-
-      // Power arc gauge around ball
-      const startAng = Math.atan2(-pull.dirY, -pull.dirX) - Math.PI * 0.5;
-      c.strokeStyle = theme.border;
-      c.globalAlpha = 0.65;
-      c.lineWidth = 3;
-      c.beginPath();
-      c.arc(ball.x, ball.y, ball.radius + 8, 0, Math.PI * 2);
       c.stroke();
 
-      c.strokeStyle = powerColor;
-      c.globalAlpha = 0.95;
-      c.lineWidth = 3.2;
-      c.beginPath();
-      c.arc(ball.x, ball.y, ball.radius + 8, startAng, startAng + Math.PI * 2 * pull.power);
-      c.stroke();
-
-      // Power percentage label next to pull handle
+      // Power percentage readout near tail
       drawLabel(
         c,
         `${Math.round(pull.power * 100)}%`,
-        tailX - pull.dirX * 18,
-        tailY - pull.dirY * 14,
+        tailX - pull.dirX * 19,
+        tailY - pull.dirY * 15,
         {
           color: powerColor,
-          fontSize: 12,
-          fontWeight: 700,
+          fontSize: 11.5,
+          fontWeight: 800,
           align: 'center',
           baseline: 'middle',
           mono: true,
@@ -1017,15 +1417,15 @@ export function createGame(ctx: GameContext): GameInstance {
       // Subtle cancel indicator around ball
       c.save();
       c.strokeStyle = theme.inkMuted;
-      c.globalAlpha = 0.6;
+      c.globalAlpha = 0.65;
       c.lineWidth = 1.6;
       c.setLineDash([3, 3]);
       c.beginPath();
-      c.arc(ball.x, ball.y, ball.radius + 9, 0, Math.PI * 2);
+      c.arc(ball.x, ball.y, ball.radius + 9.5, 0, Math.PI * 2);
       c.stroke();
       c.restore();
 
-      drawLabel(c, 'Release to cancel', ball.x, ball.y - ball.radius - 18, {
+      drawLabel(c, 'Release to cancel', ball.x, ball.y - ball.radius - 19, {
         color: theme.inkMuted,
         fontSize: 11.5,
         fontWeight: 600,
@@ -1034,21 +1434,21 @@ export function createGame(ctx: GameContext): GameInstance {
       });
     }
 
-    // 11. Motion Trail
+    // 12. Motion Trail
     if (trail.length > 1 && !ball.inCup) {
       c.save();
       for (let i = 0; i < trail.length; i++) {
         const t = (i + 1) / trail.length;
         c.fillStyle = theme.accent;
-        c.globalAlpha = t * 0.28;
+        c.globalAlpha = t * (isLight ? 0.3 : 0.28);
         c.beginPath();
-        c.arc(trail[i].x, trail[i].y, ball.radius * (0.3 + 0.55 * t), 0, Math.PI * 2);
+        c.arc(trail[i].x, trail[i].y, ball.radius * (0.28 + 0.56 * t), 0, Math.PI * 2);
         c.fill();
       }
       c.restore();
     }
 
-    // 12. Golf Ball (with cup sink animation)
+    // 13. Golf Ball (with cup sink animation)
     const ballScale = ball.inCup ? Math.max(0.15, 1 - cupSinkProgress * 0.85) : 1;
     const ballAlpha = ball.inCup ? Math.max(0, 1 - cupSinkProgress * 0.9) : 1;
     if (ballAlpha > 0.02) {
@@ -1072,124 +1472,24 @@ export function createGame(ctx: GameContext): GameInstance {
       // Precision center pip
       c.fillStyle = theme.accent;
       c.beginPath();
-      c.arc(ball.x, ball.y, Math.max(1.2, r * 0.26), 0, Math.PI * 2);
+      c.arc(ball.x, ball.y, Math.max(1.2, r * 0.27), 0, Math.PI * 2);
       c.fill();
       c.restore();
     }
 
-    // 13. World FX (particles, shockwaves, floating texts)
+    // 14. World FX (particles, shockwaves, floating texts)
     fx.render(c);
   };
 
-  const renderHud = (c: CanvasRenderingContext2D): void => {
+  const renderOverlay = (c: CanvasRenderingContext2D): void => {
     const { width, height } = surface;
-    const hudY = Math.max(22, Math.min(28, height * 0.045));
-    const sidePad = Math.max(16, Math.min(28, width * 0.03));
-
-    // Top-left: Hole index + Name + Par
-    drawLabel(c, `HOLE ${hole.id}/${HOLES.length}`, sidePad, hudY, {
-      color: theme.accent,
-      fontSize: 12,
-      fontWeight: 800,
-      align: 'left',
-      baseline: 'middle',
-      mono: true,
-    });
-
-    drawLabel(c, `${hole.name} · Par ${hole.par}`, sidePad + 72, hudY, {
-      color: theme.ink,
-      fontSize: 13.5,
-      fontWeight: 700,
-      align: 'left',
-      baseline: 'middle',
-    });
-
-    // Top-right: 9-hole progress pips + Current hole strokes
-    const maxStrokes = hole.par + STROKE_CAP_OVER_PAR;
-    const strokeText = `Stroke ${holeStrokes}/${maxStrokes}`;
-    const strokeColor =
-      holeStrokes === 0
-        ? theme.inkMuted
-        : holeStrokes <= hole.par
-          ? theme.ink
-          : holeStrokes >= maxStrokes - 1
-            ? theme.danger
-            : theme.warning;
-
-    drawLabel(c, strokeText, width - sidePad, hudY, {
-      color: strokeColor,
-      fontSize: 12.5,
-      fontWeight: 700,
-      align: 'right',
-      baseline: 'middle',
-      mono: true,
-    });
-
-    // Compact 9-hole progress strip (hide on ultra-narrow screens)
-    if (width >= 520) {
-      const pipSize = 7;
-      const pipGap = 5;
-      const stripW = HOLES.length * pipSize + (HOLES.length - 1) * pipGap;
-      const stripStartX = width - sidePad - 102 - stripW;
-
-      c.save();
-      for (let i = 0; i < HOLES.length; i++) {
-        const px = stripStartX + i * (pipSize + pipGap);
-        const py = hudY - pipSize * 0.5;
-        const sc = holeScores[i];
-        const isCurrent = i === holeIndex && phase !== 'scorecard';
-
-        if (sc !== null) {
-          const diff = sc - HOLES[i].par;
-          c.fillStyle =
-            diff < 0
-              ? theme.success
-              : diff === 0
-                ? theme.accent
-                : diff === 1
-                  ? theme.warning
-                  : theme.danger;
-          c.globalAlpha = 0.95;
-          c.fillRect(px, py, pipSize, pipSize);
-        } else if (isCurrent) {
-          c.fillStyle = theme.ink;
-          c.globalAlpha = 0.9;
-          c.fillRect(px, py, pipSize, pipSize);
-        } else {
-          c.strokeStyle = theme.border;
-          c.globalAlpha = 0.9;
-          c.lineWidth = 1.4;
-          c.strokeRect(px + 0.5, py + 0.5, pipSize - 1, pipSize - 1);
-        }
-      }
-      c.restore();
-    }
-
-    // Diegetic 1-line drag hint (fades cleanly after first putt)
-    if (hintAlpha > 0.02 && phase !== 'scorecard') {
-      drawLabel(
-        c,
-        'Drag back anywhere to aim & putt · Drag back or right-click to cancel',
-        width * 0.5,
-        height - Math.max(14, Math.min(20, height * 0.032)),
-        {
-          color: theme.inkMuted,
-          fontSize: 12.5,
-          fontWeight: 600,
-          align: 'center',
-          baseline: 'middle',
-          alpha: hintAlpha * 0.88,
-          maxWidth: width - 32,
-        }
-      );
-    }
 
     // Screen-space anchor cue when actively dragging
     if (phase === 'aiming' && dragStartScreen && dragCurrScreen) {
       const pull = getPullVector();
       c.save();
       c.strokeStyle = pull && !pull.cancelled ? theme.accent : theme.inkMuted;
-      c.globalAlpha = 0.4;
+      c.globalAlpha = 0.42;
       c.lineWidth = 1.5;
       c.beginPath();
       c.arc(dragStartScreen.x, dragStartScreen.y, CANCEL_DRAG_PX, 0, Math.PI * 2);
@@ -1220,8 +1520,8 @@ export function createGame(ctx: GameContext): GameInstance {
               ? theme.warning
               : theme.danger;
 
-      const boxW = Math.min(320, width - 40);
-      const boxH = 74;
+      const boxW = Math.min(330, width - 40);
+      const boxH = 76;
       const bx = (width - boxW) * 0.5;
       const by = height * 0.5 - boxH * 0.5 + ySlide;
 
@@ -1229,7 +1529,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.globalAlpha = alpha;
       c.fillStyle = theme.surface;
       c.strokeStyle = bannerColor;
-      c.lineWidth = 2;
+      c.lineWidth = 2.2;
 
       const r = 14;
       c.beginPath();
@@ -1246,7 +1546,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.fill();
       c.stroke();
 
-      drawLabel(c, banner.title, width * 0.5, by + 28, {
+      drawLabel(c, banner.title, width * 0.5, by + 29, {
         color: bannerColor,
         fontSize: 22,
         fontWeight: 800,
@@ -1254,7 +1554,7 @@ export function createGame(ctx: GameContext): GameInstance {
         baseline: 'middle',
       });
 
-      drawLabel(c, banner.subtitle, width * 0.5, by + 53, {
+      drawLabel(c, banner.subtitle, width * 0.5, by + 55, {
         color: theme.inkMuted,
         fontSize: 12.5,
         fontWeight: 600,
@@ -1268,19 +1568,20 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const render = (): void => {
     const { ctx: c, width, height } = surface;
+    const isLight = theme.mode === 'light';
 
     // Canvas backdrop
     c.fillStyle = theme.canvasBg;
     c.fillRect(0, 0, width, height);
 
-    // Subtle outer dot grid for architectural depth
+    // Mode-aware architectural dot grid (dark: 0.18 / light: 0.55)
     c.save();
-    c.fillStyle = theme.grid;
-    c.globalAlpha = theme.mode === 'dark' ? 0.65 : 0.8;
-    const step = 32;
+    c.fillStyle = isLight ? theme.border : theme.inkMuted;
+    c.globalAlpha = isLight ? 0.55 : 0.18;
+    const step = 28;
     for (let x = step * 0.5; x < width; x += step) {
       for (let y = step * 0.5; y < height; y += step) {
-        c.fillRect(x, y, 1.5, 1.5);
+        c.fillRect(x, y, 1.8, 1.8);
       }
     }
     c.restore();
@@ -1293,8 +1594,8 @@ export function createGame(ctx: GameContext): GameInstance {
     renderWorld(c);
     c.restore();
 
-    // Screen-space HUD, anchor cue & hole banner
-    renderHud(c);
+    // Screen-space drag cue & hole-complete banner
+    renderOverlay(c);
   };
 
   // =========================================================================
@@ -1453,6 +1754,8 @@ export function createGame(ctx: GameContext): GameInstance {
       surface.canvas.removeEventListener('pointercancel', onPointerCancel);
       surface.canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKeyDown);
+      hudBar.remove();
+      dragHintEl.remove();
       scorecardOverlay.remove();
       surface.destroy();
     },

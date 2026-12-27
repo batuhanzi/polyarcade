@@ -16,6 +16,11 @@ import {
 
 type EnemyKind = 'chaser' | 'splitter' | 'shard' | 'orbiter' | 'charger' | 'boss';
 
+interface TrailPoint {
+  x: number;
+  y: number;
+}
+
 interface Enemy {
   id: number;
   kind: EnemyKind;
@@ -43,6 +48,8 @@ interface Enemy {
   chargeCooldown: number;
   chargeDirX: number;
   chargeDirY: number;
+  lungeTrail: TrailPoint[];
+  lungeTrailTimer: number;
   // Boss extras
   bossName: string;
   bossRadialCd: number;
@@ -59,6 +66,8 @@ interface Projectile {
   pierceLeft: number;
   level: number;
   hitIds: Set<number>;
+  trail: TrailPoint[];
+  trailTimer: number;
 }
 
 interface EnemyShot {
@@ -82,7 +91,8 @@ interface XpShard {
 }
 
 interface BeamVisual {
-  points: Array<{ x: number; y: number }>;
+  nodes: TrailPoint[];
+  cracklePath: TrailPoint[];
   life: number;
   maxLife: number;
   level: number;
@@ -103,6 +113,9 @@ interface NovaWave {
 
 const MAX_ENEMIES = 120;
 const MAX_XP_SHARDS = 150;
+const MAX_PLAYER_TRAIL = 6;
+const MAX_BOLT_TRAIL = 5;
+const MAX_LUNGE_TRAIL = 5;
 const PLAYER_RADIUS = 13;
 const PLAYER_IFRAMES = 0.6;
 const CHARGER_TELEGRAPH_TIME = 0.6;
@@ -110,6 +123,8 @@ const VICTORY_TIME_SECONDS = 300; // 5:00 milestone
 const WAVE_INTERVAL_SECONDS = 30;
 const GRID_MINOR = 48;
 const GRID_MAJOR = 240;
+
+const FOLLOW_ICON_SVG = `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><line x1="10" y1="2" x2="10" y2="5"/><line x1="10" y1="15" x2="10" y2="18"/><line x1="2" y1="10" x2="5" y2="10"/><line x1="15" y1="10" x2="18" y2="10"/><circle cx="10" cy="10" r="1.5" fill="currentColor"/></svg>`;
 
 function formatTime(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -121,22 +136,51 @@ function formatTime(seconds: number): string {
 function getUpgradeIconSvg(id: UpgradeId, color: string): string {
   switch (id) {
     case 'pulse':
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L19 5"/><polygon points="19,5 12,6 18,12" fill="${color}" fill-opacity="0.3"/></svg>`;
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20L14 10" stroke-opacity="0.55"/><polygon points="20,4 11,7 14,10 17,13" fill="${color}" fill-opacity="0.3"/><circle cx="17.5" cy="6.5" r="1.3" fill="${color}"/></svg>`;
     case 'blades':
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8"><circle cx="12" cy="12" r="7.5" stroke-dasharray="3 3"/><polygon points="12,2 14.5,6.5 9.5,6.5" fill="${color}"/><polygon points="12,22 14.5,17.5 9.5,17.5" fill="${color}"/><circle cx="12" cy="12" r="2.2" fill="${color}" fill-opacity="0.35"/></svg>`;
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke-dasharray="4 3"/><polygon points="12,1.8 14.8,6.5 12,5.3 9.2,6.5" fill="${color}"/><polygon points="12,22.2 14.8,17.5 12,18.7 9.2,17.5" fill="${color}"/><polygon points="12,9.2 14.8,12 12,14.8 9.2,12" fill="${color}" fill-opacity="0.3"/></svg>`;
     case 'nova':
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" stroke-dasharray="3 2" fill="${color}" fill-opacity="0.22"/></svg>`;
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" aria-hidden="true"><polygon points="12,2.5 18.7,5.3 21.5,12 18.7,18.7 12,21.5 5.3,18.7 2.5,12 5.3,5.3" stroke-opacity="0.85"/><circle cx="12" cy="12" r="5" fill="${color}" fill-opacity="0.22"/><circle cx="12" cy="12" r="2" fill="${color}"/></svg>`;
     case 'ricochet':
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3,17 9,7 15,15 21,6"/><circle cx="9" cy="7" r="1.8" fill="${color}"/><circle cx="15" cy="15" r="1.8" fill="${color}"/></svg>`;
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3,17 9,7 15,15 21,6"/><polygon points="9,4.8 11.2,7 9,9.2 6.8,7" fill="${color}"/><polygon points="15,12.8 17.2,15 15,17.2 12.8,15" fill="${color}"/></svg>`;
     case 'magnet':
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"><path d="M6 6v6a6 6 0 0 0 12 0V6"/><line x1="6" y1="9" x2="9" y2="9"/><line x1="15" y1="9" x2="18" y2="9"/></svg>`;
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6v6a6 6 0 0 0 12 0V6"/><line x1="6" y1="9" x2="9" y2="9"/><line x1="15" y1="9" x2="18" y2="9"/><path d="M9.5 3.5L12 6l2.5-2.5" stroke-width="1.6" stroke-opacity="0.75"/></svg>`;
     case 'speed':
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5,17 11,12 5,7"/><polyline points="13,17 19,12 13,7"/></svg>`;
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4,17 10,12 4,7" stroke-opacity="0.55"/><polyline points="10,17 16,12 10,7"/><polyline points="15,17 21,12 15,7"/></svg>`;
     case 'vitality':
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4" fill="${color}" fill-opacity="0.18"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`;
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5" fill="${color}" fill-opacity="0.2"/><line x1="12" y1="8.5" x2="12" y2="15.5"/><line x1="8.5" y1="12" x2="15.5" y2="12"/></svg>`;
     case 'haste':
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13,2 5,13 12,13 11,22 19,11 12,11" fill="${color}" fill-opacity="0.24"/></svg>`;
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13,2 5,13 11.5,13 10.5,22 19,11 12.5,11" fill="${color}" fill-opacity="0.26"/></svg>`;
   }
+}
+
+/** Builds a crisp crackling polyline between bounce nodes (2 jagged sub-segments per hop). */
+function buildCracklePath(nodes: TrailPoint[], level: number): TrailPoint[] {
+  if (nodes.length < 2) return nodes;
+  const out: TrailPoint[] = [nodes[0]];
+  const jag = 6 + level * 1.6;
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const a = nodes[i];
+    const b = nodes[i + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const scale = Math.min(1, len / 90);
+    const s1 = (Math.random() < 0.5 ? -1 : 1) * jag * (0.6 + Math.random() * 0.5) * scale;
+    const s2 = -s1 * (0.65 + Math.random() * 0.45);
+    out.push({
+      x: a.x + dx * 0.34 + nx * s1,
+      y: a.y + dy * 0.34 + ny * s1,
+    });
+    out.push({
+      x: a.x + dx * 0.68 + nx * s2,
+      y: a.y + dy * 0.68 + ny * s2,
+    });
+    out.push(b);
+  }
+  return out;
 }
 
 export function createGame(ctx: GameContext): GameInstance {
@@ -150,7 +194,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const surface = createHiDPICanvas(root);
   const fx = new FxSystem();
 
-  // --- DOM HUD ---
+  // --- Studio DOM HUD ---
   const hudTop = document.createElement('div');
   hudTop.className = 'os-hud-top';
 
@@ -164,7 +208,9 @@ export function createGame(ctx: GameContext): GameInstance {
   hpRow.className = 'os-hp-row';
   const hpLabel = document.createElement('span');
   hpLabel.className = 'os-hp-label';
-  hpLabel.textContent = 'Core HP';
+  const hpDot = document.createElement('span');
+  hpDot.className = 'os-hp-dot';
+  hpLabel.append(hpDot, document.createTextNode('Core HP'));
   const hpText = document.createElement('span');
   hpText.className = 'os-hp-text';
   hpRow.append(hpLabel, hpText);
@@ -180,6 +226,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const waveTag = document.createElement('span');
   waveTag.className = 'os-wave-tag';
   const timerTag = document.createElement('span');
+  timerTag.className = 'os-timer-tag';
   waveRow.append(waveTag, timerTag);
 
   statCard.append(hpRow, hpTrack, waveRow);
@@ -214,8 +261,10 @@ export function createGame(ctx: GameContext): GameInstance {
   const followBtn = document.createElement('button');
   followBtn.type = 'button';
   followBtn.className = 'arcade-btn arcade-btn-sm os-follow-btn';
-  followBtn.textContent = 'Mouse Follow: Off';
   followBtn.title = 'Toggle one-handed mouse steering';
+  const followLabel = document.createElement('span');
+  followBtn.innerHTML = FOLLOW_ICON_SVG;
+  followBtn.appendChild(followLabel);
   hudRight.appendChild(followBtn);
 
   hudTop.append(hudLeft, hudCenter, hudRight);
@@ -252,7 +301,8 @@ export function createGame(ctx: GameContext): GameInstance {
   const draftTitle = document.createElement('h2');
   const draftSub = document.createElement('p');
   draftSub.className = 'os-draft-sub';
-  draftSub.textContent = 'Choose an upgrade · Press 1, 2, or 3';
+  draftSub.innerHTML =
+    'Select a core module · Press <kbd class="arcade-kbd">1</kbd> <kbd class="arcade-kbd">2</kbd> <kbd class="arcade-kbd">3</kbd>';
   const draftGrid = document.createElement('div');
   draftGrid.className = 'os-draft-grid';
   draftModal.append(draftTitle, draftSub, draftGrid);
@@ -298,6 +348,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // --- Simulation State ---
   let started = false;
   let idleTime = 0;
+  let visualClock = 0;
   let whisperAlpha = 1;
   let elapsed = 0;
   let lastScoreSecond = 0;
@@ -324,6 +375,10 @@ export function createGame(ctx: GameContext): GameInstance {
   let playerVx = 0;
   let playerVy = 0;
   let playerFacing = 0;
+  let playerRingAngle = 0;
+  let playerTrailTimer = 0;
+  const playerTrail: TrailPoint[] = [];
+
   let camX = 0;
   let camY = 0;
   let invulnTimer = 0;
@@ -378,10 +433,14 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const syncDomHud = (): void => {
     const hpRatio = build.stats.maxHp > 0 ? Math.max(0, build.hp / build.stats.maxHp) : 0;
+    const isMid = hpRatio <= 0.55 && hpRatio > 0.28;
+    const isLow = hpRatio <= 0.28;
     hpText.textContent = `${Math.ceil(build.hp)} / ${build.stats.maxHp}`;
     hpFill.style.width = `${(hpRatio * 100).toFixed(1)}%`;
-    hpFill.classList.toggle('is-mid', hpRatio <= 0.55 && hpRatio > 0.28);
-    hpFill.classList.toggle('is-low', hpRatio <= 0.28);
+    hpFill.classList.toggle('is-mid', isMid);
+    hpFill.classList.toggle('is-low', isLow);
+    hpDot.classList.toggle('is-mid', isMid);
+    hpDot.classList.toggle('is-low', isLow);
 
     waveTag.textContent = endlessMode ? `Endless W${currentWave}` : `Wave ${currentWave}`;
     timerTag.textContent = formatTime(elapsed);
@@ -414,28 +473,37 @@ export function createGame(ctx: GameContext): GameInstance {
     for (const def of UPGRADE_DEFS) {
       const lv = build.levels[def.id];
       if (lv <= 0) continue;
+      const color = theme.shapes[def.colorIndex];
       const badge = document.createElement('div');
       badge.className = 'os-badge';
-      const dot = document.createElement('span');
-      dot.className = 'os-badge-dot';
-      dot.style.backgroundColor = theme.shapes[def.colorIndex];
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'os-badge-icon';
+      iconWrap.innerHTML = getUpgradeIconSvg(def.id, color);
+
       const nameSpan = document.createElement('span');
       nameSpan.textContent = def.shortName;
+
       const lvSpan = document.createElement('span');
       lvSpan.className = 'os-badge-lv';
-      lvSpan.textContent = lv >= def.maxLevel ? 'MAX' : `Lv.${lv}`;
-      badge.append(dot, nameSpan, lvSpan);
+      if (lv >= def.maxLevel) {
+        lvSpan.classList.add('is-max');
+        lvSpan.textContent = 'MAX';
+      } else {
+        lvSpan.textContent = `Lv.${lv}`;
+      }
+      badge.append(iconWrap, nameSpan, lvSpan);
       badgesStrip.appendChild(badge);
     }
   };
 
   const syncFollowButton = (): void => {
-    followBtn.textContent = mouseFollowEnabled ? 'Mouse Follow: On' : 'Mouse Follow: Off';
+    followLabel.textContent = mouseFollowEnabled ? 'Follow: On' : 'Follow: Off';
     followBtn.classList.toggle('is-active', mouseFollowEnabled);
     followBtn.setAttribute('aria-pressed', String(mouseFollowEnabled));
   };
 
-  // --- Loop Declaration (initialized before modal handlers use it) ---
+  // --- Loop Declaration ---
   const loop = createGameLoop((dt) => {
     update(dt);
     render();
@@ -449,7 +517,7 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
-  // --- Draft Modal ---
+  // --- Upgraded 3-Card Draft Modal ---
   const renderDraftCards = (): void => {
     draftTitle.textContent = `Level ${level} — Upgrade Core`;
     draftGrid.replaceChildren();
@@ -462,17 +530,17 @@ export function createGame(ctx: GameContext): GameInstance {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'os-upgrade-card';
+      card.style.setProperty('--os-card-accent', accentColor);
 
       const top = document.createElement('div');
       top.className = 'os-upgrade-card-top';
 
       const iconBox = document.createElement('div');
       iconBox.className = 'os-upgrade-icon';
-      iconBox.style.borderColor = accentColor;
       iconBox.innerHTML = getUpgradeIconSvg(def.id, accentColor);
 
-      const keyChip = document.createElement('span');
-      keyChip.className = 'os-key-chip';
+      const keyChip = document.createElement('kbd');
+      keyChip.className = 'arcade-kbd';
       keyChip.textContent = String(idx + 1);
       top.append(iconBox, keyChip);
 
@@ -488,6 +556,9 @@ export function createGame(ctx: GameContext): GameInstance {
       if (currentLv === 0) {
         tierEl.classList.add('is-new');
         tierEl.textContent = 'NEW';
+      } else if (nextLv >= def.maxLevel) {
+        tierEl.classList.add('is-max');
+        tierEl.textContent = 'MAX';
       } else {
         tierEl.textContent = `Lv.${currentLv} → ${nextLv}`;
       }
@@ -497,11 +568,25 @@ export function createGame(ctx: GameContext): GameInstance {
       descEl.className = 'os-upgrade-desc';
       descEl.textContent = def.describeLevel(nextLv);
 
+      const footer = document.createElement('div');
+      footer.className = 'os-upgrade-footer';
+
       const catEl = document.createElement('span');
       catEl.className = 'os-upgrade-cat';
       catEl.textContent = def.category === 'weapon' ? 'Auto-Weapon' : 'Core Module';
 
-      card.append(top, titleRow, descEl, catEl);
+      const pips = document.createElement('div');
+      pips.className = 'os-pips';
+      for (let p = 1; p <= def.maxLevel; p++) {
+        const pip = document.createElement('span');
+        pip.className = 'os-pip';
+        if (p <= currentLv) pip.classList.add('is-filled');
+        else if (p === nextLv) pip.classList.add('is-next');
+        pips.appendChild(pip);
+      }
+
+      footer.append(catEl, pips);
+      card.append(top, titleRow, descEl, footer);
       card.addEventListener('click', () => {
         card.blur();
         selectDraftChoice(idx);
@@ -515,7 +600,6 @@ export function createGame(ctx: GameContext): GameInstance {
     if (gameOver || victoryPaused) return;
     const choices = generateUpgradeChoices(build.levels, 3);
     if (choices.length === 0) {
-      // Every upgrade is maxed out in deep Endless — award instant overdrive bonus & heal
       pendingLevelUps = Math.max(0, pendingLevelUps - 1);
       score += 250;
       build = {
@@ -784,6 +868,8 @@ export function createGame(ctx: GameContext): GameInstance {
       chargeCooldown: 1.6 + Math.random() * 1.2,
       chargeDirX: 1,
       chargeDirY: 0,
+      lungeTrail: [],
+      lungeTrailTimer: 0,
       bossName,
       bossRadialCd: 3.2,
     };
@@ -792,7 +878,7 @@ export function createGame(ctx: GameContext): GameInstance {
     return enemy;
   };
 
-  const getSpawnPosOutsideView = (extraMargin = 64): { x: number; y: number } => {
+  const getSpawnPosOutsideView = (extraMargin = 64): TrailPoint => {
     const halfW = surface.width * 0.5 + extraMargin;
     const halfH = surface.height * 0.5 + extraMargin;
     const side = Math.floor(Math.random() * 4);
@@ -829,7 +915,6 @@ export function createGame(ctx: GameContext): GameInstance {
       if (r < 0.84) return 'orbiter';
       return 'charger';
     }
-    // Wave 7+: heavy tactical mix
     if (r < 0.34) return 'chaser';
     if (r < 0.58) return 'splitter';
     if (r < 0.79) return 'orbiter';
@@ -837,7 +922,6 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const spawnMiniBoss = (): void => {
-    // Make room if at enemy cap by removing the farthest non-boss chaser
     if (enemies.length >= MAX_ENEMIES) {
       let farIdx = -1;
       let farDistSq = -1;
@@ -882,13 +966,8 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
-  /**
-   * Merges loose XP shards whenever count exceeds MAX_XP_SHARDS (150)
-   * so loose gems consolidate cleanly without losing XP or hurting FPS.
-   */
   const mergeExcessXpShards = (): void => {
     while (xpShards.length > MAX_XP_SHARDS) {
-      // Pick the oldest non-magnetized shard farthest from player (fallback to index 0)
       let srcIdx = 0;
       let maxDistSq = -1;
       const sampleCount = Math.min(24, xpShards.length);
@@ -921,7 +1000,6 @@ export function createGame(ctx: GameContext): GameInstance {
 
       const partner = xpShards[bestPartner];
       const totalVal = partner.value + src.value;
-      // Weighted midpoint
       partner.x = (partner.x * partner.value + src.x * src.value) / totalVal;
       partner.y = (partner.y * partner.value + src.y * src.value) / totalVal;
       partner.value = totalVal;
@@ -955,7 +1033,7 @@ export function createGame(ctx: GameContext): GameInstance {
   ): boolean => {
     if (enemy.hp <= 0) return false;
     enemy.hp -= amount;
-    enemy.hitFlash = 0.11;
+    enemy.hitFlash = 0.12;
 
     const resist = enemy.kind === 'boss' ? 0.14 : enemy.kind === 'charger' ? 0.45 : 1;
     enemy.vx += knockX * resist;
@@ -1007,7 +1085,6 @@ export function createGame(ctx: GameContext): GameInstance {
       fx.shakeScreen(9, 0.28);
       fx.freeze(0.045);
       ctx.audio.playWin();
-      // Drop a shower of high-value XP gems + heal core
       for (let i = 0; i < 10; i++) {
         const a = (Math.PI * 2 * i) / 10 + Math.random() * 0.25;
         const d = 18 + Math.random() * 28;
@@ -1131,17 +1208,21 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const spawnBolt = (angleOffset: number, sideOffset: number): void => {
       const a = baseAngle + angleOffset;
+      const sx = playerX + Math.cos(a) * 14 + perpX * sideOffset;
+      const sy = playerY + Math.sin(a) * 14 + perpY * sideOffset;
       projectiles.push({
-        x: playerX + Math.cos(a) * 14 + perpX * sideOffset,
-        y: playerY + Math.sin(a) * 14 + perpY * sideOffset,
+        x: sx,
+        y: sy,
         vx: Math.cos(a) * pStats.speed,
         vy: Math.sin(a) * pStats.speed,
-        radius: pStats.level >= 5 ? 5.5 : 4.5,
+        radius: pStats.level >= 5 ? 5.6 : 4.6,
         damage: pStats.damage,
         life: 0.95,
         pierceLeft: pStats.pierce,
         level: pStats.level,
         hitIds: new Set<number>(),
+        trail: [{ x: sx, y: sy }],
+        trailTimer: 0,
       });
     };
 
@@ -1174,8 +1255,8 @@ export function createGame(ctx: GameContext): GameInstance {
       maxRadius: nStats.radius,
       damage: nStats.damage * damageScale,
       knockback: nStats.knockback,
-      life: 0.36,
-      maxLife: 0.36,
+      life: 0.38,
+      maxLife: 0.38,
       level: nStats.level,
       hitIds: new Set<number>(),
     });
@@ -1193,14 +1274,14 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     const visited = new Set<number>();
-    const points: Array<{ x: number; y: number }> = [{ x: playerX, y: playerY }];
+    const nodes: TrailPoint[] = [{ x: playerX, y: playerY }];
     let current: Enemy | null = first;
     let jumps = 0;
 
     while (current && jumps <= rStats.bounces) {
       visited.add(current.id);
-      points.push({ x: current.x, y: current.y });
-      const prevPt = points[points.length - 2];
+      nodes.push({ x: current.x, y: current.y });
+      const prevPt = nodes[nodes.length - 2];
       const dx = current.x - prevPt.x;
       const dy = current.y - prevPt.y;
       const len = Math.hypot(dx, dy) || 1;
@@ -1225,9 +1306,10 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     beamVisuals.push({
-      points,
-      life: 0.26,
-      maxLife: 0.26,
+      nodes,
+      cracklePath: buildCracklePath(nodes, rStats.level),
+      life: 0.28,
+      maxLife: 0.28,
       level: rStats.level,
     });
     ctx.audio.playPulse(1.45);
@@ -1238,7 +1320,6 @@ export function createGame(ctx: GameContext): GameInstance {
   const activateRun = (): void => {
     if (started) return;
     started = true;
-    // Welcoming opening pack so action starts smoothly within 1s
     for (let i = 0; i < 5; i++) {
       const a = (Math.PI * 2 * i) / 5 + Math.random() * 0.35;
       const dist = Math.min(surface.width, surface.height) * 0.44 + 80;
@@ -1258,6 +1339,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     started = false;
     idleTime = 0;
+    visualClock = 0;
     whisperAlpha = 1;
     elapsed = 0;
     lastScoreSecond = 0;
@@ -1284,6 +1366,10 @@ export function createGame(ctx: GameContext): GameInstance {
     playerVx = 0;
     playerVy = 0;
     playerFacing = -Math.PI / 2;
+    playerRingAngle = 0;
+    playerTrailTimer = 0;
+    playerTrail.length = 0;
+
     camX = 0;
     camY = 0;
     invulnTimer = 0;
@@ -1321,6 +1407,8 @@ export function createGame(ctx: GameContext): GameInstance {
     if (!canSimulate()) return;
 
     const dt = fx.update(rawDt);
+    visualClock += rawDt;
+    playerRingAngle += rawDt * 1.45;
 
     if (bannerTimer > 0) {
       bannerTimer -= rawDt;
@@ -1381,14 +1469,12 @@ export function createGame(ctx: GameContext): GameInstance {
     // Timers & Waves
     elapsed += dt;
 
-    // Survival score (+5/sec)
     const wholeSec = Math.floor(elapsed);
     if (wholeSec > lastScoreSecond) {
       score += (wholeSec - lastScoreSecond) * 5;
       lastScoreSecond = wholeSec;
     }
 
-    // 30s Wave escalation
     const nextWave = Math.floor(elapsed / WAVE_INTERVAL_SECONDS) + 1;
     if (nextWave > currentWave) {
       currentWave = nextWave;
@@ -1397,13 +1483,11 @@ export function createGame(ctx: GameContext): GameInstance {
       showBanner(`${waveLabel} · +100`, false, 2.4);
     }
 
-    // Mini-boss milestones at 2:00, 4:00, and every 2:00 in Endless
     if (elapsed >= nextBossTime) {
       spawnMiniBoss();
       nextBossTime += 120;
     }
 
-    // 5:00 Victory milestone
     if (!victoryReached && elapsed >= VICTORY_TIME_SECONDS) {
       openVictoryModal();
       return;
@@ -1418,8 +1502,24 @@ export function createGame(ctx: GameContext): GameInstance {
     playerX += playerVx * dt;
     playerY += playerVy * dt;
 
-    if (Math.hypot(playerVx, playerVy) > 12) {
+    const speedMag = Math.hypot(playerVx, playerVy);
+    if (speedMag > 12) {
       playerFacing = Math.atan2(playerVy, playerVx);
+    }
+
+    // Capped thruster trail (max 6 pts)
+    playerTrailTimer -= dt;
+    if (speedMag > 40) {
+      if (playerTrailTimer <= 0) {
+        playerTrailTimer = 0.026;
+        playerTrail.push({ x: playerX, y: playerY });
+        if (playerTrail.length > MAX_PLAYER_TRAIL) {
+          playerTrail.shift();
+        }
+      }
+    } else if (playerTrail.length > 0 && playerTrailTimer <= 0) {
+      playerTrailTimer = 0.03;
+      playerTrail.shift();
     }
 
     // Smooth camera lock with subtle velocity lookahead
@@ -1503,7 +1603,6 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    // Update active Nova waves
     for (let i = novaWaves.length - 1; i >= 0; i--) {
       const w = novaWaves[i];
       w.life -= dt;
@@ -1558,6 +1657,16 @@ export function createGame(ctx: GameContext): GameInstance {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
+      // Capped 5-point energy trail
+      p.trailTimer -= dt;
+      if (p.trailTimer <= 0) {
+        p.trailTimer = 0.016;
+        p.trail.push({ x: p.x, y: p.y });
+        if (p.trail.length > MAX_BOLT_TRAIL) {
+          p.trail.shift();
+        }
+      }
+
       let removed = false;
       for (let j = enemies.length - 1; j >= 0; j--) {
         const e = enemies[j];
@@ -1608,12 +1717,12 @@ export function createGame(ctx: GameContext): GameInstance {
       const dirX = dx / dist;
       const dirY = dy / dist;
 
-      // Keep enemies near player if player outruns them far away (seamless boundless arena feel)
       const maxRelocateDist = Math.max(surface.width, surface.height) * 0.95 + 260;
       if (dist > maxRelocateDist && e.kind !== 'boss') {
         const pos = getSpawnPosOutsideView(48);
         e.x = pos.x;
         e.y = pos.y;
+        e.lungeTrail.length = 0;
         continue;
       }
 
@@ -1703,6 +1812,8 @@ export function createGame(ctx: GameContext): GameInstance {
             const lungeSpeed = e.kind === 'boss' ? 390 : 420;
             e.vx = e.chargeDirX * lungeSpeed;
             e.vy = e.chargeDirY * lungeSpeed;
+            e.lungeTrail.length = 0;
+            e.lungeTrailTimer = 0;
             fx.burst(e.x, e.y, theme.danger, 6, {
               speedMin: 40,
               speedMax: 120,
@@ -1715,6 +1826,14 @@ export function createGame(ctx: GameContext): GameInstance {
           desiredVx = e.chargeDirX * (e.kind === 'boss' ? 390 : 420);
           desiredVy = e.chargeDirY * (e.kind === 'boss' ? 390 : 420);
           blend = 3;
+          e.lungeTrailTimer -= dt;
+          if (e.lungeTrailTimer <= 0) {
+            e.lungeTrailTimer = 0.032;
+            e.lungeTrail.push({ x: e.x, y: e.y });
+            if (e.lungeTrail.length > MAX_LUNGE_TRAIL) {
+              e.lungeTrail.shift();
+            }
+          }
           e.aiTimer -= dt;
           if (e.aiTimer <= 0) {
             e.aiState = 'recover';
@@ -1722,17 +1841,19 @@ export function createGame(ctx: GameContext): GameInstance {
             e.chargeCooldown = e.kind === 'boss' ? 3.2 : 2.5 + Math.random() * 0.9;
           }
         } else {
-          // recover
           desiredVx = dirX * e.speed * 0.35;
           desiredVy = dirY * e.speed * 0.35;
           blend = 6;
+          if (e.lungeTrail.length > 0) {
+            e.lungeTrail.shift();
+          }
           e.aiTimer -= dt;
           if (e.aiTimer <= 0) {
             e.aiState = 'approach';
+            e.lungeTrail.length = 0;
           }
         }
       } else {
-        // Chaser / Shard
         e.angle = Math.atan2(e.vy || dy, e.vx || dx);
       }
 
@@ -1742,7 +1863,6 @@ export function createGame(ctx: GameContext): GameInstance {
       e.x += e.vx * dt;
       e.y += e.vy * dt;
 
-      // Insert into spatial grid for separation
       const gx = Math.floor(e.x / cellSize);
       const gy = Math.floor(e.y / cellSize);
       const key = ((gx + 32768) << 16) ^ (gy + 32768);
@@ -1753,7 +1873,6 @@ export function createGame(ctx: GameContext): GameInstance {
       }
       bucket.push(e);
 
-      // Player contact damage
       const cdx = e.x - playerX;
       const cdy = e.y - playerY;
       const minDist = e.radius + PLAYER_RADIUS - 2;
@@ -1866,7 +1985,7 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
-  // --- Rendering (ZERO shadowBlur, ZERO 'lighter' blending, ZERO hardcoded #fff/#000) ---
+  // --- Rendering (High-contrast vector geometry, minimal saves, 60fps integrated-GPU tuned) ---
   const drawRegularPolygon = (
     c: CanvasRenderingContext2D,
     x: number,
@@ -1891,6 +2010,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const top = camY - h * 0.5;
     const right = left + w;
     const bottom = top + h;
+    const isLight = theme.mode === 'light';
 
     // Major architectural grid lines
     const startMajorX = Math.floor(left / GRID_MAJOR) * GRID_MAJOR;
@@ -1899,7 +2019,7 @@ export function createGame(ctx: GameContext): GameInstance {
     c.save();
     c.strokeStyle = theme.grid;
     c.lineWidth = 1;
-    c.globalAlpha = theme.mode === 'dark' ? 0.65 : 0.85;
+    c.globalAlpha = isLight ? 0.72 : 0.52;
     c.beginPath();
     for (let x = startMajorX; x <= right; x += GRID_MAJOR) {
       const sx = Math.round(x - left) + 0.5;
@@ -1913,11 +2033,27 @@ export function createGame(ctx: GameContext): GameInstance {
     }
     c.stroke();
 
-    // Minor geometric dot matrix
+    // Crisp + coordinate ticks at major intersections
+    c.strokeStyle = theme.border;
+    c.globalAlpha = isLight ? 0.68 : 0.38;
+    c.beginPath();
+    for (let x = startMajorX; x <= right; x += GRID_MAJOR) {
+      const sx = Math.round(x - left) + 0.5;
+      for (let y = startMajorY; y <= bottom; y += GRID_MAJOR) {
+        const sy = Math.round(y - top) + 0.5;
+        c.moveTo(sx - 5, sy);
+        c.lineTo(sx + 5, sy);
+        c.moveTo(sx, sy - 5);
+        c.lineTo(sx, sy + 5);
+      }
+    }
+    c.stroke();
+
+    // Mode-aware minor dot matrix (dark: 0.18 / light: 0.55)
     const startDotX = Math.floor(left / GRID_MINOR) * GRID_MINOR;
     const startDotY = Math.floor(top / GRID_MINOR) * GRID_MINOR;
     c.fillStyle = theme.border;
-    c.globalAlpha = theme.mode === 'dark' ? 0.42 : 0.55;
+    c.globalAlpha = isLight ? 0.55 : 0.18;
     for (let x = startDotX; x <= right; x += GRID_MINOR) {
       const sx = x - left;
       for (let y = startDotY; y <= bottom; y += GRID_MINOR) {
@@ -1929,24 +2065,24 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const renderXpShards = (c: CanvasRenderingContext2D): void => {
+    if (xpShards.length === 0) return;
+    c.save();
     for (let i = 0; i < xpShards.length; i++) {
       const s = xpShards[i];
       const isLarge = s.value >= 20;
       const isMed = s.value >= 6 && !isLarge;
-      const size = isLarge ? 7.5 : isMed ? 5.8 : 4.4;
+      const size = isLarge ? 7.6 : isMed ? 5.8 : 4.5;
       const col = isLarge ? theme.shapes[3] : isMed ? theme.shapes[0] : theme.shapes[2];
-      const bob = Math.sin(s.age * 4.5 + i) * 1.2;
+      const sy = s.y + Math.sin(s.age * 4.5 + i) * 1.2;
 
-      c.save();
-      c.translate(s.x, s.y + bob);
       c.beginPath();
-      c.moveTo(0, -size);
-      c.lineTo(size * 0.78, 0);
-      c.lineTo(0, size);
-      c.lineTo(-size * 0.78, 0);
+      c.moveTo(s.x, sy - size);
+      c.lineTo(s.x + size * 0.76, sy);
+      c.lineTo(s.x, sy + size);
+      c.lineTo(s.x - size * 0.76, sy);
       c.closePath();
 
-      c.globalAlpha = 0.28;
+      c.globalAlpha = theme.mode === 'light' ? 0.3 : 0.28;
       c.fillStyle = col;
       c.fill();
 
@@ -1955,18 +2091,37 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineWidth = isLarge ? 2 : 1.5;
       c.stroke();
 
-      if (isLarge) {
+      if (isLarge || isMed) {
         c.beginPath();
-        c.arc(0, 0, 2, 0, Math.PI * 2);
+        c.arc(s.x, sy, isLarge ? 2.1 : 1.4, 0, Math.PI * 2);
         c.fillStyle = col;
         c.fill();
       }
-      c.restore();
     }
+    c.restore();
   };
 
   const renderEnemy = (c: CanvasRenderingContext2D, e: Enemy): void => {
-    const col = e.hitFlash > 0 ? theme.ink : enemyColor(e.kind);
+    const baseCol = enemyColor(e.kind);
+    const flashing = e.hitFlash > 0;
+    const isLight = theme.mode === 'light';
+
+    // Charger / Boss lunge afterimage trail (capped at 5 pts, no per-point save)
+    if (e.lungeTrail.length > 1) {
+      c.save();
+      c.strokeStyle = theme.danger;
+      c.lineCap = 'round';
+      for (let t = 0; t < e.lungeTrail.length - 1; t++) {
+        const frac = (t + 1) / e.lungeTrail.length;
+        c.globalAlpha = frac * 0.36;
+        c.lineWidth = e.radius * 0.65 * frac;
+        c.beginPath();
+        c.moveTo(e.lungeTrail[t].x, e.lungeTrail[t].y);
+        c.lineTo(e.lungeTrail[t + 1].x, e.lungeTrail[t + 1].y);
+        c.stroke();
+      }
+      c.restore();
+    }
 
     // Charger / Boss 0.6s dashed red aim-line telegraph
     if ((e.kind === 'charger' || e.kind === 'boss') && e.aiState === 'telegraph') {
@@ -1974,8 +2129,8 @@ export function createGame(ctx: GameContext): GameInstance {
       const lineLen = e.kind === 'boss' ? 380 : 320;
       c.save();
       c.strokeStyle = theme.danger;
-      c.lineWidth = 1.8 + progress * 1.2;
-      c.globalAlpha = 0.45 + progress * 0.5;
+      c.lineWidth = 1.8 + progress * 1.3;
+      c.globalAlpha = 0.42 + progress * 0.54;
       c.setLineDash([8, 6]);
       c.beginPath();
       c.moveTo(e.x, e.y);
@@ -1985,8 +2140,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
       // Contracting lock-on ring
       c.beginPath();
-      c.arc(e.x, e.y, e.radius + (1 - progress) * 22 + 4, 0, Math.PI * 2);
-      c.lineWidth = 1.6;
+      c.arc(e.x, e.y, e.radius + (1 - progress) * 24 + 4, 0, Math.PI * 2);
+      c.lineWidth = 1.7;
       c.stroke();
       c.restore();
     }
@@ -1995,108 +2150,210 @@ export function createGame(ctx: GameContext): GameInstance {
     c.translate(e.x, e.y);
     c.rotate(e.angle);
 
-    const fillAlpha = e.hitFlash > 0 ? 0.55 : theme.mode === 'dark' ? 0.24 : 0.16;
+    const strokeCol = flashing ? theme.ink : baseCol;
+    const fillAlpha = flashing ? 0.68 : isLight ? 0.22 : 0.25;
+    const coreAlpha = flashing ? 0.92 : isLight ? 0.5 : 0.58;
 
     if (e.kind === 'chaser' || e.kind === 'shard') {
-      // Directional Triangle
       const r = e.radius;
+      // Outer armored swept-wing silhouette
       c.beginPath();
-      c.moveTo(r * 1.22, 0);
-      c.lineTo(-r * 0.88, -r * 0.85);
-      c.lineTo(-r * 0.48, 0);
-      c.lineTo(-r * 0.88, r * 0.85);
+      c.moveTo(r * 1.24, 0);
+      c.lineTo(-r * 0.88, -r * 0.88);
+      c.lineTo(-r * 0.44, 0);
+      c.lineTo(-r * 0.88, r * 0.88);
       c.closePath();
       c.globalAlpha = fillAlpha;
-      c.fillStyle = col;
+      c.fillStyle = strokeCol;
       c.fill();
       c.globalAlpha = 1;
-      c.strokeStyle = col;
-      c.lineWidth = e.kind === 'shard' ? 1.5 : 1.9;
-      c.stroke();
-    } else if (e.kind === 'splitter') {
-      // Rotating Square with inner split cross
-      const r = e.radius;
-      c.globalAlpha = fillAlpha;
-      c.fillStyle = col;
-      c.fillRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-      c.globalAlpha = 1;
-      c.strokeStyle = col;
-      c.lineWidth = 2;
-      c.strokeRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-
-      // Inner diagonal fracture hint
-      c.globalAlpha = 0.65;
-      c.lineWidth = 1.3;
-      c.beginPath();
-      c.moveTo(-r * 0.55, 0);
-      c.lineTo(r * 0.55, 0);
-      c.moveTo(0, -r * 0.55);
-      c.lineTo(0, r * 0.55);
-      c.stroke();
-    } else if (e.kind === 'orbiter') {
-      // Crystalline Diamond
-      const r = e.radius;
-      c.beginPath();
-      c.moveTo(r * 1.15, 0);
-      c.lineTo(0, -r * 0.85);
-      c.lineTo(-r * 1.15, 0);
-      c.lineTo(0, r * 0.85);
-      c.closePath();
-      c.globalAlpha = fillAlpha;
-      c.fillStyle = col;
-      c.fill();
-      c.globalAlpha = 1;
-      c.strokeStyle = col;
-      c.lineWidth = 1.9;
+      c.strokeStyle = strokeCol;
+      c.lineWidth = e.kind === 'shard' ? 1.6 : 2;
       c.stroke();
 
-      // Charge glint before firing dart
-      if (e.shootCharge > 0) {
+      // Layered inner dart core
+      if (!flashing) {
         c.beginPath();
-        c.arc(r * 0.3, 0, 2.2 + e.shootCharge * 2.5, 0, Math.PI * 2);
-        c.fillStyle = col;
+        c.moveTo(r * 0.65, 0);
+        c.lineTo(-r * 0.36, -r * 0.34);
+        c.lineTo(-r * 0.16, 0);
+        c.lineTo(-r * 0.36, r * 0.34);
+        c.closePath();
+        c.globalAlpha = coreAlpha;
+        c.fillStyle = baseCol;
+        c.fill();
+      }
+    } else if (e.kind === 'splitter') {
+      const r = e.radius;
+      const box = r * 0.86;
+      // Outer armored square
+      c.globalAlpha = fillAlpha;
+      c.fillStyle = strokeCol;
+      c.fillRect(-box, -box, box * 2, box * 2);
+      c.globalAlpha = 1;
+      c.strokeStyle = strokeCol;
+      c.lineWidth = 2.1;
+      c.strokeRect(-box, -box, box * 2, box * 2);
+
+      // Layered inset core diamond + fracture seams
+      if (!flashing) {
+        const inner = r * 0.52;
+        c.beginPath();
+        c.moveTo(0, -inner);
+        c.lineTo(inner, 0);
+        c.lineTo(0, inner);
+        c.lineTo(-inner, 0);
+        c.closePath();
+        c.globalAlpha = coreAlpha * 0.72;
+        c.fillStyle = baseCol;
+        c.fill();
+        c.globalAlpha = 0.85;
+        c.lineWidth = 1.4;
+        c.stroke();
+
+        c.globalAlpha = 0.65;
+        c.lineWidth = 1.25;
+        c.beginPath();
+        c.moveTo(-box, 0);
+        c.lineTo(-inner, 0);
+        c.moveTo(inner, 0);
+        c.lineTo(box, 0);
+        c.moveTo(0, -box);
+        c.lineTo(0, -inner);
+        c.moveTo(0, inner);
+        c.lineTo(0, box);
+        c.stroke();
+      }
+    } else if (e.kind === 'orbiter') {
+      const r = e.radius;
+      // Outer crystalline diamond
+      c.beginPath();
+      c.moveTo(r * 1.18, 0);
+      c.lineTo(0, -r * 0.86);
+      c.lineTo(-r * 1.18, 0);
+      c.lineTo(0, r * 0.86);
+      c.closePath();
+      c.globalAlpha = fillAlpha;
+      c.fillStyle = strokeCol;
+      c.fill();
+      c.globalAlpha = 1;
+      c.strokeStyle = strokeCol;
+      c.lineWidth = 2;
+      c.stroke();
+
+      // Inner layered rhombus + orbital wing ticks
+      if (!flashing) {
+        c.beginPath();
+        c.moveTo(r * 0.56, 0);
+        c.lineTo(0, -r * 0.42);
+        c.lineTo(-r * 0.56, 0);
+        c.lineTo(0, r * 0.42);
+        c.closePath();
+        c.globalAlpha = coreAlpha;
+        c.fillStyle = baseCol;
+        c.fill();
+
+        // Subtle wing arcs
+        c.globalAlpha = 0.65;
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.moveTo(-r * 0.35, -r * 1.05);
+        c.lineTo(r * 0.35, -r * 1.05);
+        c.moveTo(-r * 0.35, r * 1.05);
+        c.lineTo(r * 0.35, r * 1.05);
+        c.stroke();
+      }
+
+      if (e.shootCharge > 0) {
+        c.globalAlpha = 0.95;
+        c.beginPath();
+        c.arc(r * 0.36, 0, 2.2 + e.shootCharge * 2.8, 0, Math.PI * 2);
+        c.fillStyle = theme.ink;
         c.fill();
       }
     } else if (e.kind === 'charger') {
-      // Sturdy Hexagon
-      drawRegularPolygon(c, 0, 0, e.radius, 6, 0);
+      const r = e.radius;
+      const activeThreat = e.aiState === 'telegraph' || e.aiState === 'lunge';
+      const outline = flashing ? theme.ink : activeThreat ? theme.danger : baseCol;
+
+      // Heavy armored outer hexagon
+      drawRegularPolygon(c, 0, 0, r, 6, 0);
       c.globalAlpha = fillAlpha;
-      c.fillStyle = col;
+      c.fillStyle = outline;
       c.fill();
       c.globalAlpha = 1;
-      c.strokeStyle = e.aiState === 'lunge' ? theme.danger : col;
-      c.lineWidth = 2.1;
+      c.strokeStyle = outline;
+      c.lineWidth = 2.3;
       c.stroke();
 
-      // Forward core spear
-      c.beginPath();
-      c.moveTo(e.radius * 0.55, 0);
-      c.lineTo(-e.radius * 0.28, -e.radius * 0.34);
-      c.lineTo(-e.radius * 0.28, e.radius * 0.34);
-      c.closePath();
-      c.fillStyle = e.aiState === 'telegraph' || e.aiState === 'lunge' ? theme.danger : col;
-      c.fill();
+      if (!flashing) {
+        // Inner armored hexagon bevel
+        drawRegularPolygon(c, 0, 0, r * 0.68, 6, 0);
+        c.globalAlpha = 0.5;
+        c.lineWidth = 1.25;
+        c.strokeStyle = outline;
+        c.stroke();
+
+        // Forward spearhead core
+        c.beginPath();
+        c.moveTo(r * 0.64, 0);
+        c.lineTo(-r * 0.32, -r * 0.36);
+        c.lineTo(-r * 0.14, 0);
+        c.lineTo(-r * 0.32, r * 0.36);
+        c.closePath();
+        c.globalAlpha = 0.95;
+        c.fillStyle = activeThreat ? theme.danger : baseCol;
+        c.fill();
+      }
     } else {
-      // Mini-Boss Octagonal Sovereign
-      drawRegularPolygon(c, 0, 0, e.radius, 8, 0);
+      // Mini-Boss Octagonal Fortress
+      const r = e.radius;
+      const bossStroke = flashing ? theme.ink : baseCol;
+
+      // Rotating segmented outer shield ring (3 arcs)
+      c.strokeStyle = flashing ? theme.ink : theme.danger;
+      c.globalAlpha = 0.65;
+      c.lineWidth = 2.2;
+      for (let seg = 0; seg < 3; seg++) {
+        const a0 = visualClock * 1.4 + (Math.PI * 2 * seg) / 3;
+        c.beginPath();
+        c.arc(0, 0, r + 6.5, a0, a0 + 1.15);
+        c.stroke();
+      }
+
+      // Main armored octagon
+      drawRegularPolygon(c, 0, 0, r, 8, 0);
       c.globalAlpha = fillAlpha;
-      c.fillStyle = col;
+      c.fillStyle = bossStroke;
       c.fill();
       c.globalAlpha = 1;
-      c.strokeStyle = col;
-      c.lineWidth = 2.6;
+      c.strokeStyle = bossStroke;
+      c.lineWidth = 2.8;
       c.stroke();
 
-      // Counter-rotating inner diamond core
-      drawRegularPolygon(c, 0, 0, e.radius * 0.54, 4, -e.angle * 2);
-      c.strokeStyle = theme.danger;
-      c.lineWidth = 2;
-      c.stroke();
+      if (!flashing) {
+        // Inner octagonal armor rim
+        drawRegularPolygon(c, 0, 0, r * 0.76, 8, Math.PI / 8);
+        c.globalAlpha = 0.45;
+        c.lineWidth = 1.4;
+        c.strokeStyle = baseCol;
+        c.stroke();
 
-      c.beginPath();
-      c.arc(0, 0, 5.5, 0, Math.PI * 2);
-      c.fillStyle = col;
-      c.fill();
+        // Counter-rotating danger diamond core
+        drawRegularPolygon(c, 0, 0, r * 0.5, 4, -e.angle * 2.2);
+        c.globalAlpha = 0.25;
+        c.fillStyle = theme.danger;
+        c.fill();
+        c.globalAlpha = 0.95;
+        c.strokeStyle = theme.danger;
+        c.lineWidth = 2;
+        c.stroke();
+
+        c.beginPath();
+        c.arc(0, 0, 5.5, 0, Math.PI * 2);
+        c.fillStyle = theme.danger;
+        c.fill();
+      }
     }
 
     c.restore();
@@ -2106,137 +2363,224 @@ export function createGame(ctx: GameContext): GameInstance {
       const bw = e.radius * 1.9;
       const bx = e.x - bw * 0.5;
       const by = e.y + e.radius + 5;
-      c.save();
       c.fillStyle = theme.surface;
       c.fillRect(bx, by, bw, 3);
-      c.fillStyle = col;
+      c.fillStyle = baseCol;
       c.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 3);
-      c.restore();
     }
   };
 
   const renderWeaponsAndPlayer = (c: CanvasRenderingContext2D): void => {
-    // 1. Expanding Nova Shockwaves
-    for (let i = 0; i < novaWaves.length; i++) {
-      const w = novaWaves[i];
-      const alpha = Math.max(0, w.life / w.maxLife);
+    const isLight = theme.mode === 'light';
+
+    // 1. Crisp Double-Ring Nova Shockwaves
+    if (novaWaves.length > 0) {
       const col = theme.shapes[3];
       c.save();
-      c.strokeStyle = col;
-      c.globalAlpha = alpha * 0.9;
-      c.lineWidth = 2 + (w.level >= 3 ? 1 : 0);
+      for (let i = 0; i < novaWaves.length; i++) {
+        const w = novaWaves[i];
+        const alpha = Math.max(0, w.life / w.maxLife);
+        const innerR = Math.max(6, w.radius - (12 + w.level * 2));
 
-      if (w.level >= 4) {
-        drawRegularPolygon(c, w.x, w.y, w.radius, 8, (1 - alpha) * 0.4);
-        c.stroke();
-      } else {
+        // Translucent energy band between outer & inner ring
+        c.strokeStyle = col;
+        c.globalAlpha = alpha * (isLight ? 0.16 : 0.2);
+        c.lineWidth = Math.max(4, w.radius - innerR);
         c.beginPath();
-        c.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+        c.arc(w.x, w.y, (w.radius + innerR) * 0.5, 0, Math.PI * 2);
         c.stroke();
-      }
 
-      if (w.level >= 2) {
-        c.globalAlpha = alpha * 0.35;
+        // Outer crisp wavefront
+        c.globalAlpha = alpha * 0.94;
+        c.lineWidth = 2.2 + (w.level >= 3 ? 0.9 : 0);
+        if (w.level >= 4) {
+          drawRegularPolygon(c, w.x, w.y, w.radius, 8, (1 - alpha) * 0.45);
+          c.stroke();
+        } else {
+          c.beginPath();
+          c.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+          c.stroke();
+        }
+
+        // Crisp secondary harmonic inner ring (all levels)
+        c.globalAlpha = alpha * 0.58;
         c.lineWidth = 1.5;
         c.beginPath();
-        c.arc(w.x, w.y, Math.max(4, w.radius - 10), 0, Math.PI * 2);
+        c.arc(w.x, w.y, innerR, 0, Math.PI * 2);
+        c.stroke();
+
+        // 8 radial shock ticks along perimeter
+        c.globalAlpha = alpha * 0.7;
+        c.lineWidth = 1.6;
+        c.beginPath();
+        for (let t = 0; t < 8; t++) {
+          const a = (Math.PI * 2 * t) / 8 + (1 - alpha) * 0.35;
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          c.moveTo(w.x + ca * innerR, w.y + sa * innerR);
+          c.lineTo(w.x + ca * w.radius, w.y + sa * w.radius);
+        }
         c.stroke();
       }
       c.restore();
     }
 
-    // 2. Ricochet Beams
-    for (let i = 0; i < beamVisuals.length; i++) {
-      const b = beamVisuals[i];
-      if (b.points.length < 2) continue;
-      const alpha = Math.max(0, b.life / b.maxLife);
+    // 2. Crackling Ricochet Beams
+    if (beamVisuals.length > 0) {
       const col = theme.shapes[1];
-
       c.save();
       c.lineCap = 'round';
       c.lineJoin = 'round';
+      for (let i = 0; i < beamVisuals.length; i++) {
+        const b = beamVisuals[i];
+        if (b.cracklePath.length < 2) continue;
+        const alpha = Math.max(0, b.life / b.maxLife);
 
-      // Outer translucent ribbon
-      c.beginPath();
-      c.moveTo(b.points[0].x, b.points[0].y);
-      for (let k = 1; k < b.points.length; k++) {
-        c.lineTo(b.points[k].x, b.points[k].y);
-      }
-      c.strokeStyle = col;
-      c.globalAlpha = alpha * 0.32;
-      c.lineWidth = b.level >= 3 ? 6.5 : 4.5;
-      c.stroke();
-
-      // Crisp inner vector bolt
-      c.globalAlpha = alpha;
-      c.lineWidth = b.level >= 5 ? 2.4 : 1.8;
-      c.stroke();
-
-      // Node impact diamonds
-      c.fillStyle = col;
-      for (let k = 1; k < b.points.length; k++) {
-        const pt = b.points[k];
         c.beginPath();
-        c.arc(pt.x, pt.y, 3.2 * alpha + 1, 0, Math.PI * 2);
-        c.fill();
+        c.moveTo(b.cracklePath[0].x, b.cracklePath[0].y);
+        for (let k = 1; k < b.cracklePath.length; k++) {
+          c.lineTo(b.cracklePath[k].x, b.cracklePath[k].y);
+        }
+
+        // Outer translucent channel
+        c.strokeStyle = col;
+        c.globalAlpha = alpha * (isLight ? 0.24 : 0.34);
+        c.lineWidth = b.level >= 3 ? 7.5 : 5.5;
+        c.stroke();
+
+        // Main crackling voltage stroke
+        c.globalAlpha = alpha * 0.95;
+        c.lineWidth = b.level >= 5 ? 2.6 : 2;
+        c.stroke();
+
+        // High-contrast crisp inner filament (dark mode uses ink; light mode uses deep saturated core)
+        c.strokeStyle = isLight ? col : theme.ink;
+        c.globalAlpha = alpha * (isLight ? 0.9 : 0.72);
+        c.lineWidth = 1;
+        c.stroke();
+
+        // Geometric diamond sparks at each impact node
+        c.fillStyle = col;
+        c.globalAlpha = alpha;
+        for (let k = 1; k < b.nodes.length; k++) {
+          const pt = b.nodes[k];
+          const nr = (3.4 + b.level * 0.45) * alpha + 1.4;
+          c.beginPath();
+          c.moveTo(pt.x, pt.y - nr);
+          c.lineTo(pt.x + nr, pt.y);
+          c.lineTo(pt.x, pt.y + nr);
+          c.lineTo(pt.x - nr, pt.y);
+          c.closePath();
+          c.fill();
+        }
       }
       c.restore();
     }
 
-    // 3. Player Projectiles (Pulse Bolts)
-    const pulseCol = theme.shapes[0];
-    for (let i = 0; i < projectiles.length; i++) {
-      const p = projectiles[i];
-      const angle = Math.atan2(p.vy, p.vx);
+    // 3. Player Projectiles (Pulse Bolts) with Tapered Energy Trails
+    if (projectiles.length > 0) {
+      const pulseCol = theme.shapes[0];
+      // Pass 1: Tapered energy trails (single save/restore for all projectiles)
       c.save();
-      c.translate(p.x, p.y);
-      c.rotate(angle);
-
-      // Tail streak
-      const tailLen = p.level >= 3 ? 16 : 11;
       c.strokeStyle = pulseCol;
-      c.globalAlpha = 0.45;
-      c.lineWidth = p.level >= 4 ? 2.5 : 1.8;
-      c.beginPath();
-      c.moveTo(-tailLen, 0);
-      c.lineTo(0, 0);
-      c.stroke();
-
-      // Dart head
-      c.globalAlpha = 1;
-      const head = p.radius;
-      c.beginPath();
-      if (p.level >= 5) {
-        c.moveTo(head * 1.45, 0);
-        c.lineTo(0, -head * 0.8);
-        c.lineTo(-head * 0.9, 0);
-        c.lineTo(0, head * 0.8);
-      } else {
-        c.moveTo(head * 1.35, 0);
-        c.lineTo(-head * 0.85, -head * 0.72);
-        c.lineTo(-head * 0.85, head * 0.72);
+      c.lineCap = 'round';
+      for (let i = 0; i < projectiles.length; i++) {
+        const p = projectiles[i];
+        const tLen = p.trail.length;
+        if (tLen >= 2) {
+          for (let k = 0; k < tLen - 1; k++) {
+            const frac = (k + 1) / tLen;
+            c.globalAlpha = frac * (isLight ? 0.42 : 0.55);
+            c.lineWidth = (p.level >= 4 ? 3.8 : 2.8) * frac;
+            c.beginPath();
+            c.moveTo(p.trail[k].x, p.trail[k].y);
+            c.lineTo(p.trail[k + 1].x, p.trail[k + 1].y);
+            c.stroke();
+          }
+          // Connect last trail sample to live bolt position
+          c.globalAlpha = isLight ? 0.52 : 0.65;
+          c.lineWidth = p.level >= 4 ? 3.6 : 2.6;
+          c.beginPath();
+          c.moveTo(p.trail[tLen - 1].x, p.trail[tLen - 1].y);
+          c.lineTo(p.x, p.y);
+          c.stroke();
+        }
       }
-      c.closePath();
-      c.fillStyle = pulseCol;
-      c.fill();
       c.restore();
+
+      // Pass 2: Crisp geometric bolt heads
+      for (let i = 0; i < projectiles.length; i++) {
+        const p = projectiles[i];
+        const angle = Math.atan2(p.vy, p.vx);
+        const head = p.radius;
+        c.save();
+        c.translate(p.x, p.y);
+        c.rotate(angle);
+        c.beginPath();
+        if (p.level >= 5) {
+          c.moveTo(head * 1.55, 0);
+          c.lineTo(0, -head * 0.84);
+          c.lineTo(-head * 0.95, 0);
+          c.lineTo(0, head * 0.84);
+        } else {
+          c.moveTo(head * 1.45, 0);
+          c.lineTo(-head * 0.88, -head * 0.74);
+          c.lineTo(-head * 0.45, 0);
+          c.lineTo(-head * 0.88, head * 0.74);
+        }
+        c.closePath();
+        c.fillStyle = pulseCol;
+        c.fill();
+
+        // Crisp bright inner spine
+        c.strokeStyle = isLight ? pulseCol : theme.ink;
+        c.globalAlpha = isLight ? 0.9 : 0.75;
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(-head * 0.4, 0);
+        c.lineTo(head * 0.95, 0);
+        c.stroke();
+        c.restore();
+      }
     }
 
-    // 4. Orbiting Blades
+    // 4. Orbiting Blades with Sweeping Blade Arcs
     const bStats = build.stats.blades;
     if (bStats.level > 0) {
       const bladeCol = theme.shapes[5];
       c.save();
-      // Subtle dashed orbit perimeter
+      // Subtle dashed orbit track
       c.strokeStyle = bladeCol;
-      c.globalAlpha = 0.24;
-      c.lineWidth = 1.25;
-      c.setLineDash([5, 6]);
+      c.globalAlpha = isLight ? 0.28 : 0.22;
+      c.lineWidth = 1.2;
+      c.setLineDash([5, 7]);
       c.beginPath();
       c.arc(playerX, playerY, bStats.radius, 0, Math.PI * 2);
       c.stroke();
       c.setLineDash([]);
 
+      // Sweeping blade motion arcs behind each satellite
+      const sweepRad = 0.42 + bStats.level * 0.05;
+      c.lineCap = 'round';
+      for (let b = 0; b < bStats.count; b++) {
+        const a = bladeAngle + (Math.PI * 2 * b) / bStats.count;
+        // Outer wide soft arc
+        c.globalAlpha = isLight ? 0.2 : 0.24;
+        c.lineWidth = bStats.bladeSize * 0.72;
+        c.beginPath();
+        c.arc(playerX, playerY, bStats.radius, a - sweepRad, a - 0.04);
+        c.stroke();
+
+        // Tight bright leading edge arc
+        c.globalAlpha = isLight ? 0.48 : 0.58;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.arc(playerX, playerY, bStats.radius + 1.5, a - sweepRad * 0.65, a);
+        c.stroke();
+      }
+      c.restore();
+
+      // Multi-layered beveled blade polygons
       for (let b = 0; b < bStats.count; b++) {
         const a = bladeAngle + (Math.PI * 2 * b) / bStats.count;
         const bx = playerX + Math.cos(a) * bStats.radius;
@@ -2248,34 +2592,43 @@ export function createGame(ctx: GameContext): GameInstance {
         c.rotate(a + Math.PI * 0.5);
         c.beginPath();
         if (bStats.level >= 3) {
-          c.moveTo(s * 1.25, 0);
+          c.moveTo(s * 1.32, 0);
           c.lineTo(0, -s * 0.72);
           c.lineTo(-s * 1.05, 0);
           c.lineTo(0, s * 0.72);
         } else {
-          c.moveTo(s * 1.15, 0);
-          c.lineTo(-s * 0.8, -s * 0.72);
-          c.lineTo(-s * 0.8, s * 0.72);
+          c.moveTo(s * 1.2, 0);
+          c.lineTo(-s * 0.84, -s * 0.72);
+          c.lineTo(-s * 0.46, 0);
+          c.lineTo(-s * 0.84, s * 0.72);
         }
         c.closePath();
-        c.globalAlpha = 0.3;
+        c.globalAlpha = 0.34;
         c.fillStyle = bladeCol;
         c.fill();
         c.globalAlpha = 1;
         c.strokeStyle = bladeCol;
-        c.lineWidth = 1.8;
+        c.lineWidth = 1.9;
+        c.stroke();
+
+        // Inner blade ridge
+        c.beginPath();
+        c.moveTo(s * 0.65, 0);
+        c.lineTo(-s * 0.42, 0);
+        c.strokeStyle = isLight ? bladeCol : theme.ink;
+        c.globalAlpha = 0.75;
+        c.lineWidth = 1.2;
         c.stroke();
         c.restore();
       }
-      c.restore();
     }
 
-    // 5. Pickup Magnet Subtle Halo (briefly brightens when pulling XP)
+    // 5. Pickup Magnet Subtle Halo
     if (build.levels.magnet > 0 || magnetPulse > 0) {
       c.save();
       c.strokeStyle = theme.shapes[2];
-      c.globalAlpha = (build.levels.magnet > 0 ? 0.1 : 0) + magnetPulse * 0.18;
-      c.lineWidth = 1.2;
+      c.globalAlpha = (build.levels.magnet > 0 ? 0.11 : 0) + magnetPulse * 0.2;
+      c.lineWidth = 1.25;
       c.setLineDash([4, 8]);
       c.beginPath();
       c.arc(playerX, playerY, build.stats.pickupRadius, 0, Math.PI * 2);
@@ -2284,8 +2637,33 @@ export function createGame(ctx: GameContext): GameInstance {
       c.restore();
     }
 
-    // 6. Player Vector Core
+    // 6. Player Capped Thruster Trail (max 6 pts)
+    if (playerTrail.length >= 2) {
+      c.save();
+      c.strokeStyle = theme.accent;
+      c.lineCap = 'round';
+      for (let i = 0; i < playerTrail.length - 1; i++) {
+        const frac = (i + 1) / playerTrail.length;
+        c.globalAlpha = frac * (isLight ? 0.22 : 0.3);
+        c.lineWidth = 7.5 * frac;
+        c.beginPath();
+        c.moveTo(playerTrail[i].x, playerTrail[i].y);
+        c.lineTo(playerTrail[i + 1].x, playerTrail[i + 1].y);
+        c.stroke();
+      }
+      c.globalAlpha = isLight ? 0.26 : 0.34;
+      c.lineWidth = 7;
+      c.beginPath();
+      c.moveTo(playerTrail[playerTrail.length - 1].x, playerTrail[playerTrail.length - 1].y);
+      c.lineTo(playerX, playerY);
+      c.stroke();
+      c.restore();
+    }
+
+    // 7. Player Multi-Layered Geometric Vector Core
     const blinkHide = invulnTimer > 0 && Math.floor(invulnTimer * 20) % 2 === 0;
+    const coreColor = blinkHide ? theme.danger : theme.accent;
+
     c.save();
     c.translate(playerX, playerY);
 
@@ -2293,20 +2671,32 @@ export function createGame(ctx: GameContext): GameInstance {
     if (!started) {
       const pulse = 0.5 + 0.5 * Math.sin(idleTime * 3.2);
       c.strokeStyle = theme.accent;
-      c.globalAlpha = 0.18 + pulse * 0.24;
+      c.globalAlpha = 0.2 + pulse * 0.24;
       c.lineWidth = 1.5;
       c.beginPath();
-      c.arc(0, 0, PLAYER_RADIUS + 7 + pulse * 6, 0, Math.PI * 2);
+      c.arc(0, 0, PLAYER_RADIUS + 8 + pulse * 6, 0, Math.PI * 2);
       c.stroke();
     }
 
-    // Invulnerability crisp ring during 0.6s i-frames
+    // Rotating outer energy ring (3 segmented arcs)
+    c.strokeStyle = coreColor;
+    c.globalAlpha = isLight ? 0.45 : 0.56;
+    c.lineWidth = 1.6;
+    const outerRingR = PLAYER_RADIUS + 5.2;
+    for (let seg = 0; seg < 3; seg++) {
+      const a0 = playerRingAngle + (Math.PI * 2 * seg) / 3;
+      c.beginPath();
+      c.arc(0, 0, outerRingR, a0, a0 + 1.12);
+      c.stroke();
+    }
+
+    // Invulnerability crisp shield halo during 0.6s i-frames
     if (invulnTimer > 0) {
       c.strokeStyle = theme.danger;
-      c.globalAlpha = 0.75;
-      c.lineWidth = 2;
+      c.globalAlpha = 0.8;
+      c.lineWidth = 2.1;
       c.beginPath();
-      c.arc(0, 0, PLAYER_RADIUS + 6, 0, Math.PI * 2);
+      c.arc(0, 0, PLAYER_RADIUS + 8.5, 0, Math.PI * 2);
       c.stroke();
     }
 
@@ -2317,22 +2707,21 @@ export function createGame(ctx: GameContext): GameInstance {
     if (speedMag > 45) {
       const chevrons = Math.min(3, 1 + Math.floor(build.levels.speed / 2));
       c.strokeStyle = theme.accent;
-      c.lineWidth = 1.5;
+      c.lineWidth = 1.6;
       for (let k = 0; k < chevrons; k++) {
-        const offset = -PLAYER_RADIUS - 5 - k * 5.5;
-        c.globalAlpha = 0.5 - k * 0.13;
+        const offset = -PLAYER_RADIUS - 5.5 - k * 5.2;
+        c.globalAlpha = 0.55 - k * 0.14;
         c.beginPath();
-        c.moveTo(offset + 3, -4);
+        c.moveTo(offset + 3.2, -4.2);
         c.lineTo(offset, 0);
-        c.lineTo(offset + 3, 4);
+        c.lineTo(offset + 3.2, 4.2);
         c.stroke();
       }
     }
 
-    // Outer vector chassis
-    const coreColor = blinkHide ? theme.danger : theme.accent;
+    // Outer armored octagonal chassis
     drawRegularPolygon(c, 0, 0, PLAYER_RADIUS, 8, Math.PI / 8);
-    c.globalAlpha = theme.mode === 'dark' ? 0.26 : 0.18;
+    c.globalAlpha = isLight ? 0.2 : 0.28;
     c.fillStyle = coreColor;
     c.fill();
     c.globalAlpha = 1;
@@ -2340,19 +2729,34 @@ export function createGame(ctx: GameContext): GameInstance {
     c.lineWidth = 2.2;
     c.stroke();
 
-    // Inner directional triangle core
+    // Inner chamfer ring
+    drawRegularPolygon(c, 0, 0, PLAYER_RADIUS * 0.72, 8, Math.PI / 8);
+    c.globalAlpha = isLight ? 0.28 : 0.34;
+    c.strokeStyle = theme.ink;
+    c.lineWidth = 1;
+    c.stroke();
+
+    // Directional nose spear + crisp core heart
+    c.globalAlpha = 1;
     c.beginPath();
-    c.moveTo(PLAYER_RADIUS * 0.64, 0);
-    c.lineTo(-PLAYER_RADIUS * 0.45, -PLAYER_RADIUS * 0.45);
-    c.lineTo(-PLAYER_RADIUS * 0.25, 0);
-    c.lineTo(-PLAYER_RADIUS * 0.45, PLAYER_RADIUS * 0.45);
+    c.moveTo(PLAYER_RADIUS * 0.88, 0);
+    c.lineTo(-PLAYER_RADIUS * 0.44, -PLAYER_RADIUS * 0.44);
+    c.lineTo(-PLAYER_RADIUS * 0.2, 0);
+    c.lineTo(-PLAYER_RADIUS * 0.44, PLAYER_RADIUS * 0.44);
     c.closePath();
     c.fillStyle = theme.ink;
+    c.fill();
+
+    // Core center energy pip
+    c.beginPath();
+    c.arc(1.5, 0, 2.5, 0, Math.PI * 2);
+    c.fillStyle = coreColor;
     c.fill();
     c.restore();
   };
 
   const renderEnemyShots = (c: CanvasRenderingContext2D): void => {
+    if (enemyShots.length === 0) return;
     for (let i = 0; i < enemyShots.length; i++) {
       const s = enemyShots[i];
       const col = theme.shapes[s.colorIndex] ?? theme.danger;
@@ -2361,12 +2765,12 @@ export function createGame(ctx: GameContext): GameInstance {
       c.translate(s.x, s.y);
       c.rotate(a);
       c.beginPath();
-      c.moveTo(s.radius * 1.4, 0);
-      c.lineTo(0, -s.radius * 0.85);
-      c.lineTo(-s.radius * 1.1, 0);
-      c.lineTo(0, s.radius * 0.85);
+      c.moveTo(s.radius * 1.45, 0);
+      c.lineTo(0, -s.radius * 0.88);
+      c.lineTo(-s.radius * 1.15, 0);
+      c.lineTo(0, s.radius * 0.88);
       c.closePath();
-      c.globalAlpha = 0.32;
+      c.globalAlpha = 0.34;
       c.fillStyle = col;
       c.fill();
       c.globalAlpha = 1;
@@ -2377,6 +2781,124 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
+  /**
+   * Renders clamped screen-edge directional indicator arrows for off-screen
+   * Mini-Bosses (prominent danger chevron + distance) and nearby Charger elites.
+   */
+  const renderOffscreenIndicators = (c: CanvasRenderingContext2D, w: number, h: number): void => {
+    const safeLeft = 28;
+    const safeRight = w - 28;
+    const safeTop = 78;
+    const safeBottom = h - 76;
+    if (safeRight <= safeLeft || safeBottom <= safeTop) return;
+
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const halfBoxX = (safeRight - safeLeft) * 0.5;
+    const halfBoxY = (safeBottom - safeTop) * 0.5;
+    const boxCx = (safeLeft + safeRight) * 0.5;
+    const boxCy = (safeTop + safeBottom) * 0.5;
+
+    const eliteCandidates: Array<{ enemy: Enemy; distSq: number }> = [];
+
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.hp <= 0) continue;
+      if (e.kind !== 'boss' && e.kind !== 'charger') continue;
+
+      const sx = e.x - camX + cx;
+      const sy = e.y - camY + cy;
+      // Only show indicator when enemy is outside the visible viewport
+      if (sx >= 14 && sx <= w - 14 && sy >= 14 && sy <= h - 14) continue;
+
+      const dx = sx - boxCx;
+      const dy = sy - boxCy;
+      eliteCandidates.push({ enemy: e, distSq: dx * dx + dy * dy });
+    }
+
+    if (eliteCandidates.length === 0) return;
+
+    // Sort bosses first, then nearest chargers (cap chargers at 4 for clean HUD)
+    eliteCandidates.sort((a, b) => {
+      if (a.enemy.kind === 'boss' && b.enemy.kind !== 'boss') return -1;
+      if (b.enemy.kind === 'boss' && a.enemy.kind !== 'boss') return 1;
+      return a.distSq - b.distSq;
+    });
+
+    let chargerShown = 0;
+    const pulse = 0.5 + 0.5 * Math.sin(visualClock * 6.5);
+
+    for (let i = 0; i < eliteCandidates.length; i++) {
+      const e = eliteCandidates[i].enemy;
+      const isBoss = e.kind === 'boss';
+      if (!isBoss) {
+        if (chargerShown >= 4) continue;
+        chargerShown++;
+      }
+
+      const sx = e.x - camX + cx;
+      const sy = e.y - camY + cy;
+      const dx = sx - boxCx;
+      const dy = sy - boxCy;
+      const angle = Math.atan2(dy, dx);
+
+      // Intersect ray from safe-box center with safe-box edges
+      const tx = Math.abs(dx) > 0.001 ? halfBoxX / Math.abs(dx) : Infinity;
+      const ty = Math.abs(dy) > 0.001 ? halfBoxY / Math.abs(dy) : Infinity;
+      const t = Math.min(tx, ty);
+      const px = boxCx + dx * t;
+      const py = boxCy + dy * t;
+
+      const col = isBoss || e.aiState === 'telegraph' ? theme.danger : theme.shapes[3];
+      const size = isBoss ? 11 : 7.5;
+
+      c.save();
+      c.translate(px, py);
+      c.rotate(angle);
+      c.globalAlpha = isBoss ? 0.78 + pulse * 0.22 : 0.78;
+
+      // Primary directional arrowhead
+      c.beginPath();
+      c.moveTo(size, 0);
+      c.lineTo(-size * 0.75, -size * 0.72);
+      c.lineTo(-size * 0.32, 0);
+      c.lineTo(-size * 0.75, size * 0.72);
+      c.closePath();
+      c.fillStyle = col;
+      c.fill();
+      c.strokeStyle = col;
+      c.lineWidth = 1.6;
+      c.stroke();
+
+      // Secondary trailing chevron for bosses
+      if (isBoss) {
+        c.globalAlpha = 0.5 + pulse * 0.35;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-size * 0.95, -size * 0.65);
+        c.lineTo(-size * 0.35, 0);
+        c.lineTo(-size * 0.95, size * 0.65);
+        c.stroke();
+      }
+      c.restore();
+
+      if (isBoss) {
+        const distUnits = Math.round(Math.hypot(e.x - playerX, e.y - playerY) / 10);
+        const labelX = px - Math.cos(angle) * 26;
+        const labelY = py - Math.sin(angle) * 22;
+        drawLabel(c, `BOSS ${distUnits}m`, labelX, labelY, {
+          color: theme.danger,
+          fontSize: 10.5,
+          fontWeight: 800,
+          align: 'center',
+          baseline: 'middle',
+          mono: true,
+          alpha: 0.92,
+        });
+      }
+    }
+  };
+
   const renderDamageVignette = (c: CanvasRenderingContext2D, w: number, h: number): void => {
     if (damageFlash <= 0) return;
     const edge = Math.min(w, h) * 0.14;
@@ -2384,7 +2906,6 @@ export function createGame(ctx: GameContext): GameInstance {
     c.save();
     c.fillStyle = theme.danger;
 
-    // 4 crisp layered translucent edge bands (no gradient allocations, zero hardcoded colors)
     c.globalAlpha = alpha;
     c.fillRect(0, 0, w, edge * 0.35);
     c.fillRect(0, h - edge * 0.35, w, edge * 0.35);
@@ -2421,11 +2942,16 @@ export function createGame(ctx: GameContext): GameInstance {
 
     c.restore();
 
+    // Off-screen directional arrows for active Mini-Bosses & Charger elites
+    if (started && !gameOver) {
+      renderOffscreenIndicators(c, w, h);
+    }
+
     // Subtle steering cursor reticle for mouse-hold / mouse-follow mode
     if ((pointerDown || mouseFollowEnabled) && hasPointerPos && canSimulate()) {
       c.save();
       c.strokeStyle = theme.accent;
-      c.globalAlpha = 0.55;
+      c.globalAlpha = 0.58;
       c.lineWidth = 1.5;
       c.beginPath();
       c.arc(pointerScreenX, pointerScreenY, 8, 0, Math.PI * 2);
@@ -2439,7 +2965,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // 1-line diegetic onboarding whisper (fades after first move)
     if (whisperAlpha > 0.01) {
-      drawLabel(c, 'WASD / Arrows or Hold Mouse to move', w * 0.5, h * 0.5 + 48, {
+      drawLabel(c, 'WASD / Arrows or Hold Mouse to move', w * 0.5, h * 0.5 + 52, {
         color: theme.inkMuted,
         fontSize: 13.5,
         fontWeight: 600,
@@ -2464,7 +2990,6 @@ export function createGame(ctx: GameContext): GameInstance {
   const onKeyDown = (e: KeyboardEvent): void => {
     if (destroyed) return;
 
-    // Draft keyboard shortcuts 1 / 2 / 3 (only when draft modal is frontmost!)
     if (draftPaused && !shellPaused && !gameOver && !victoryPaused && !e.repeat) {
       if (e.code === 'Digit1' || e.code === 'Numpad1') {
         e.preventDefault();
