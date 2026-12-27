@@ -1,0 +1,666 @@
+.pp-root {
+  --pp-card-w: 70px;
+  --pp-card-h: 94px;
+  --pp-row-step: 47px;
+  --pp-card-gap: 11px;
+  --pp-pyramid-w: 556px;
+  --pp-pyramid-h: 376px;
+  --pp-suit-0: var(--accent);
+  --pp-suit-1: var(--danger);
+  --pp-suit-2: var(--success);
+  --pp-suit-3: var(--warning);
+  --pp-suit-0-soft: var(--accent-soft);
+  --pp-suit-1-soft: var(--danger-soft);
+  --pp-suit-2-soft: var(--success-soft);
+  --pp-suit-3-soft: var(--accent-soft);
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px 12px;
+  gap: 6px;
+  background-color: var(--canvas-bg);
+  background-image: radial-gradient(var(--dot-grid) 1.35px, transparent 1.35px);
+  background-size: 20px 20px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+/* ============================================================================
+   Top Status Strip
+   ============================================================================ */
+
+.pp-top {
+  flex: none;
+  width: 100%;
+  max-width: 920px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  z-index: 12;
+}
+
+.pp-top-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pp-deal-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pp-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.79rem;
+  color: var(--ink-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pp-stat strong {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.pp-streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  border: 1px solid var(--success);
+  color: var(--success);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  animation: pp-pop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pp-streak-badge[hidden] {
+  display: none;
+}
+
+.pp-onboard-hint {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 320ms ease;
+}
+
+.pp-onboard-hint.is-faded {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ============================================================================
+   Pyramid Playfield
+   ============================================================================ */
+
+.pp-board-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-pyramid {
+  position: relative;
+  width: var(--pp-pyramid-w);
+  height: var(--pp-pyramid-h);
+  flex: none;
+}
+
+/* ============================================================================
+   Cards (Daylight Office Safe: Exposed vs Covered Contrast)
+   ============================================================================ */
+
+.pp-card {
+  position: absolute;
+  width: var(--pp-card-w);
+  height: var(--pp-card-h);
+  padding: 0;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-family: inherit;
+  text-align: left;
+  outline: none;
+  transition:
+    transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 140ms ease;
+}
+
+/* Exposed Card: crisp canvas fill, 2px border, HUD shadow */
+.pp-card.is-exposed {
+  background: var(--canvas-bg);
+  border: 2px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.pp-card.is-exposed:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent);
+}
+
+.pp-card.is-exposed:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Exposed Solo-10 Card: amber accent border so single-click clear is obvious */
+.pp-card.is-exposed.is-ten {
+  border-color: var(--warning);
+}
+
+.pp-card.is-exposed.is-ten:hover {
+  border-color: var(--warning);
+  transform: translateY(-5px);
+}
+
+/* Covered Card: recessed surface-alt + subtle diagonal hatch (NEVER opacity on white!) */
+.pp-card.is-covered {
+  background-color: var(--surface-alt);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 7px,
+    var(--dot-grid) 7px 8px
+  );
+  border: 1.5px solid var(--border);
+  box-shadow: none;
+  color: var(--ink-muted);
+  cursor: default;
+}
+
+/* Selected State */
+.pp-card.is-selected {
+  transform: translateY(-7px);
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    var(--hud-shadow);
+  z-index: 15 !important;
+}
+
+/* Hint Pair Pulse */
+.pp-card.is-hinted,
+.pp-stock-btn.is-hinted {
+  border-color: var(--warning) !important;
+  animation: pp-hint-pulse 750ms ease-in-out infinite;
+}
+
+/* Mismatch Shake */
+.pp-card.is-shake {
+  border-color: var(--danger) !important;
+  animation: pp-shake 220ms ease-in-out both;
+}
+
+/* Card Inner Layout */
+.pp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 0;
+  line-height: 1;
+}
+
+.pp-card-val {
+  font-size: calc(var(--pp-card-h) * 0.23);
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.pp-card.is-exposed[data-suit='circle'] .pp-card-val {
+  color: var(--pp-suit-0);
+}
+.pp-card.is-exposed[data-suit='triangle'] .pp-card-val {
+  color: var(--pp-suit-1);
+}
+.pp-card.is-exposed[data-suit='square'] .pp-card-val {
+  color: var(--pp-suit-2);
+}
+.pp-card.is-exposed[data-suit='diamond'] .pp-card-val {
+  color: var(--pp-suit-3);
+}
+
+.pp-card-mini-suit {
+  width: calc(var(--pp-card-h) * 0.165);
+  height: calc(var(--pp-card-h) * 0.165);
+  display: block;
+  flex: none;
+}
+
+.pp-card-mini-suit svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pp-card-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  min-height: 0;
+}
+
+.pp-card-emblem {
+  width: calc(var(--pp-card-h) * 0.42);
+  height: calc(var(--pp-card-h) * 0.42);
+  display: block;
+}
+
+.pp-card-emblem svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pp-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 6px 4px;
+  line-height: 1;
+}
+
+.pp-card-solo-tag {
+  font-size: calc(var(--pp-card-h) * 0.115);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--warning);
+}
+
+.pp-card.is-covered .pp-card-solo-tag {
+  background: transparent;
+  color: var(--ink-muted);
+}
+
+.pp-card-val-sm {
+  font-size: calc(var(--pp-card-h) * 0.155);
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+
+/* ============================================================================
+   Deadlock Non-Intrusive Banner
+   ============================================================================ */
+
+.pp-deadlock-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1.5px solid var(--danger);
+  box-shadow: var(--hud-shadow);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  animation: pp-pop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pp-deadlock-banner[hidden] {
+  display: none;
+}
+
+.pp-deadlock-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--danger);
+  flex: none;
+}
+
+/* ============================================================================
+   Floating Score Popups & Clear FX
+   ============================================================================ */
+
+.pp-fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 19;
+  overflow: hidden;
+}
+
+.pp-float-score {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1.5px solid var(--success);
+  color: var(--success);
+  font-size: 0.82rem;
+  font-weight: 850;
+  box-shadow: var(--hud-shadow);
+  white-space: nowrap;
+  animation: pp-float-up 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ============================================================================
+   Bottom Dock: Stock, Waste & Controls
+   ============================================================================ */
+
+.pp-dock {
+  flex: none;
+  width: 100%;
+  max-width: 920px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: 14px;
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  z-index: 12;
+}
+
+.pp-piles {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pp-pile-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pp-pile-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 68px;
+}
+
+.pp-pile-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.pp-pile-sub {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* Stock Button */
+.pp-stock-btn {
+  position: relative;
+  width: var(--pp-card-w);
+  height: var(--pp-card-h);
+  padding: 0;
+  border-radius: 10px;
+  border: 2px solid var(--accent);
+  background-color: var(--surface);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 6px,
+    var(--accent-soft) 6px 8px
+  );
+  box-shadow: var(--hud-shadow);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.pp-stock-btn:hover:not(:disabled) {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+}
+
+.pp-stock-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.pp-stock-btn:disabled {
+  background-image: none;
+  background-color: var(--surface-alt);
+  border: 1.5px dashed var(--border);
+  box-shadow: none;
+  color: var(--ink-muted);
+  cursor: not-allowed;
+}
+
+.pp-stock-btn.is-recycle {
+  border-color: var(--warning);
+  background-image: none;
+  background-color: var(--canvas-bg);
+  color: var(--warning);
+}
+
+.pp-stock-count {
+  font-size: calc(var(--pp-card-h) * 0.25);
+  font-weight: 850;
+  line-height: 1;
+}
+
+.pp-stock-caption {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.pp-stock-btn.is-recycle .pp-stock-caption {
+  color: var(--warning);
+}
+
+/* Waste Slot */
+.pp-waste-wrap {
+  position: relative;
+  width: var(--pp-card-w);
+  height: var(--pp-card-h);
+  flex: none;
+}
+
+.pp-waste-empty {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  border: 1.5px dashed var(--border);
+  background: var(--surface-alt);
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pp-waste-wrap .pp-card {
+  position: relative;
+  top: 0;
+  left: 0;
+}
+
+/* Controls Cluster */
+.pp-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pp-controls .arcade-btn {
+  gap: 7px;
+}
+
+/* ============================================================================
+   Deal Clear Modal Breakdown
+   ============================================================================ */
+
+.pp-breakdown {
+  margin: 14px 0 4px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font-size: 0.84rem;
+}
+
+.pp-breakdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink-muted);
+}
+
+.pp-breakdown-row strong {
+  color: var(--ink);
+  font-weight: 750;
+}
+
+.pp-breakdown-row.is-total {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.pp-breakdown-row.is-total strong {
+  color: var(--success);
+  font-size: 0.96rem;
+}
+
+/* ============================================================================
+   Animations
+   ============================================================================ */
+
+@keyframes pp-hint-pulse {
+  0%,
+  100% {
+    transform: translateY(-3px) scale(1);
+    box-shadow: 0 0 0 2px var(--warning);
+  }
+  50% {
+    transform: translateY(-6px) scale(1.04);
+    box-shadow: 0 0 0 5px var(--accent-soft);
+  }
+}
+
+@keyframes pp-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes pp-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pp-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -20%) scale(0.86);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -55%) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -140%) scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-card,
+  .pp-stock-btn,
+  .pp-float-score {
+    transition: none;
+    animation: none;
+  }
+}

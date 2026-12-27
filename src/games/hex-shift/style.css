@@ -1,0 +1,186 @@
+.hs-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--canvas-bg);
+  color: var(--ink);
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.hs-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Floating top controls & stats pill — wrapper passes clicks through to canvas */
+.hs-hud-top {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  right: 16px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.hs-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  font-variant-numeric: tabular-nums;
+}
+
+.hs-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.hs-stat-val {
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.hs-tile-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  display: inline-block;
+  flex: none;
+}
+
+.hs-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  flex: none;
+}
+
+.hs-undo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.hs-undo-btn:hover:not(:disabled) {
+  background: var(--surface-alt);
+  border-color: var(--accent);
+}
+
+.hs-undo-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hs-undo-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* Fading 1-line onboarding hint at bottom */
+.hs-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 10;
+  pointer-events: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 420ms ease, transform 420ms ease;
+}
+
+.hs-hint--hidden {
+  opacity: 0;
+  transform: translate(-50%, 6px);
+}
+
+/* Modal tweaks layered cleanly inside .arcade-overlay */
+.hs-modal-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+
+.hs-modal-stat {
+  padding: 10px 8px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.hs-modal-stat-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+  margin-bottom: 3px;
+}
+
+.hs-modal-stat-val {
+  display: block;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+@media (max-width: 520px) {
+  .hs-hud-top {
+    top: 8px;
+    left: 10px;
+    right: 10px;
+  }
+
+  .hs-pill {
+    padding: 5px 9px;
+    gap: 7px;
+  }
+
+  .hs-hint {
+    font-size: 0.72rem;
+    padding: 5px 11px;
+  }
+}

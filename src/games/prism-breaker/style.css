@@ -1,0 +1,164 @@
+/* Prism Breaker — Scoped .pb-* styles */
+
+.pb-hud-wrap {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+}
+
+.pb-hud-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pb-hud-sep {
+  color: var(--ink-muted);
+  opacity: 0.5;
+  font-weight: 400;
+}
+
+.pb-wave {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.pb-lives {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.92rem;
+  letter-spacing: 0.04em;
+  color: var(--danger);
+}
+
+.pb-lives-empty {
+  color: var(--ink-muted);
+  opacity: 0.35;
+}
+
+.pb-powerups {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pb-powerups:empty {
+  display: none;
+}
+
+.pb-pu-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.pb-pu-chip--wide {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pb-pu-chip--piercing {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.pb-pu-chip--laser {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.pb-combo-pill {
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1px solid var(--warning);
+  box-shadow: var(--hud-shadow);
+  color: var(--warning);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.pb-combo-pill[hidden] {
+  display: none;
+}
+
+/* Game Over Summary Stats */
+.pb-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0 6px;
+}
+
+.pb-stat-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.pb-stat-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.pb-stat-value {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.pb-stat-value-accent {
+  color: var(--accent);
+}
+
+.pb-key-hint {
+  margin-top: 12px;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}

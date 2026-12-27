@@ -1,32 +1,1019 @@
-import { createHiDPICanvas, drawLabel } from '../../core/canvas';
+import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
+import { FxSystem } from '../../core/fx';
+import { createGameLoop } from '../../core/loop';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
+import {
+  ARENA_HEIGHT,
+  ARENA_WIDTH,
+  INITIAL_LIVES,
+  PADDLE_KEY_SPEED,
+  clamp,
+  createInitialState,
+  fireLaserPulse,
+  getWaveTitle,
+  launchStuckBalls,
+  movePaddleTo,
+  setLaunchAngle,
+  stepGame,
+  type Ball,
+  type Brick,
+  type Capsule,
+  type GameState,
+  type PowerUpType,
+  type StepEvent,
+} from './bricks';
+import './style.css';
+
+interface ViewportTransform {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+const SAFE_TOP = 54;
+const SAFE_SIDE = 18;
+const SAFE_BOTTOM = 16;
+
+function drawRoundedRect(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const rad = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + rad, y);
+  c.lineTo(x + w - rad, y);
+  c.arcTo(x + w, y, x + w, y + rad, rad);
+  c.lineTo(x + w, y + h - rad);
+  c.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+  c.lineTo(x + rad, y + h);
+  c.arcTo(x, y + h, x, y + h - rad, rad);
+  c.lineTo(x, y + rad);
+  c.arcTo(x, y, x + rad, y, rad);
+  c.closePath();
+}
 
 export function createGame(ctx: GameContext): GameInstance {
   const surface = createHiDPICanvas(ctx.container);
+  const fx = new FxSystem();
+
   let theme: ThemePalette = ctx.getTheme();
+  let state: GameState = createInitialState(1);
+  let destroyed = false;
+  let shellPaused = false;
+  let isNewBest = false;
+  let hintAlpha = 1;
+  let waveBannerTimer = 1.6;
+  let waveBannerText = `WAVE 1 · ${getWaveTitle(1).toUpperCase()}`;
+  let animClock = 0;
+  let lastHudKey = '';
+  let lastScoreKey = '';
+
+  // Input state
+  let keyLeft = false;
+  let keyRight = false;
+  let pointerDown = false;
+  let spaceHeld = false;
+  let lastPointerArenaX: number | null = null;
+
+  let view: ViewportTransform = { scale: 1, offsetX: 0, offsetY: SAFE_TOP };
+
+  const computeViewport = (): void => {
+    const availW = Math.max(240, surface.width - SAFE_SIDE * 2);
+    const availH = Math.max(200, surface.height - SAFE_TOP - SAFE_BOTTOM);
+    const scale = Math.min(availW / ARENA_WIDTH, availH / ARENA_HEIGHT);
+    const drawW = ARENA_WIDTH * scale;
+    const drawH = ARENA_HEIGHT * scale;
+    view = {
+      scale,
+      offsetX: (surface.width - drawW) / 2,
+      offsetY: SAFE_TOP + (availH - drawH) / 2,
+    };
+  };
+
+  computeViewport();
+
+  // =========================================================================
+  // Floating Top HUD Pill (Wave · Lives · Active Power-ups + Combo Pill)
+  // =========================================================================
+  const hudWrap = document.createElement('div');
+  hudWrap.className = 'pb-hud-wrap';
+
+  const hudPill = document.createElement('div');
+  hudPill.className = 'pb-hud-pill';
+
+  const waveEl = document.createElement('span');
+  waveEl.className = 'pb-wave';
+
+  const sep1 = document.createElement('span');
+  sep1.className = 'pb-hud-sep';
+  sep1.textContent = '·';
+
+  const livesEl = document.createElement('span');
+  livesEl.className = 'pb-lives';
+
+  const sep2 = document.createElement('span');
+  sep2.className = 'pb-hud-sep';
+  sep2.textContent = '·';
+  sep2.hidden = true;
+
+  const powerUpsEl = document.createElement('span');
+  powerUpsEl.className = 'pb-powerups';
+
+  hudPill.append(waveEl, sep1, livesEl, sep2, powerUpsEl);
+
+  const comboPillEl = document.createElement('div');
+  comboPillEl.className = 'pb-combo-pill';
+  comboPillEl.hidden = true;
+
+  hudWrap.append(hudPill, comboPillEl);
+  ctx.container.appendChild(hudWrap);
+
+  // =========================================================================
+  // Game Over Overlay (Shared .arcade-overlay / .arcade-modal)
+  // =========================================================================
+  const overlayEl = document.createElement('div');
+  overlayEl.className = 'arcade-overlay';
+  overlayEl.hidden = true;
+
+  const modalEl = document.createElement('div');
+  modalEl.className = 'arcade-modal';
+
+  const bestBadgeEl = document.createElement('div');
+  bestBadgeEl.className = 'arcade-badge-best';
+  bestBadgeEl.textContent = 'NEW BEST!';
+  bestBadgeEl.hidden = true;
+
+  const modalTitleEl = document.createElement('h2');
+  modalTitleEl.textContent = 'Prism Shattered';
+
+  const modalSubEl = document.createElement('p');
+
+  const statsEl = document.createElement('div');
+  statsEl.className = 'pb-stats';
+
+  const makeStat = (label: string, accent = false): { card: HTMLDivElement; value: HTMLSpanElement } => {
+    const card = document.createElement('div');
+    card.className = 'pb-stat-card';
+    const lbl = document.createElement('span');
+    lbl.className = 'pb-stat-label';
+    lbl.textContent = label;
+    const val = document.createElement('span');
+    val.className = accent ? 'pb-stat-value pb-stat-value-accent' : 'pb-stat-value';
+    val.textContent = '0';
+    card.append(lbl, val);
+    return { card, value: val };
+  };
+
+  const statScore = makeStat('Score', true);
+  const statWave = makeStat('Wave');
+  const statCombo = makeStat('Best Combo');
+  statsEl.append(statScore.card, statWave.card, statCombo.card);
+
+  const actionsEl = document.createElement('div');
+  actionsEl.className = 'arcade-modal-actions';
+
+  const retryBtn = document.createElement('button');
+  retryBtn.type = 'button';
+  retryBtn.className = 'arcade-btn arcade-btn-primary';
+  retryBtn.textContent = 'Play Again';
+  actionsEl.appendChild(retryBtn);
+
+  const keyHintEl = document.createElement('div');
+  keyHintEl.className = 'pb-key-hint';
+  keyHintEl.innerHTML =
+    'Press <span class="arcade-kbd">Space</span> or <span class="arcade-kbd">Enter</span> to retry';
+
+  modalEl.append(bestBadgeEl, modalTitleEl, modalSubEl, statsEl, actionsEl, keyHintEl);
+  overlayEl.appendChild(modalEl);
+  ctx.container.appendChild(overlayEl);
+
+  // =========================================================================
+  // HUD & Score Sync
+  // =========================================================================
+  const getComboMultiplier = (): number =>
+    Math.min(8, 1 + Math.floor(Math.max(0, state.combo - 1) / 2));
+
+  const syncScoreHud = (force = false): void => {
+    const mult = getComboMultiplier();
+    const sublabel =
+      state.combo >= 2 ? `Wave ${state.wave} · ×${mult}` : `Wave ${state.wave}`;
+    const key = `${state.score}|${sublabel}`;
+    if (!force && key === lastScoreKey) return;
+    lastScoreKey = key;
+    ctx.onScoreUpdate(state.score, sublabel);
+  };
+
+  const syncFloatingHud = (force = false): void => {
+    const wSec = Math.ceil(state.powerUps.wide);
+    const pSec = Math.ceil(state.powerUps.piercing);
+    const lSec = Math.ceil(state.powerUps.laser);
+    const mult = getComboMultiplier();
+    const key = `${state.wave}|${state.lives}|${wSec}|${pSec}|${lSec}|${state.combo}|${mult}`;
+    if (!force && key === lastHudKey) return;
+    lastHudKey = key;
+
+    waveEl.textContent = `Wave ${state.wave}`;
+
+    livesEl.textContent = '';
+    for (let i = 0; i < INITIAL_LIVES; i++) {
+      const heart = document.createElement('span');
+      heart.textContent = '♥';
+      if (i >= state.lives) {
+        heart.className = 'pb-lives-empty';
+      }
+      livesEl.appendChild(heart);
+    }
+
+    powerUpsEl.textContent = '';
+    const chips: Array<{ cls: string; text: string }> = [];
+    if (wSec > 0) chips.push({ cls: 'pb-pu-chip pb-pu-chip--wide', text: `W ${wSec}s` });
+    if (pSec > 0) chips.push({ cls: 'pb-pu-chip pb-pu-chip--piercing', text: `P ${pSec}s` });
+    if (lSec > 0) chips.push({ cls: 'pb-pu-chip pb-pu-chip--laser', text: `L ${lSec}s` });
+
+    sep2.hidden = chips.length === 0;
+    for (const ch of chips) {
+      const el = document.createElement('span');
+      el.className = ch.cls;
+      el.textContent = ch.text;
+      powerUpsEl.appendChild(el);
+    }
+
+    if (state.combo >= 2) {
+      comboPillEl.hidden = false;
+      comboPillEl.textContent = `×${mult} COMBO (${state.combo})`;
+    } else {
+      comboPillEl.hidden = true;
+    }
+  };
+
+  const showGameOverModal = (): void => {
+    bestBadgeEl.hidden = !isNewBest;
+    modalTitleEl.textContent = 'Prism Shattered';
+    modalSubEl.textContent = `Reached Wave ${state.wave} (${getWaveTitle(state.wave)}) · ${state.bricksBroken} prisms shattered`;
+    statScore.value.textContent = state.score.toLocaleString();
+    statWave.value.textContent = String(state.wave);
+    statCombo.value.textContent = state.bestCombo > 0 ? `${state.bestCombo}` : '—';
+    overlayEl.hidden = false;
+  };
+
+  // =========================================================================
+  // Power-Up Color Mapping (Theme-Aware Palette Tokens)
+  // =========================================================================
+  const getPowerUpColor = (type: PowerUpType): string => {
+    switch (type) {
+      case 'M':
+        return theme.shapes[3];
+      case 'W':
+        return theme.accent;
+      case 'P':
+        return theme.warning;
+      case 'L':
+        return theme.danger;
+    }
+  };
+
+  // =========================================================================
+  // Event Handler -> FxSystem + Audio + Score Submission
+  // =========================================================================
+  const handleEvents = (events: StepEvent[]): void => {
+    for (const ev of events) {
+      switch (ev.type) {
+        case 'wall_bounce':
+          ctx.audio.playBounce(0.35);
+          break;
+        case 'paddle_bounce':
+          ctx.audio.playBounce(ev.intensity);
+          fx.particles.burst(ev.x, ev.y, theme.accent, 6, {
+            speedMin: 40,
+            speedMax: 130,
+            size: 2.5,
+            life: 0.24,
+            shape: 'circle',
+          });
+          break;
+        case 'brick_hit':
+          if (ev.indestructible) {
+            ctx.audio.playBounce(0.6);
+            fx.particles.burst(ev.x, ev.y, theme.inkMuted, 5, {
+              speedMin: 50,
+              speedMax: 140,
+              size: 2.5,
+              life: 0.22,
+              shape: 'square',
+            });
+          } else {
+            ctx.audio.playHit();
+            fx.particles.burst(ev.x, ev.y, theme.shapes[ev.colorSlot], 7, {
+              speedMin: 55,
+              speedMax: 160,
+              size: 3,
+              life: 0.26,
+              shape: 'triangle',
+            });
+          }
+          break;
+        case 'brick_break': {
+          const col = theme.shapes[ev.colorSlot];
+          ctx.audio.playScore(Math.min(12, ev.combo));
+          fx.burst(ev.x, ev.y, col, 14, {
+            speedMin: 70,
+            speedMax: 240,
+            size: 4.5,
+            life: 0.42,
+            shape: 'triangle',
+            gravity: 160,
+          });
+          fx.shockwave(ev.x, ev.y, col, {
+            startRadius: 8,
+            maxRadius: 34,
+            life: 0.28,
+            lineWidth: 2,
+          });
+          if (ev.combo >= 4) {
+            fx.shakeScreen(2.2, 0.12);
+          }
+          fx.floatText(ev.x, ev.y - 6, `+${ev.points}`, col, {
+            size: ev.combo >= 4 ? 14 : 12,
+            life: 0.55,
+            vy: -42,
+            weight: '800',
+          });
+          break;
+        }
+        case 'capsule_spawn':
+          ctx.audio.playPulse(1.2);
+          break;
+        case 'powerup_pickup': {
+          const col = getPowerUpColor(ev.powerUp);
+          ctx.audio.playMerge(ev.powerUp === 'M' ? 4 : 2);
+          fx.shockwave(ev.x, ev.y, col, {
+            startRadius: 10,
+            maxRadius: 48,
+            life: 0.34,
+            lineWidth: 2.5,
+          });
+          fx.floatText(ev.x, ev.y - 14, ev.label, col, {
+            size: 15,
+            life: 0.95,
+            vy: -48,
+            weight: '800',
+          });
+          break;
+        }
+        case 'laser_fire':
+          ctx.audio.playPulse(1.7);
+          fx.particles.burst(ev.x1, ev.y, theme.danger, 3, {
+            speedMin: 30,
+            speedMax: 90,
+            size: 2,
+            life: 0.16,
+          });
+          fx.particles.burst(ev.x2, ev.y, theme.danger, 3, {
+            speedMin: 30,
+            speedMax: 90,
+            size: 2,
+            life: 0.16,
+          });
+          break;
+        case 'life_lost':
+          ctx.audio.playFail();
+          fx.shakeScreen(7, 0.28);
+          fx.floatText(
+            ARENA_WIDTH / 2,
+            ARENA_HEIGHT * 0.62,
+            ev.livesLeft > 0 ? `${ev.livesLeft} ${ev.livesLeft === 1 ? 'LIFE' : 'LIVES'} LEFT` : 'LAST PRISM LOST',
+            theme.danger,
+            { size: 17, life: 1.0, vy: -30, weight: '800' }
+          );
+          break;
+        case 'wave_clear': {
+          ctx.audio.playLevelUp();
+          const best = ctx.submitScore(state.score);
+          if (best) isNewBest = true;
+          fx.shockwave(ARENA_WIDTH / 2, ARENA_HEIGHT * 0.35, theme.success, {
+            startRadius: 24,
+            maxRadius: 180,
+            life: 0.55,
+            lineWidth: 3,
+          });
+          fx.floatText(
+            ARENA_WIDTH / 2,
+            ARENA_HEIGHT * 0.42,
+            `WAVE ${ev.wave} CLEAR! +${ev.bonus}`,
+            theme.success,
+            { size: 18, life: 1.2, vy: -36, weight: '800' }
+          );
+          waveBannerTimer = 1.9;
+          waveBannerText = `WAVE ${state.wave} · ${getWaveTitle(state.wave).toUpperCase()}`;
+          break;
+        }
+        case 'game_over': {
+          const best = ctx.submitScore(ev.finalScore);
+          if (best) isNewBest = true;
+          syncScoreHud(true);
+          syncFloatingHud(true);
+          showGameOverModal();
+          break;
+        }
+      }
+    }
+  };
+
+  // =========================================================================
+  // Reset / Restart
+  // =========================================================================
+  const resetGame = (): void => {
+    state = createInitialState(1);
+    isNewBest = false;
+    hintAlpha = 1;
+    waveBannerTimer = 1.6;
+    waveBannerText = `WAVE 1 · ${getWaveTitle(1).toUpperCase()}`;
+    keyLeft = false;
+    keyRight = false;
+    pointerDown = false;
+    spaceHeld = false;
+    overlayEl.hidden = true;
+    fx.clear();
+    syncScoreHud(true);
+    syncFloatingHud(true);
+  };
+
+  // =========================================================================
+  // Input Handlers (Pointer + Keyboard)
+  // =========================================================================
+  const clientToArenaX = (e: PointerEvent): number => {
+    const pos = getPointerPos(surface.canvas, e);
+    return (pos.x - view.offsetX) / view.scale;
+  };
+
+  const updateAimFromPointer = (arenaX: number): void => {
+    const hasStuck = state.balls.some((b) => b.stuckToPaddle);
+    if (!hasStuck) return;
+    const dx = arenaX - state.paddle.x;
+    const angle = clamp(dx / 150, -0.85, 0.85);
+    setLaunchAngle(state, angle);
+  };
+
+  const onPointerMove = (e: PointerEvent): void => {
+    if (destroyed || shellPaused || state.gameOver) return;
+    const ax = clientToArenaX(e);
+    lastPointerArenaX = ax;
+    movePaddleTo(state, ax);
+    updateAimFromPointer(ax);
+  };
+
+  const triggerPrimaryAction = (): void => {
+    if (destroyed || shellPaused || state.gameOver) return;
+    const launched = launchStuckBalls(state);
+    if (launched) {
+      ctx.audio.playClick();
+      return;
+    }
+    const laserEv = fireLaserPulse(state);
+    if (laserEv) {
+      handleEvents([laserEv]);
+    }
+  };
+
+  const onPointerDown = (e: PointerEvent): void => {
+    if (destroyed || shellPaused || state.gameOver) return;
+    if (e.button !== 0) return;
+    pointerDown = true;
+    const ax = clientToArenaX(e);
+    lastPointerArenaX = ax;
+    movePaddleTo(state, ax);
+    triggerPrimaryAction();
+  };
+
+  const onPointerUp = (): void => {
+    pointerDown = false;
+  };
+
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (destroyed) return;
+    if (state.gameOver) {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        ctx.audio.playClick();
+        resetGame();
+      }
+      return;
+    }
+    if (shellPaused) return;
+
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      keyLeft = true;
+    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      keyRight = true;
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      spaceHeld = true;
+      if (!e.repeat) {
+        triggerPrimaryAction();
+      }
+    }
+  };
+
+  const onKeyUp = (e: KeyboardEvent): void => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      keyLeft = false;
+    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      keyRight = false;
+    } else if (e.code === 'Space') {
+      spaceHeld = false;
+    }
+  };
+
+  const onRetryClick = (e: MouseEvent): void => {
+    e.stopPropagation();
+    ctx.audio.playClick();
+    resetGame();
+  };
+
+  surface.canvas.addEventListener('pointermove', onPointerMove);
+  surface.canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  retryBtn.addEventListener('click', onRetryClick);
+
+  // =========================================================================
+  // Rendering Helpers (Mode-Aware Daylight & Dark Contrast)
+  // =========================================================================
+  const renderDotGrid = (c: CanvasRenderingContext2D, w: number, h: number): void => {
+    const spacing = 26;
+    c.save();
+    c.fillStyle = theme.grid;
+    c.globalAlpha = theme.mode === 'light' ? 0.55 : 0.18;
+    const dotR = theme.mode === 'light' ? 1.35 : 1.2;
+    for (let y = spacing / 2; y < h; y += spacing) {
+      for (let x = spacing / 2; x < w; x += spacing) {
+        c.fillRect(x - dotR / 2, y - dotR / 2, dotR, dotR);
+      }
+    }
+    c.restore();
+  };
+
+  const renderBrick = (c: CanvasRenderingContext2D, brick: Brick): void => {
+    const { x, y, w, h } = brick;
+    const baseColor = brick.indestructible
+      ? theme.inkMuted
+      : theme.shapes[brick.colorSlot];
+
+    c.save();
+    drawRoundedRect(c, x, y, w, h, 4);
+
+    if (brick.indestructible) {
+      // Metallic geometric bumper
+      c.fillStyle = theme.surfaceAlt;
+      c.fill();
+      c.lineWidth = 1.5;
+      c.strokeStyle = theme.inkMuted;
+      c.stroke();
+
+      // Diagonal hazard bevel lines
+      c.save();
+      c.clip();
+      c.strokeStyle = theme.border;
+      c.lineWidth = 1.5;
+      for (let sx = x - h; sx < x + w + h; sx += 10) {
+        c.beginPath();
+        c.moveTo(sx, y + h);
+        c.lineTo(sx + h, y);
+        c.stroke();
+      }
+      c.restore();
+
+      // Center diamond rivet
+      const mx = x + w / 2;
+      const my = y + h / 2;
+      c.beginPath();
+      c.moveTo(mx, my - 4);
+      c.lineTo(mx + 4, my);
+      c.lineTo(mx, my + 4);
+      c.lineTo(mx - 4, my);
+      c.closePath();
+      c.fillStyle = brick.hitFlash > 0 ? theme.accent : theme.inkMuted;
+      c.fill();
+      c.restore();
+      return;
+    }
+
+    // Saturated prism fill (deeper fill in light mode for crisp readability)
+    const hpRatio = brick.hp / Math.max(1, brick.maxHp);
+    c.fillStyle = baseColor;
+    c.globalAlpha = theme.mode === 'light' ? 0.24 + hpRatio * 0.22 : 0.22 + hpRatio * 0.2;
+    c.fill();
+
+    // Faceted top highlight triangle strip (geometric prism sheen)
+    c.globalAlpha = theme.mode === 'light' ? 0.16 : 0.18;
+    c.beginPath();
+    c.moveTo(x + 2, y + 2);
+    c.lineTo(x + w - 2, y + 2);
+    c.lineTo(x + w - 8, y + h * 0.45);
+    c.lineTo(x + 8, y + h * 0.45);
+    c.closePath();
+    c.fillStyle = baseColor;
+    c.fill();
+
+    // Hit flash overlay
+    if (brick.hitFlash > 0) {
+      c.globalAlpha = brick.hitFlash * 0.45;
+      c.fillStyle = theme.ink;
+      drawRoundedRect(c, x, y, w, h, 4);
+      c.fill();
+    }
+
+    // Crisp 1.5px saturated border
+    c.globalAlpha = 1;
+    drawRoundedRect(c, x, y, w, h, 4);
+    c.lineWidth = 1.5;
+    c.strokeStyle = baseColor;
+    c.stroke();
+
+    // Multi-HP pip indicators (centered diamond pips for 2+ HP bricks)
+    if (brick.maxHp >= 2) {
+      const pipCount = brick.hp;
+      const spacing = 8;
+      const startX = x + w / 2 - ((pipCount - 1) * spacing) / 2;
+      const cy = y + h / 2;
+      c.fillStyle = theme.mode === 'light' ? theme.ink : baseColor;
+      c.globalAlpha = theme.mode === 'light' ? 0.78 : 0.92;
+      for (let i = 0; i < pipCount; i++) {
+        const px = startX + i * spacing;
+        c.beginPath();
+        c.moveTo(px, cy - 3);
+        c.lineTo(px + 3, cy);
+        c.lineTo(px, cy + 3);
+        c.lineTo(px - 3, cy);
+        c.closePath();
+        c.fill();
+      }
+    }
+
+    c.restore();
+  };
+
+  const renderPaddle = (c: CanvasRenderingContext2D): void => {
+    const { x, y, width, height } = state.paddle;
+    const left = x - width / 2;
+    const accent =
+      state.powerUps.laser > 0
+        ? theme.danger
+        : state.powerUps.piercing > 0
+          ? theme.warning
+          : theme.accent;
+
+    c.save();
+
+    // Curved geometric deflector body
+    c.beginPath();
+    c.moveTo(left + 8, y + height);
+    c.lineTo(left, y + height * 0.55);
+    c.quadraticCurveTo(x, y - 4, left + width, y + height * 0.55);
+    c.lineTo(left + width - 8, y + height);
+    c.closePath();
+
+    c.fillStyle = accent;
+    c.globalAlpha = theme.mode === 'light' ? 0.24 : 0.26;
+    c.fill();
+
+    c.globalAlpha = 1;
+    c.lineWidth = 2;
+    c.strokeStyle = accent;
+    c.stroke();
+
+    // Inner core line
+    c.beginPath();
+    c.moveTo(left + 16, y + height * 0.62);
+    c.lineTo(left + width - 16, y + height * 0.62);
+    c.strokeStyle = theme.ink;
+    c.globalAlpha = theme.mode === 'light' ? 0.5 : 0.45;
+    c.lineWidth = 2;
+    c.lineCap = 'round';
+    c.stroke();
+
+    // Twin laser emitters when Laser Pulse is active
+    if (state.powerUps.laser > 0) {
+      c.globalAlpha = 1;
+      c.fillStyle = theme.danger;
+      const e1 = left + 8;
+      const e2 = left + width - 12;
+      c.fillRect(e1, y - 5, 4, 7);
+      c.fillRect(e2, y - 5, 4, 7);
+    }
+
+    c.restore();
+  };
+
+  const renderLaunchArrow = (c: CanvasRenderingContext2D, ball: Ball): void => {
+    const len = 68;
+    const dx = Math.sin(state.launchAngle);
+    const dy = -Math.cos(state.launchAngle);
+    const sx = ball.x + dx * (ball.radius + 5);
+    const sy = ball.y + dy * (ball.radius + 5);
+    const ex = ball.x + dx * len;
+    const ey = ball.y + dy * len;
+
+    c.save();
+    c.strokeStyle = theme.accent;
+    c.lineWidth = 2;
+    c.setLineDash([5, 5]);
+    c.lineDashOffset = -animClock * 26;
+    c.beginPath();
+    c.moveTo(sx, sy);
+    c.lineTo(ex, ey);
+    c.stroke();
+    c.setLineDash([]);
+
+    // Arrowhead
+    const headLen = 9;
+    const angle = Math.atan2(dy, dx);
+    c.fillStyle = theme.accent;
+    c.beginPath();
+    c.moveTo(ex, ey);
+    c.lineTo(
+      ex - Math.cos(angle - 0.5) * headLen,
+      ey - Math.sin(angle - 0.5) * headLen
+    );
+    c.lineTo(
+      ex - Math.cos(angle + 0.5) * headLen,
+      ey - Math.sin(angle + 0.5) * headLen
+    );
+    c.closePath();
+    c.fill();
+    c.restore();
+  };
+
+  const renderBall = (c: CanvasRenderingContext2D, ball: Ball): void => {
+    const piercing = state.powerUps.piercing > 0;
+    const ballFill = piercing ? theme.warning : theme.accent;
+
+    // Capped velocity trail
+    if (ball.trail.length > 1) {
+      c.save();
+      for (let i = 0; i < ball.trail.length; i++) {
+        const pt = ball.trail[i];
+        const t = (i + 1) / (ball.trail.length + 1);
+        c.beginPath();
+        c.arc(pt.x, pt.y, ball.radius * (0.35 + t * 0.45), 0, Math.PI * 2);
+        c.fillStyle = ballFill;
+        c.globalAlpha = t * (theme.mode === 'light' ? 0.28 : 0.24);
+        c.fill();
+      }
+      c.restore();
+    }
+
+    if (ball.stuckToPaddle) {
+      renderLaunchArrow(c, ball);
+    }
+
+    // Crisp theme.ink-ringed ball (high contrast on both Dark Slate & Daylight Office!)
+    c.save();
+    c.beginPath();
+    c.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+    c.fillStyle = ballFill;
+    c.fill();
+    c.lineWidth = 2;
+    c.strokeStyle = theme.ink;
+    c.stroke();
+
+    // Inner specular dot
+    c.beginPath();
+    c.arc(ball.x - 2, ball.y - 2, 2.2, 0, Math.PI * 2);
+    c.fillStyle = theme.canvasBg;
+    c.globalAlpha = 0.72;
+    c.fill();
+    c.restore();
+  };
+
+  const renderCapsule = (c: CanvasRenderingContext2D, cap: Capsule): void => {
+    const col = getPowerUpColor(cap.type);
+    const left = cap.x - cap.width / 2;
+    const top = cap.y - cap.height / 2;
+
+    c.save();
+    drawRoundedRect(c, left, top, cap.width, cap.height, cap.height / 2);
+    c.fillStyle = theme.surface;
+    c.fill();
+
+    drawRoundedRect(c, left, top, cap.width, cap.height, cap.height / 2);
+    c.fillStyle = col;
+    c.globalAlpha = theme.mode === 'light' ? 0.2 : 0.25;
+    c.fill();
+
+    c.globalAlpha = 1;
+    c.lineWidth = 1.8;
+    c.strokeStyle = col;
+    c.stroke();
+
+    drawLabel(c, cap.type, cap.x, cap.y + 0.5, {
+      color: theme.mode === 'light' ? theme.ink : col,
+      fontSize: 11,
+      fontWeight: '800',
+      align: 'center',
+      baseline: 'middle',
+      mono: true,
+    });
+    c.restore();
+  };
 
   const render = (): void => {
     const { ctx: c, width, height } = surface;
+
+    // 1. Background + mode-aware dot grid
     c.fillStyle = theme.canvasBg;
     c.fillRect(0, 0, width, height);
-    drawLabel(c, 'Prism Breaker — Ready for Phase 1', width / 2, height / 2, {
-      color: theme.inkMuted,
-      fontSize: 16,
-      align: 'center',
-      baseline: 'middle',
-    });
+    renderDotGrid(c, width, height);
+
+    // 2. Transform into logical playfield
+    c.save();
+    c.translate(view.offsetX, view.offsetY);
+    c.scale(view.scale, view.scale);
+
+    // Apply FX screen shake inside playfield
+    fx.shake.apply(c);
+
+    // Arena frame
+    c.save();
+    drawRoundedRect(c, 0, 0, ARENA_WIDTH, ARENA_HEIGHT, 12);
+    c.fillStyle = theme.surface;
+    c.globalAlpha = theme.mode === 'light' ? 0.35 : 0.24;
+    c.fill();
+    c.globalAlpha = 1;
+    c.lineWidth = 1.5;
+    c.strokeStyle = theme.border;
+    c.stroke();
+    c.restore();
+
+    // Subtle danger baseline along the bottom
+    c.save();
+    c.strokeStyle = theme.danger;
+    c.globalAlpha = theme.mode === 'light' ? 0.28 : 0.22;
+    c.lineWidth = 2;
+    c.setLineDash([6, 6]);
+    c.beginPath();
+    c.moveTo(14, ARENA_HEIGHT - 2);
+    c.lineTo(ARENA_WIDTH - 14, ARENA_HEIGHT - 2);
+    c.stroke();
+    c.restore();
+
+    // Bricks
+    for (const brick of state.bricks) {
+      renderBrick(c, brick);
+    }
+
+    // Lasers
+    if (state.lasers.length > 0) {
+      c.save();
+      c.fillStyle = theme.danger;
+      for (const bolt of state.lasers) {
+        drawRoundedRect(
+          c,
+          bolt.x - bolt.width / 2,
+          bolt.y,
+          bolt.width,
+          bolt.height,
+          2
+        );
+        c.fill();
+      }
+      c.restore();
+    }
+
+    // Power-up capsules
+    for (const cap of state.capsules) {
+      renderCapsule(c, cap);
+    }
+
+    // Paddle
+    renderPaddle(c);
+
+    // Balls
+    for (const ball of state.balls) {
+      renderBall(c, ball);
+    }
+
+    // FxSystem (particles, shockwaves, floating texts)
+    fx.render(c);
+
+    // Wave banner
+    if (waveBannerTimer > 0 && !state.gameOver) {
+      const alpha = Math.min(1, waveBannerTimer / 0.45);
+      drawLabel(c, waveBannerText, ARENA_WIDTH / 2, ARENA_HEIGHT * 0.56, {
+        color: theme.inkMuted,
+        fontSize: 13,
+        fontWeight: '800',
+        align: 'center',
+        baseline: 'middle',
+        mono: true,
+        alpha: alpha * 0.85,
+      });
+    }
+
+    // Fading diegetic onboarding hint before first launch
+    if (hintAlpha > 0.01 && !state.gameOver) {
+      drawLabel(
+        c,
+        'Move Mouse or A / D to steer · Click or Space to launch',
+        ARENA_WIDTH / 2,
+        ARENA_HEIGHT * 0.72,
+        {
+          color: theme.inkMuted,
+          fontSize: 14,
+          fontWeight: '600',
+          align: 'center',
+          baseline: 'middle',
+          alpha: hintAlpha,
+        }
+      );
+    }
+
+    c.restore();
   };
 
+  // =========================================================================
+  // Main Game Loop
+  // =========================================================================
+  const loop = createGameLoop((rawDt) => {
+    if (destroyed || shellPaused) return;
+
+    animClock += rawDt;
+    const simDt = fx.update(rawDt);
+
+    if (waveBannerTimer > 0) {
+      waveBannerTimer = Math.max(0, waveBannerTimer - rawDt);
+    }
+
+    if (state.hasStarted && hintAlpha > 0) {
+      hintAlpha = Math.max(0, hintAlpha - rawDt * 2.2);
+    }
+
+    if (!state.gameOver) {
+      // Keyboard paddle steering
+      const dir = (keyRight ? 1 : 0) - (keyLeft ? 1 : 0);
+      if (dir !== 0) {
+        movePaddleTo(state, state.paddle.x + dir * PADDLE_KEY_SPEED * simDt);
+        // Subtle aim tilt when steering with keyboard before launch
+        if (state.balls.some((b) => b.stuckToPaddle)) {
+          setLaunchAngle(state, state.launchAngle + dir * 1.15 * simDt);
+        }
+      } else if (
+        lastPointerArenaX === null &&
+        state.balls.some((b) => b.stuckToPaddle)
+      ) {
+        // Gentle idle aim sweep until player aims
+        setLaunchAngle(state, Math.sin(animClock * 1.45) * 0.52);
+      }
+
+      // Hold-to-fire convenience when Laser Pulse is active
+      if ((pointerDown || spaceHeld) && state.powerUps.laser > 0 && state.hasStarted) {
+        const laserEv = fireLaserPulse(state);
+        if (laserEv) handleEvents([laserEv]);
+      }
+
+      const events = stepGame(state, simDt);
+      if (events.length > 0) {
+        handleEvents(events);
+      }
+    }
+
+    syncScoreHud();
+    syncFloatingHud();
+    render();
+  });
+
+  syncScoreHud(true);
+  syncFloatingHud(true);
   render();
+  loop.start();
 
   return {
-    pause() {},
-    resume() {},
+    pause() {
+      if (shellPaused) return;
+      shellPaused = true;
+      keyLeft = false;
+      keyRight = false;
+      pointerDown = false;
+      spaceHeld = false;
+      loop.stop();
+    },
+    resume() {
+      if (!shellPaused || destroyed) return;
+      shellPaused = false;
+      loop.start();
+    },
     restart() {
+      resetGame();
       render();
     },
     resize(w, h) {
       surface.resize(w, h);
+      computeViewport();
       render();
     },
     onThemeChange(next) {
@@ -34,6 +1021,17 @@ export function createGame(ctx: GameContext): GameInstance {
       render();
     },
     destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      loop.stop();
+      surface.canvas.removeEventListener('pointermove', onPointerMove);
+      surface.canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      retryBtn.removeEventListener('click', onRetryClick);
+      hudWrap.remove();
+      overlayEl.remove();
       surface.destroy();
     },
   };

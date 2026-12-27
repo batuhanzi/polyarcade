@@ -1,0 +1,442 @@
+/**
+ * Orbit Miner — Pure Economy, Upgrade, Prestige & Offline Progress Engine.
+ * Zero DOM/Canvas dependencies so all formulas are deterministic and unit-tested.
+ */
+
+export type UpgradeKey =
+  | 'drones'
+  | 'beamPower'
+  | 'thrusterSpeed'
+  | 'cargoBay'
+  | 'cometScanner';
+
+export interface MinerUpgrades {
+  /** Total drone count (starts at 1; up to 16 visible + fleet tier scaling above 16) */
+  drones: number;
+  beamPower: number;
+  thrusterSpeed: number;
+  cargoBay: number;
+  cometScanner: number;
+}
+
+export interface OrbitMinerSaveState {
+  version: 1;
+  crystals: number;
+  sectorCrystalsEarned: number;
+  totalCrystalsEarned: number;
+  sector: number;
+  upgrades: MinerUpgrades;
+  peakRate: number;
+  cometsCaught: number;
+  savedAtMs: number;
+}
+
+export interface OfflineGainResult {
+  elapsedSec: number;
+  gained: number;
+  clamped: boolean;
+}
+
+export interface SectorJumpPreview {
+  canJump: boolean;
+  currentSector: number;
+  nextSector: number;
+  currentMultiplier: number;
+  nextMultiplier: number;
+  threshold: number;
+  earnedInSector: number;
+  progress: number;
+}
+
+export interface FleetMetrics {
+  visibleDrones: number;
+  fleetTier: number;
+  fleetTierMultiplier: number;
+  beamPower: number;
+  flightSpeed: number;
+  cargoCapacity: number;
+  roundTripSec: number;
+  mineTimeSec: number;
+  cycleTimeSec: number;
+  perDroneRate: number;
+  sectorMultiplier: number;
+  totalRate: number;
+}
+
+export const MAX_VISIBLE_DRONES = 16;
+export const MAX_OFFLINE_SECONDS = 28800; // 8 hours strict cap
+export const MIN_OFFLINE_TOAST_SECONDS = 10;
+export const NOMINAL_ORBIT_RADIUS = 190; // Reference px radius for analytical cycle math
+export const UNLOAD_PAUSE_SEC = 0.25;
+
+export const UPGRADE_BASE_COSTS: Readonly<Record<UpgradeKey, number>> = {
+  drones: 15,
+  beamPower: 20,
+  thrusterSpeed: 25,
+  cargoBay: 30,
+  cometScanner: 45,
+};
+
+export const UPGRADE_COST_GROWTH: Readonly<Record<UpgradeKey, number>> = {
+  drones: 1.42,
+  beamPower: 1.48,
+  thrusterSpeed: 1.5,
+  cargoBay: 1.52,
+  cometScanner: 1.58,
+};
+
+const COMPACT_TIERS: readonly [number, string][] = [
+  [1e18, 'Qi'],
+  [1e15, 'Qa'],
+  [1e12, 'T'],
+  [1e9, 'B'],
+  [1e6, 'M'],
+  [1e3, 'K'],
+];
+
+export function createInitialUpgrades(): MinerUpgrades {
+  return {
+    drones: 1,
+    beamPower: 0,
+    thrusterSpeed: 0,
+    cargoBay: 0,
+    cometScanner: 0,
+  };
+}
+
+export function createInitialSaveState(nowMs: number = Date.now()): OrbitMinerSaveState {
+  const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? nowMs : 0;
+  return {
+    version: 1,
+    crystals: 0,
+    sectorCrystalsEarned: 0,
+    totalCrystalsEarned: 0,
+    sector: 1,
+    upgrades: createInitialUpgrades(),
+    peakRate: 0,
+    cometsCaught: 0,
+    savedAtMs: safeNow,
+  };
+}
+
+function safeNonNeg(v: unknown, fallback = 0): number {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return fallback;
+  return v;
+}
+
+function safeInt(v: unknown, min: number, fallback: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.max(min, Math.floor(v));
+}
+
+export function sanitizeSaveState(
+  raw: unknown,
+  nowMs: number = Date.now()
+): OrbitMinerSaveState {
+  const fresh = createInitialSaveState(nowMs);
+  if (!raw || typeof raw !== 'object') return fresh;
+
+  const r = raw as Partial<OrbitMinerSaveState>;
+  const rawUp = (r.upgrades && typeof r.upgrades === 'object'
+    ? r.upgrades
+    : {}) as Partial<MinerUpgrades>;
+
+  const state: OrbitMinerSaveState = {
+    version: 1,
+    crystals: safeNonNeg(r.crystals, 0),
+    sectorCrystalsEarned: safeNonNeg(r.sectorCrystalsEarned, 0),
+    totalCrystalsEarned: safeNonNeg(r.totalCrystalsEarned, 0),
+    sector: safeInt(r.sector, 1, 1),
+    upgrades: {
+      drones: safeInt(rawUp.drones, 1, 1),
+      beamPower: safeInt(rawUp.beamPower, 0, 0),
+      thrusterSpeed: safeInt(rawUp.thrusterSpeed, 0, 0),
+      cargoBay: safeInt(rawUp.cargoBay, 0, 0),
+      cometScanner: safeInt(rawUp.cometScanner, 0, 0),
+    },
+    peakRate: safeNonNeg(r.peakRate, 0),
+    cometsCaught: safeInt(r.cometsCaught, 0, 0),
+    savedAtMs: safeNonNeg(r.savedAtMs, fresh.savedAtMs),
+  };
+
+  if (state.totalCrystalsEarned < state.sectorCrystalsEarned) {
+    state.totalCrystalsEarned = state.sectorCrystalsEarned;
+  }
+
+  return state;
+}
+
+/**
+ * Cost to buy the next level of an upgrade.
+ * Note: `drones` starts at level 1 (so buying drone #2 uses exponent 0).
+ */
+export function getUpgradeCost(key: UpgradeKey, currentLevel: number): number {
+  if (!Number.isFinite(currentLevel)) return UPGRADE_BASE_COSTS[key];
+  const base = UPGRADE_BASE_COSTS[key];
+  const growth = UPGRADE_COST_GROWTH[key];
+  const exp = key === 'drones' ? Math.max(0, Math.floor(currentLevel) - 1) : Math.max(0, Math.floor(currentLevel));
+  const raw = base * Math.pow(growth, exp);
+  if (!Number.isFinite(raw)) return Number.MAX_SAFE_INTEGER;
+  return Math.floor(raw);
+}
+
+/** Fleet tier increases every 16 drones (1..16 = Tier 1, 17..32 = Tier 2, etc.) */
+export function getFleetTier(droneCount: number): number {
+  const safe = safeInt(droneCount, 1, 1);
+  return Math.floor((safe - 1) / MAX_VISIBLE_DRONES) + 1;
+}
+
+export function getVisibleDroneCount(droneCount: number): number {
+  const safe = safeInt(droneCount, 1, 1);
+  return Math.min(MAX_VISIBLE_DRONES, safe);
+}
+
+export function getFleetTierMultiplier(droneCount: number): number {
+  const tier = getFleetTier(droneCount);
+  return Math.pow(1.25, tier - 1);
+}
+
+export function getBeamPower(level: number): number {
+  const lv = safeInt(level, 0, 0);
+  return 2.5 * Math.pow(1.38, lv);
+}
+
+export function getFlightSpeed(level: number): number {
+  const lv = safeInt(level, 0, 0);
+  return 135 * Math.pow(1.16, lv);
+}
+
+export function getCargoCapacity(level: number): number {
+  const lv = safeInt(level, 0, 0);
+  return 8 * Math.pow(1.45, lv);
+}
+
+export function getCometSpawnInterval(level: number): number {
+  const lv = safeInt(level, 0, 0);
+  return Math.max(5.5, 18 * Math.pow(0.88, lv));
+}
+
+export function getCometValueMultiplier(level: number): number {
+  const lv = safeInt(level, 0, 0);
+  return 1 + 0.45 * lv;
+}
+
+/** Permanent sector prestige multiplier: Sector 1 = 1x, Sector 2 = 2.2x, Sector 3 = 4.84x... */
+export function getSectorMultiplier(sector: number): number {
+  const s = safeInt(sector, 1, 1);
+  return Math.pow(2.2, s - 1);
+}
+
+/** Crystals required in the current sector to unlock Sector Jump */
+export function getSectorJumpThreshold(sector: number): number {
+  const s = safeInt(sector, 1, 1);
+  const raw = 400 * Math.pow(4.5, s - 1);
+  if (!Number.isFinite(raw)) return Number.MAX_SAFE_INTEGER;
+  return Math.floor(raw);
+}
+
+/**
+ * Full analytical breakdown of autonomous drone fleet steady-state throughput.
+ */
+export function computeFleetMetrics(state: OrbitMinerSaveState): FleetMetrics {
+  const drones = safeInt(state.upgrades.drones, 1, 1);
+  const visibleDrones = getVisibleDroneCount(drones);
+  const fleetTier = getFleetTier(drones);
+  const fleetTierMultiplier = getFleetTierMultiplier(drones);
+  const beamPower = getBeamPower(state.upgrades.beamPower);
+  const flightSpeed = getFlightSpeed(state.upgrades.thrusterSpeed);
+  const cargoCapacity = getCargoCapacity(state.upgrades.cargoBay);
+  const sectorMultiplier = getSectorMultiplier(state.sector);
+
+  const roundTripSec = (2 * NOMINAL_ORBIT_RADIUS) / flightSpeed;
+  const mineTimeSec = cargoCapacity / beamPower;
+  const cycleTimeSec = roundTripSec + mineTimeSec + UNLOAD_PAUSE_SEC;
+  const perDroneRate = cycleTimeSec > 0 ? cargoCapacity / cycleTimeSec : 0;
+  const rawTotal = perDroneRate * drones * fleetTierMultiplier * sectorMultiplier;
+  const totalRate = Number.isFinite(rawTotal) && rawTotal >= 0 ? rawTotal : 0;
+
+  return {
+    visibleDrones,
+    fleetTier,
+    fleetTierMultiplier,
+    beamPower,
+    flightSpeed,
+    cargoCapacity,
+    roundTripSec,
+    mineTimeSec,
+    cycleTimeSec,
+    perDroneRate,
+    sectorMultiplier,
+    totalRate,
+  };
+}
+
+/**
+ * Analytical steady-state crystal harvest rate (crystals / second).
+ */
+export function computeSteadyStateRate(state: OrbitMinerSaveState): number {
+  return computeFleetMetrics(state).totalRate;
+}
+
+/**
+ * Reward for intercepting a golden comet. Scales with steady-state rate and Comet Scanner level.
+ */
+export function computeCometReward(state: OrbitMinerSaveState): number {
+  const rate = computeSteadyStateRate(state);
+  const scannerMult = getCometValueMultiplier(state.upgrades.cometScanner);
+  const base = Math.max(12 * getSectorMultiplier(state.sector), rate * 14);
+  const reward = base * scannerMult;
+  return Number.isFinite(reward) && reward > 0 ? Math.round(reward) : 12;
+}
+
+/**
+ * Analytical offline crystal gain, strictly clamped to [0, 28800] seconds (8 hours max),
+ * with full NaN / Infinity / negative guards. Never frame-simulates elapsed time.
+ */
+export function computeOfflineGain(
+  savedAtMs: number,
+  nowMs: number,
+  ratePerSec: number
+): OfflineGainResult {
+  if (
+    !Number.isFinite(savedAtMs) ||
+    !Number.isFinite(nowMs) ||
+    !Number.isFinite(ratePerSec) ||
+    ratePerSec <= 0
+  ) {
+    return { elapsedSec: 0, gained: 0, clamped: false };
+  }
+
+  const rawSec = (nowMs - savedAtMs) / 1000;
+  if (!Number.isFinite(rawSec) || rawSec <= 0) {
+    return { elapsedSec: 0, gained: 0, clamped: false };
+  }
+
+  const clamped = rawSec > MAX_OFFLINE_SECONDS;
+  const elapsedSec = clamped ? MAX_OFFLINE_SECONDS : rawSec;
+  const gained = elapsedSec * ratePerSec;
+
+  if (!Number.isFinite(gained) || gained <= 0) {
+    return { elapsedSec: 0, gained: 0, clamped: false };
+  }
+
+  return { elapsedSec, gained, clamped };
+}
+
+/**
+ * Live preview for Sector Jump prestige button and modal.
+ */
+export function getSectorJumpPreview(state: OrbitMinerSaveState): SectorJumpPreview {
+  const currentSector = safeInt(state.sector, 1, 1);
+  const nextSector = currentSector + 1;
+  const currentMultiplier = getSectorMultiplier(currentSector);
+  const nextMultiplier = getSectorMultiplier(nextSector);
+  const threshold = getSectorJumpThreshold(currentSector);
+  const earnedInSector = safeNonNeg(state.sectorCrystalsEarned, 0);
+  const progress = threshold > 0 ? Math.min(1, earnedInSector / threshold) : 1;
+
+  return {
+    canJump: earnedInSector >= threshold,
+    currentSector,
+    nextSector,
+    currentMultiplier,
+    nextMultiplier,
+    threshold,
+    earnedInSector,
+    progress,
+  };
+}
+
+/**
+ * Attempts to buy 1 level of `key`. Mutates `state` in place and returns true if purchased.
+ */
+export function purchaseUpgrade(state: OrbitMinerSaveState, key: UpgradeKey): boolean {
+  const cost = getUpgradeCost(key, state.upgrades[key]);
+  if (!Number.isFinite(cost) || state.crystals < cost) return false;
+  state.crystals = Math.max(0, state.crystals - cost);
+  state.upgrades[key] += 1;
+  const rate = computeSteadyStateRate(state);
+  if (rate > state.peakRate) {
+    state.peakRate = rate;
+  }
+  return true;
+}
+
+/**
+ * Executes a Sector Jump prestige if eligible. Returns true on success.
+ */
+export function executeSectorJump(
+  state: OrbitMinerSaveState,
+  nowMs: number = Date.now()
+): boolean {
+  const preview = getSectorJumpPreview(state);
+  if (!preview.canJump) return false;
+
+  state.sector = preview.nextSector;
+  state.crystals = 0;
+  state.sectorCrystalsEarned = 0;
+  state.upgrades = createInitialUpgrades();
+  state.savedAtMs = Number.isFinite(nowMs) ? nowMs : state.savedAtMs;
+
+  const rate = computeSteadyStateRate(state);
+  if (rate > state.peakRate) {
+    state.peakRate = rate;
+  }
+  return true;
+}
+
+/**
+ * Resets only the current sector (keeps sector number, multiplier, lifetime stats & peakRate).
+ */
+export function resetCurrentSector(
+  state: OrbitMinerSaveState,
+  nowMs: number = Date.now()
+): void {
+  state.crystals = 0;
+  state.sectorCrystalsEarned = 0;
+  state.upgrades = createInitialUpgrades();
+  state.savedAtMs = Number.isFinite(nowMs) ? nowMs : state.savedAtMs;
+}
+
+export function formatCompactNumber(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+  if (abs >= 1e21) {
+    return `${sign}${abs.toExponential(1).replace('+', '')}`;
+  }
+  for (const [threshold, suffix] of COMPACT_TIERS) {
+    if (abs >= threshold) {
+      return `${sign}${(abs / threshold).toFixed(1)}${suffix}`;
+    }
+  }
+  if (abs >= 100) return `${sign}${Math.floor(abs).toLocaleString('en-US')}`;
+  if (abs >= 10) return `${sign}${Math.floor(abs)}`;
+  return `${sign}${abs % 1 === 0 ? abs.toFixed(0) : abs.toFixed(1)}`;
+}
+
+export function formatCompactRateLocal(value: number): string {
+  if (!Number.isFinite(value)) return '0/s';
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+  if (abs >= 1e21) {
+    return `${sign}${abs.toExponential(1).replace('+', '')}/s`;
+  }
+  for (const [threshold, suffix] of COMPACT_TIERS) {
+    if (abs >= threshold) {
+      return `${sign}${(abs / threshold).toFixed(1)}${suffix}/s`;
+    }
+  }
+  return `${sign}${abs % 1 === 0 ? abs.toFixed(0) : abs.toFixed(1)}/s`;
+}
+
+export function formatElapsedDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
+  const total = Math.floor(seconds);
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${secs}s`;
+  return `${secs}s`;
+}
