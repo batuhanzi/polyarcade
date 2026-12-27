@@ -1,0 +1,22 @@
+{
+  "name": "polyarcade",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PolyArcade — Minimalist 2D Geometric Browser Arcade Portal",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "matter-js": "^0.20.0"
+  },
+  "devDependencies": {
+    "@types/matter-js": "^0.19.7",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.9"
+  }
+}
