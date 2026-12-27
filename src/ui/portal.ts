@@ -1,21 +1,16 @@
 import { audio } from '../core/audio';
-import { formatBestWithUnit, GAMES } from '../core/registry';
+import { CANONICAL_GENRES, formatBestWithUnit, GAMES } from '../core/registry';
 import { storage } from '../core/storage';
 import { themeManager } from '../core/theme';
-import type { GameGenre } from '../core/types';
+import type { GameGenre, GameMeta } from '../core/types';
 
 export interface PortalOptions {
   onPlay: (gameId: string) => void;
 }
 
-const GENRES: readonly ('All' | GameGenre)[] = [
-  'All',
-  'Arcade',
-  'Physics',
-  'Puzzle',
-  'Card',
-  'Idle',
-];
+type ViewMode = 'grid' | 'genre';
+
+const GENRES: readonly ('All' | GameGenre)[] = ['All', ...CANONICAL_GENRES];
 
 const LOGO_SVG = `<svg class="portal-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">
   <rect width="64" height="64" rx="14" fill="var(--surface)"/>
@@ -53,6 +48,22 @@ const SURPRISE_SVG = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stro
   <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/>
 </svg>`;
 
+const SEARCH_SVG = `<svg class="portal-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <circle cx="11" cy="11" r="7"/>
+  <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+</svg>`;
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    target.isContentEditable
+  );
+}
+
 function pickSurpriseGameId(): string {
   const recent = storage.getRecentGameIds(GAMES.length);
   const lastPlayed = recent[0];
@@ -77,8 +88,21 @@ function pickSurpriseGameId(): string {
   return weighted[index] ?? GAMES[0].id;
 }
 
+function matchesSearch(meta: GameMeta, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    meta.title.toLowerCase().includes(q) ||
+    meta.tagline.toLowerCase().includes(q) ||
+    meta.genre.toLowerCase().includes(q) ||
+    meta.id.toLowerCase().includes(q)
+  );
+}
+
 export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void {
   let activeGenre: 'All' | GameGenre = 'All';
+  let viewPref: ViewMode = 'grid';
+  let searchQuery = '';
 
   const shell = document.createElement('div');
   shell.className = 'portal-shell';
@@ -92,7 +116,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
   const brand = document.createElement('div');
   brand.className = 'portal-brand';
-  brand.innerHTML = `${LOGO_SVG}<div><h1 class="portal-title">PolyArcade</h1><p class="portal-subtitle">Minimalist 2D Geometric Studio · 7 Self-Contained Games</p></div>`;
+  brand.innerHTML = `${LOGO_SVG}<div><h1 class="portal-title">PolyArcade</h1><p class="portal-subtitle">Minimalist 2D Geometric Studio · ${GAMES.length} Self-Contained Games</p></div>`;
 
   const controls = document.createElement('div');
   controls.className = 'portal-controls';
@@ -115,7 +139,8 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     const mode = themeManager.getMode();
     themeBtn.innerHTML = `${mode === 'dark' ? MOON_SVG : SUN_SVG}<span>${mode === 'dark' ? 'Dark Slate' : 'Daylight'}</span>`;
     themeBtn.setAttribute('aria-label', 'Toggle color theme');
-    themeBtn.title = mode === 'dark' ? 'Switch to Daylight Office theme' : 'Switch to Dark Slate theme';
+    themeBtn.title =
+      mode === 'dark' ? 'Switch to Daylight Office theme' : 'Switch to Dark Slate theme';
   };
 
   muteBtn.addEventListener('click', () => {
@@ -143,9 +168,13 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   const main = document.createElement('main');
   main.className = 'portal-main';
 
-  // Compact Sub-Header Utility Row
+  // Clean 2-Row Portal Toolbar
   const toolbar = document.createElement('div');
   toolbar.className = 'portal-toolbar';
+
+  // Row 1: Stats Pill + Search Input + Surprise Me
+  const row1 = document.createElement('div');
+  row1.className = 'portal-toolbar-row';
 
   const stats = storage.getStatsSummary(GAMES.map((g) => g.id));
   const statsPill = document.createElement('div');
@@ -153,10 +182,32 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   const bestWord = stats.bestCount === 1 ? 'Best' : 'Bests';
   statsPill.innerHTML = `<span class="portal-stats-dot" aria-hidden="true"></span><span><strong>${stats.playedCount} / ${stats.totalGames}</strong> Played · <strong>${stats.bestCount}</strong> ${bestWord}</span>`;
 
-  const filterBar = document.createElement('div');
-  filterBar.className = 'filter-bar';
-  filterBar.setAttribute('role', 'tablist');
-  filterBar.setAttribute('aria-label', 'Filter games by genre');
+  const searchWrap = document.createElement('div');
+  searchWrap.className = 'portal-search-wrap';
+  searchWrap.insertAdjacentHTML('beforeend', SEARCH_SVG);
+
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.className = 'portal-search-input';
+  searchInput.placeholder = `Search ${GAMES.length} games…`;
+  searchInput.setAttribute('aria-label', `Search ${GAMES.length} games`);
+  searchInput.autocomplete = 'off';
+  searchInput.spellcheck = false;
+
+  const searchKbd = document.createElement('kbd');
+  searchKbd.className = 'arcade-kbd portal-search-kbd';
+  searchKbd.textContent = '/';
+  searchKbd.setAttribute('aria-hidden', 'true');
+
+  const searchClearBtn = document.createElement('button');
+  searchClearBtn.type = 'button';
+  searchClearBtn.className = 'portal-search-clear';
+  searchClearBtn.textContent = '×';
+  searchClearBtn.setAttribute('aria-label', 'Clear search');
+  searchClearBtn.title = 'Clear search (Esc)';
+  searchClearBtn.hidden = true;
+
+  searchWrap.append(searchInput, searchKbd, searchClearBtn);
 
   const surpriseBtn = document.createElement('button');
   surpriseBtn.type = 'button';
@@ -169,14 +220,149 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     opts.onPlay(pickSurpriseGameId());
   });
 
-  toolbar.append(statsPill, filterBar, surpriseBtn);
+  row1.append(statsPill, searchWrap, surpriseBtn);
 
-  const grid = document.createElement('section');
-  grid.className = 'catalog-grid';
-  grid.setAttribute('aria-label', 'Game catalog');
+  // Row 2: 6 Genre Pills + Grid | By Genre Segmented Toggle
+  const row2 = document.createElement('div');
+  row2.className = 'portal-toolbar-row';
+
+  const filterBar = document.createElement('div');
+  filterBar.className = 'filter-bar';
+  filterBar.setAttribute('role', 'tablist');
+  filterBar.setAttribute('aria-label', 'Filter games by genre');
+
+  const viewToggle = document.createElement('div');
+  viewToggle.className = 'portal-view-toggle';
+  viewToggle.setAttribute('role', 'group');
+  viewToggle.setAttribute('aria-label', 'Catalog layout mode');
+
+  const gridViewBtn = document.createElement('button');
+  gridViewBtn.type = 'button';
+  gridViewBtn.className = 'portal-view-btn';
+  gridViewBtn.textContent = 'Grid';
+
+  const genreViewBtn = document.createElement('button');
+  genreViewBtn.type = 'button';
+  genreViewBtn.className = 'portal-view-btn';
+  genreViewBtn.textContent = 'By Genre';
+
+  viewToggle.append(gridViewBtn, genreViewBtn);
+  row2.append(filterBar, viewToggle);
+  toolbar.append(row1, row2);
+
+  // Catalog Host (holds either 3-col Grid, By Genre Shelves, or Empty Search Card)
+  const catalogHost = document.createElement('div');
+  catalogHost.setAttribute('aria-label', 'Game catalog');
 
   const recentIds = storage.getRecentGameIds(GAMES.length);
   const mostRecentId = recentIds[0] ?? null;
+
+  const isViewToggleDisabled = (): boolean =>
+    activeGenre !== 'All' || searchQuery.trim().length > 0;
+
+  const syncSearchUI = (): void => {
+    const hasQuery = searchQuery.length > 0;
+    searchKbd.hidden = hasQuery;
+    searchClearBtn.hidden = !hasQuery;
+  };
+
+  const syncViewToggle = (): void => {
+    const disabled = isViewToggleDisabled();
+    const effectiveMode: ViewMode = disabled ? 'grid' : viewPref;
+
+    viewToggle.classList.toggle('is-disabled', disabled);
+    gridViewBtn.disabled = disabled;
+    genreViewBtn.disabled = disabled;
+
+    gridViewBtn.classList.toggle('is-active', effectiveMode === 'grid');
+    genreViewBtn.classList.toggle('is-active', effectiveMode === 'genre');
+    gridViewBtn.setAttribute('aria-pressed', String(effectiveMode === 'grid'));
+    genreViewBtn.setAttribute('aria-pressed', String(effectiveMode === 'genre'));
+  };
+
+  const buildGameCard = (meta: GameMeta): HTMLElement => {
+    const card = document.createElement('article');
+    card.className = 'game-card';
+    card.style.setProperty('--card-accent', meta.accentColor);
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.setAttribute('aria-label', `Play ${meta.title}`);
+
+    const thumb = document.createElement('div');
+    thumb.className = 'game-card-thumb';
+    thumb.innerHTML = meta.thumbnailSvg;
+
+    const isRecent = mostRecentId === meta.id;
+    const topLeftText = isRecent ? 'Recent' : meta.sessionLength;
+    if (topLeftText) {
+      const sessionTag = document.createElement('span');
+      sessionTag.className = `game-card-session${isRecent ? ' is-recent' : ''}`;
+      sessionTag.textContent = topLeftText;
+      thumb.append(sessionTag);
+    }
+
+    const genreTag = document.createElement('span');
+    genreTag.className = 'game-card-genre';
+    genreTag.textContent = meta.genre;
+    thumb.append(genreTag);
+
+    const body = document.createElement('div');
+    body.className = 'game-card-body';
+
+    const title = document.createElement('h2');
+    title.className = 'game-card-title';
+    title.textContent = meta.title;
+
+    const tagline = document.createElement('p');
+    tagline.className = 'game-card-tagline';
+    tagline.textContent = meta.tagline;
+
+    const footer = document.createElement('div');
+    footer.className = 'game-card-footer';
+
+    const bestWrap = document.createElement('div');
+    bestWrap.className = 'game-card-best';
+
+    const bestLabel = document.createElement('span');
+    bestLabel.className = 'game-card-best-label';
+    bestLabel.textContent = 'BEST';
+
+    const bestValue = document.createElement('span');
+    bestValue.className = 'game-card-best-value';
+    bestValue.textContent = formatBestWithUnit(meta, storage.getBest(meta.id));
+
+    bestWrap.append(bestLabel, bestValue);
+
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'arcade-btn arcade-btn-primary arcade-btn-sm';
+    playBtn.textContent = 'Play →';
+    playBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      playBtn.blur();
+      audio.playClick();
+      opts.onPlay(meta.id);
+    });
+
+    footer.append(bestWrap, playBtn);
+    body.append(title, tagline, footer);
+    card.append(thumb, body);
+
+    card.addEventListener('click', () => {
+      audio.playClick();
+      opts.onPlay(meta.id);
+    });
+
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        audio.playClick();
+        opts.onPlay(meta.id);
+      }
+    });
+
+    return card;
+  };
 
   const renderFilters = (): void => {
     filterBar.replaceChildren();
@@ -196,110 +382,191 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
         activeGenre = genre;
         audio.playClick();
         renderFilters();
-        renderGrid();
+        syncViewToggle();
+        renderCatalog();
       });
       filterBar.append(pill);
     }
   };
 
-  const renderGrid = (): void => {
-    grid.replaceChildren();
-    const isAll = activeGenre === 'All';
-    grid.className = isAll
-      ? 'catalog-grid catalog-grid--bento'
-      : 'catalog-grid catalog-grid--filtered';
-
-    const list = isAll ? GAMES : GAMES.filter((g) => g.genre === activeGenre);
-
-    for (const meta of list) {
-      const card = document.createElement('article');
-      card.className = 'game-card';
-      card.style.setProperty('--card-accent', meta.accentColor);
-      card.tabIndex = 0;
-      card.setAttribute('role', 'button');
-      card.setAttribute('aria-label', `Play ${meta.title}`);
-
-      const thumb = document.createElement('div');
-      thumb.className = 'game-card-thumb';
-      thumb.innerHTML = meta.thumbnailSvg;
-
-      // Max 2 corner badges on thumb: top-left Recent/Session + top-right Genre
-      const isRecent = mostRecentId === meta.id;
-      const topLeftText = isRecent ? 'Recent' : meta.sessionLength;
-      if (topLeftText) {
-        const sessionTag = document.createElement('span');
-        sessionTag.className = `game-card-session${isRecent ? ' is-recent' : ''}`;
-        sessionTag.textContent = topLeftText;
-        thumb.append(sessionTag);
-      }
-
-      const genreTag = document.createElement('span');
-      genreTag.className = 'game-card-genre';
-      genreTag.textContent = meta.genre;
-      thumb.append(genreTag);
-
-      const body = document.createElement('div');
-      body.className = 'game-card-body';
-
-      const title = document.createElement('h2');
-      title.className = 'game-card-title';
-      title.textContent = meta.title;
-
-      const tagline = document.createElement('p');
-      tagline.className = 'game-card-tagline';
-      tagline.textContent = meta.tagline;
-
-      const footer = document.createElement('div');
-      footer.className = 'game-card-footer';
-
-      const bestWrap = document.createElement('div');
-      bestWrap.className = 'game-card-best';
-
-      const bestLabel = document.createElement('span');
-      bestLabel.className = 'game-card-best-label';
-      bestLabel.textContent = 'BEST';
-
-      const bestValue = document.createElement('span');
-      bestValue.className = 'game-card-best-value';
-      bestValue.textContent = formatBestWithUnit(meta, storage.getBest(meta.id));
-
-      bestWrap.append(bestLabel, bestValue);
-
-      const playBtn = document.createElement('button');
-      playBtn.type = 'button';
-      playBtn.className = 'arcade-btn arcade-btn-primary arcade-btn-sm';
-      playBtn.textContent = 'Play →';
-      playBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        playBtn.blur();
-        audio.playClick();
-        opts.onPlay(meta.id);
-      });
-
-      footer.append(bestWrap, playBtn);
-      body.append(title, tagline, footer);
-      card.append(thumb, body);
-
-      card.addEventListener('click', () => {
-        audio.playClick();
-        opts.onPlay(meta.id);
-      });
-
-      card.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          audio.playClick();
-          opts.onPlay(meta.id);
-        }
-      });
-
-      grid.append(card);
+  const clearSearch = (shouldBlur = false): void => {
+    searchQuery = '';
+    searchInput.value = '';
+    syncSearchUI();
+    syncViewToggle();
+    renderCatalog();
+    if (shouldBlur) {
+      searchInput.blur();
     }
   };
 
+  const renderCatalog = (): void => {
+    catalogHost.replaceChildren();
+    const trimmed = searchQuery.trim();
+    const baseList =
+      activeGenre === 'All'
+        ? GAMES
+        : GAMES.filter((g) => g.genre === activeGenre);
+    const list = trimmed ? baseList.filter((g) => matchesSearch(g, trimmed)) : baseList;
+
+    if (list.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'portal-empty-state';
+
+      const emptyTitle = document.createElement('h2');
+      emptyTitle.className = 'portal-empty-title';
+      emptyTitle.textContent = `No games match "${trimmed}"`;
+
+      const emptyDesc = document.createElement('p');
+      emptyDesc.className = 'portal-empty-desc';
+      emptyDesc.textContent =
+        'Try another title, genre, or keyword — or jump straight into a random game.';
+
+      const actions = document.createElement('div');
+      actions.className = 'portal-empty-actions';
+
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'arcade-btn arcade-btn-primary arcade-btn-sm';
+      clearBtn.textContent = 'Clear search';
+      clearBtn.addEventListener('click', () => {
+        clearBtn.blur();
+        audio.playClick();
+        clearSearch(false);
+      });
+
+      const emptySurpriseBtn = document.createElement('button');
+      emptySurpriseBtn.type = 'button';
+      emptySurpriseBtn.className = 'arcade-btn arcade-btn-sm';
+      emptySurpriseBtn.textContent = 'Surprise Me';
+      emptySurpriseBtn.addEventListener('click', () => {
+        emptySurpriseBtn.blur();
+        audio.playClick();
+        opts.onPlay(pickSurpriseGameId());
+      });
+
+      actions.append(clearBtn, emptySurpriseBtn);
+      empty.append(emptyTitle, emptyDesc, actions);
+      catalogHost.append(empty);
+      return;
+    }
+
+    const effectiveMode: ViewMode = isViewToggleDisabled() ? 'grid' : viewPref;
+
+    if (effectiveMode === 'genre') {
+      const shelves = document.createElement('div');
+      shelves.className = 'catalog-shelves';
+
+      for (const genre of CANONICAL_GENRES) {
+        const items = list.filter((g) => g.genre === genre);
+        if (items.length === 0) continue;
+
+        const shelf = document.createElement('section');
+        shelf.className = 'genre-shelf';
+        shelf.setAttribute('aria-label', `${genre} games`);
+
+        const shelfHeader = document.createElement('div');
+        shelfHeader.className = 'genre-shelf-header';
+
+        const shelfTitle = document.createElement('h2');
+        shelfTitle.className = 'genre-shelf-title';
+        shelfTitle.textContent = genre;
+
+        const shelfCount = document.createElement('span');
+        shelfCount.className = 'genre-shelf-count';
+        shelfCount.textContent = String(items.length);
+
+        const shelfRule = document.createElement('span');
+        shelfRule.className = 'genre-shelf-rule';
+        shelfRule.setAttribute('aria-hidden', 'true');
+
+        shelfHeader.append(shelfTitle, shelfCount, shelfRule);
+
+        const shelfGrid = document.createElement('div');
+        shelfGrid.className = 'catalog-grid';
+        for (const meta of items) {
+          shelfGrid.append(buildGameCard(meta));
+        }
+
+        shelf.append(shelfHeader, shelfGrid);
+        shelves.append(shelf);
+      }
+
+      catalogHost.append(shelves);
+      return;
+    }
+
+    const grid = document.createElement('section');
+    grid.className = 'catalog-grid';
+    for (const meta of list) {
+      grid.append(buildGameCard(meta));
+    }
+    catalogHost.append(grid);
+  };
+
+  // Search & View Toggle Wiring
+  searchInput.addEventListener('input', () => {
+    searchQuery = searchInput.value;
+    if (searchQuery.trim().length > 0 && activeGenre !== 'All') {
+      activeGenre = 'All';
+      renderFilters();
+    }
+    syncSearchUI();
+    syncViewToggle();
+    renderCatalog();
+  });
+
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      clearSearch(true);
+    }
+  });
+
+  searchClearBtn.addEventListener('click', () => {
+    audio.playClick();
+    clearSearch(false);
+    searchInput.focus();
+  });
+
+  gridViewBtn.addEventListener('click', () => {
+    gridViewBtn.blur();
+    if (isViewToggleDisabled() || viewPref === 'grid') return;
+    viewPref = 'grid';
+    audio.playClick();
+    syncViewToggle();
+    renderCatalog();
+  });
+
+  genreViewBtn.addEventListener('click', () => {
+    genreViewBtn.blur();
+    if (isViewToggleDisabled() || viewPref === 'genre') return;
+    viewPref = 'genre';
+    audio.playClick();
+    syncViewToggle();
+    renderCatalog();
+  });
+
+  const onWindowKeyDown = (e: KeyboardEvent): void => {
+    if (
+      e.key === '/' &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !isEditableElement(e.target)
+    ) {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    }
+  };
+  window.addEventListener('keydown', onWindowKeyDown);
+
   renderFilters();
-  renderGrid();
-  main.append(toolbar, grid);
+  syncSearchUI();
+  syncViewToggle();
+  renderCatalog();
+  main.append(toolbar, catalogHost);
 
   const footer = document.createElement('footer');
   footer.className = 'portal-footer';
@@ -313,6 +580,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   const unsubAudio = audio.onChange(syncControlLabels);
 
   return () => {
+    window.removeEventListener('keydown', onWindowKeyDown);
     unsubTheme();
     unsubAudio();
   };

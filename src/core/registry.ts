@@ -1,9 +1,35 @@
-import type { GameMeta } from './types';
+import type { GameGenre, GameMeta } from './types';
 
-function formatCompactRate(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M/s`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K/s`;
-  return `${value % 1 === 0 ? value.toFixed(0) : value.toFixed(1)}/s`;
+export const CANONICAL_GENRES: readonly GameGenre[] = [
+  'Arcade',
+  'Physics',
+  'Puzzle',
+  'Card',
+  'Idle',
+];
+
+const COMPACT_RATE_TIERS: readonly [number, string][] = [
+  [1e18, 'Qi'],
+  [1e15, 'Qa'],
+  [1e12, 'T'],
+  [1e9, 'B'],
+  [1e6, 'M'],
+  [1e3, 'K'],
+];
+
+export function formatCompactRate(value: number): string {
+  if (!Number.isFinite(value)) return '0/s';
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+  if (abs >= 1e21) {
+    return `${sign}${abs.toExponential(1).replace('+', '')}/s`;
+  }
+  for (const [threshold, suffix] of COMPACT_RATE_TIERS) {
+    if (abs >= threshold) {
+      return `${sign}${(abs / threshold).toFixed(1)}${suffix}/s`;
+    }
+  }
+  return `${sign}${abs % 1 === 0 ? abs.toFixed(0) : abs.toFixed(1)}/s`;
 }
 
 function formatInteger(value: number): string {
@@ -11,6 +37,99 @@ function formatInteger(value: number): string {
 }
 
 export const GAMES: readonly GameMeta[] = [
+  // =========================================================================
+  // ARCADE (3)
+  // =========================================================================
+  {
+    id: 'orbit-swarm',
+    title: 'Orbit Swarm',
+    genre: 'Arcade',
+    tagline: 'Endless geometric bullet-heaven survivor with auto-weapons and 3-card drafts.',
+    controls: 'WASD / Arrows to move · Toggle mouse-follow in HUD · Auto-fires weapons',
+    scoreLabel: 'Score',
+    formatScore: formatInteger,
+    accentColor: '#38bdf8',
+    sessionLength: '5+ min',
+    controlHints: [
+      { keys: 'W A S D / ↑↓←→', action: 'Pilot ship through swarm' },
+      { keys: 'Mouse Follow', action: 'Toggle one-handed steering in HUD' },
+      { keys: '1 / 2 / 3', action: 'Pick level-up upgrade card' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <circle cx="90" cy="50" r="27" stroke="#38bdf8" stroke-opacity="0.38" stroke-width="1.5" stroke-dasharray="4 4"/>
+      <g class="thumb-anim-orbit">
+        <circle cx="117" cy="50" r="4.5" fill="#22d3ee"/>
+        <circle cx="63" cy="50" r="4.5" fill="#22d3ee"/>
+        <circle cx="90" cy="23" r="3.5" fill="#38bdf8"/>
+      </g>
+      <circle class="thumb-anim-pulse" cx="90" cy="50" r="10" fill="#38bdf8" fill-opacity="0.28" stroke="#38bdf8" stroke-width="2.4"/>
+      <polygon points="36,26 48,33 36,40" fill="#fb7185" fill-opacity="0.32" stroke="#fb7185" stroke-width="1.8" stroke-linejoin="round"/>
+      <polygon points="144,62 132,69 144,76" fill="#fb7185" fill-opacity="0.32" stroke="#fb7185" stroke-width="1.8" stroke-linejoin="round"/>
+      <rect x="130" y="18" width="13" height="13" rx="2" transform="rotate(20 136 24)" fill="#fb923c" fill-opacity="0.28" stroke="#fb923c" stroke-width="1.8"/>
+      <polygon points="42,74 49,64 56,74 49,84" fill="#a78bfa" fill-opacity="0.28" stroke="#a78bfa" stroke-width="1.8"/>
+    </svg>`,
+    load: () => import('../games/orbit-swarm/index'),
+  },
+  {
+    id: 'ricochet-dash',
+    title: 'Ricochet Dash',
+    genre: 'Arcade',
+    tagline: '60-second slingshot vector dash with slow-mo aim and high-voltage target chains.',
+    controls: 'Hold & drag to aim in slow-motion · Release to dash · Chain targets for bonus time',
+    scoreLabel: 'Score',
+    formatScore: formatInteger,
+    accentColor: '#fb7185',
+    sessionLength: '60 sec',
+    controlHints: [
+      { keys: 'Hold & Drag', action: 'Slow-motion aim (1.5s cap)' },
+      { keys: 'Release', action: 'Launch high-speed ricochet dash' },
+      { keys: '×3+ Chain', action: 'Slice targets in one dash for +time' },
+      { keys: 'R / Esc', action: 'Restart run / Pause' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <polyline class="thumb-anim-dash" points="32,74 86,24 142,64" stroke="#fb7185" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 5"/>
+      <circle class="thumb-anim-ball" cx="32" cy="74" r="8.5" fill="#38bdf8" fill-opacity="0.28" stroke="#38bdf8" stroke-width="2.2"/>
+      <polygon class="thumb-anim-pulse" points="86,13 96,24 86,35 76,24" fill="#fbbf24" fill-opacity="0.28" stroke="#fbbf24" stroke-width="2"/>
+      <polygon class="thumb-anim-pulse" points="142,53 152,64 142,75 132,64" fill="#34d399" fill-opacity="0.28" stroke="#34d399" stroke-width="2"/>
+      <circle cx="114" cy="40" r="6.5" stroke="#fb7185" stroke-width="2" stroke-dasharray="3 2.5"/>
+    </svg>`,
+    load: () => import('../games/ricochet-dash/index'),
+  },
+  {
+    id: 'prism-breaker',
+    title: 'Prism Breaker',
+    genre: 'Arcade',
+    tagline: 'Shatter multi-HP geometric prism waves with multi-ball, piercing, and laser capsules.',
+    controls: 'Mouse or A/D / Arrows to steer paddle · Click or Space to launch · Catch power-ups',
+    scoreLabel: 'Score',
+    formatScore: formatInteger,
+    accentColor: '#f472b6',
+    sessionLength: '3–5 min',
+    controlHints: [
+      { keys: 'Mouse / A D', action: 'Steer curved deflector paddle' },
+      { keys: 'Click / Space', action: 'Launch ball / fire laser pulse' },
+      { keys: 'Capsules', action: 'Catch M / W / P / L power-ups' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <rect x="26" y="16" width="28" height="12" rx="3" fill="#f472b6" fill-opacity="0.3" stroke="#f472b6" stroke-width="1.8"/>
+      <rect x="60" y="16" width="28" height="12" rx="3" fill="#a78bfa" fill-opacity="0.3" stroke="#a78bfa" stroke-width="1.8"/>
+      <rect x="94" y="16" width="28" height="12" rx="3" fill="#38bdf8" fill-opacity="0.3" stroke="#38bdf8" stroke-width="1.8"/>
+      <rect x="128" y="16" width="28" height="12" rx="3" fill="#34d399" fill-opacity="0.3" stroke="#34d399" stroke-width="1.8"/>
+      <rect x="43" y="33" width="28" height="12" rx="3" fill="#fbbf24" fill-opacity="0.28" stroke="#fbbf24" stroke-width="1.8"/>
+      <rect x="111" y="33" width="28" height="12" rx="3" fill="#fb7185" fill-opacity="0.28" stroke="#fb7185" stroke-width="1.8"/>
+      <polyline class="thumb-anim-dash" points="90,78 72,56 96,35" stroke="#f472b6" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/>
+      <circle class="thumb-anim-ball" cx="72" cy="56" r="5.5" fill="currentColor" stroke="#f472b6" stroke-width="1.6"/>
+      <rect class="thumb-anim-drop" x="121" y="51" width="12" height="18" rx="6" fill="#22d3ee" fill-opacity="0.28" stroke="#22d3ee" stroke-width="1.8"/>
+      <rect x="64" y="80" width="52" height="8" rx="4" fill="#f472b6" fill-opacity="0.3" stroke="#f472b6" stroke-width="2"/>
+    </svg>`,
+    load: () => import('../games/prism-breaker/index'),
+  },
+
+  // =========================================================================
+  // PHYSICS (3)
+  // =========================================================================
   {
     id: 'vector-putt',
     title: 'Vector Putt',
@@ -68,36 +187,128 @@ export const GAMES: readonly GameMeta[] = [
     load: () => import('../games/geo-merge/index'),
   },
   {
-    id: 'orbit-swarm',
-    title: 'Orbit Swarm',
-    genre: 'Arcade',
-    tagline: 'Endless geometric bullet-heaven survivor with auto-weapons and 3-card drafts.',
-    controls: 'WASD / Arrows to move · Toggle mouse-follow in HUD · Auto-fires weapons',
-    scoreLabel: 'Score',
-    formatScore: formatInteger,
-    accentColor: '#38bdf8',
-    sessionLength: '5+ min',
+    id: 'gravity-flip',
+    title: 'Gravity Flip',
+    genre: 'Physics',
+    tagline: 'Invert gravity through 12 precision chambers and race your personal-best ghost.',
+    controls: 'A/D or Arrows to run · Space / W / Click to invert gravity · R to retry chamber',
+    scoreLabel: 'Time',
+    lowerIsBetter: true,
+    formatScore: (s) => `${s.toFixed(1)}s`,
+    accentColor: '#22d3ee',
+    sessionLength: '2–5 min',
     controlHints: [
-      { keys: 'W A S D / ↑↓←→', action: 'Pilot ship through swarm' },
-      { keys: 'Mouse Follow', action: 'Toggle one-handed steering in HUD' },
-      { keys: '1 / 2 / 3', action: 'Pick level-up upgrade card' },
+      { keys: 'A D / ← →', action: 'Run along floor or ceiling' },
+      { keys: 'Space / W / Click', action: 'Invert gravity (or use flip orbs)' },
+      { keys: 'R', action: 'Instant chamber restart' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
-      <circle cx="90" cy="50" r="27" stroke="#38bdf8" stroke-opacity="0.38" stroke-width="1.5" stroke-dasharray="4 4"/>
-      <g class="thumb-anim-orbit">
-        <circle cx="117" cy="50" r="4.5" fill="#22d3ee"/>
-        <circle cx="63" cy="50" r="4.5" fill="#22d3ee"/>
-        <circle cx="90" cy="23" r="3.5" fill="#38bdf8"/>
-      </g>
-      <circle class="thumb-anim-pulse" cx="90" cy="50" r="10" fill="#38bdf8" fill-opacity="0.28" stroke="#38bdf8" stroke-width="2.4"/>
-      <polygon points="36,26 48,33 36,40" fill="#fb7185" fill-opacity="0.32" stroke="#fb7185" stroke-width="1.8" stroke-linejoin="round"/>
-      <polygon points="144,62 132,69 144,76" fill="#fb7185" fill-opacity="0.32" stroke="#fb7185" stroke-width="1.8" stroke-linejoin="round"/>
-      <rect x="130" y="18" width="13" height="13" rx="2" transform="rotate(20 136 24)" fill="#fb923c" fill-opacity="0.28" stroke="#fb923c" stroke-width="1.8"/>
-      <polygon points="42,74 49,64 56,74 49,84" fill="#a78bfa" fill-opacity="0.28" stroke="#a78bfa" stroke-width="1.8"/>
+      <line x1="18" y1="20" x2="162" y2="20" stroke="currentColor" stroke-opacity="0.32" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="18" y1="80" x2="162" y2="80" stroke="currentColor" stroke-opacity="0.32" stroke-width="2.5" stroke-linecap="round"/>
+      <polygon points="74,80 80,68 86,80" fill="#fb7185" fill-opacity="0.35" stroke="#fb7185" stroke-width="1.6"/>
+      <polygon points="88,80 94,68 100,80" fill="#fb7185" fill-opacity="0.35" stroke="#fb7185" stroke-width="1.6"/>
+      <polygon points="106,20 112,32 118,20" fill="#fb7185" fill-opacity="0.35" stroke="#fb7185" stroke-width="1.6"/>
+      <path class="thumb-anim-dash" d="M36 70 H62 V30 H122 V66 H144" stroke="#22d3ee" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect class="thumb-anim-drop" x="55" y="23" width="14" height="14" rx="3" fill="#22d3ee" fill-opacity="0.32" stroke="#22d3ee" stroke-width="2"/>
+      <circle class="thumb-anim-pulse" cx="148" cy="64" r="9" fill="#34d399" fill-opacity="0.22" stroke="#34d399" stroke-width="2.2"/>
     </svg>`,
-    load: () => import('../games/orbit-swarm/index'),
+    load: () => import('../games/gravity-flip/index'),
   },
+
+  // =========================================================================
+  // PUZZLE (3)
+  // =========================================================================
+  {
+    id: 'circuit-pulse',
+    title: 'Circuit Pulse',
+    genre: 'Puzzle',
+    tagline: 'Route colored laser beams with mirrors, splitters, and filters across infinite levels.',
+    controls: 'Click rotatable tiles to turn 90° · Light every target with matching beam colors',
+    scoreLabel: 'Cleared',
+    formatScore: (s) => (s > 0 ? `Lv. ${Math.round(s)}` : '0'),
+    accentColor: '#22d3ee',
+    sessionLength: '2–5 min',
+    controlHints: [
+      { keys: 'Click Tile', action: 'Rotate mirror or splitter 90°' },
+      { keys: 'Match Colors', action: 'Route colored beams to matching targets' },
+      { keys: 'R', action: 'Reset current puzzle' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <path class="thumb-anim-dash" d="M30 50 H84 V24 H146" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-dasharray="10 5"/>
+      <path class="thumb-anim-dash" d="M84 50 V76 H146" stroke="#f472b6" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="7 5"/>
+      <rect x="72" y="38" width="24" height="24" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.6"/>
+      <line class="thumb-anim-mirror" x1="76" y1="58" x2="92" y2="42" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+      <rect x="18" y="41" width="16" height="18" rx="4" fill="#22d3ee" fill-opacity="0.28" stroke="#22d3ee" stroke-width="2"/>
+      <circle class="thumb-anim-pulse" cx="148" cy="24" r="8" fill="#22d3ee" fill-opacity="0.26" stroke="#22d3ee" stroke-width="2.2"/>
+      <circle class="thumb-anim-pulse" cx="148" cy="76" r="8" fill="#f472b6" fill-opacity="0.26" stroke="#f472b6" stroke-width="2.2"/>
+    </svg>`,
+    load: () => import('../games/circuit-pulse/index'),
+  },
+  {
+    id: 'hex-shift',
+    title: 'Hex Shift',
+    genre: 'Puzzle',
+    tagline: 'Slide and merge powers of 2 across a 6-axis flat-top honeycomb toward 2048.',
+    controls: 'Q W E / A S D or click outer chevrons to slide · Z to Undo',
+    scoreLabel: 'Score',
+    formatScore: formatInteger,
+    accentColor: '#fb923c',
+    sessionLength: '3–8 min',
+    controlHints: [
+      { keys: 'Q W E / A S D', action: 'Slide honeycomb along 6 hex axes' },
+      { keys: 'Drag / Chevrons', action: 'Swipe or click rim arrows to slide' },
+      { keys: 'Z', action: 'Undo last slide' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <polygon points="72,30 82,16 98,16 108,30 98,44 82,44" fill="#38bdf8" fill-opacity="0.22" stroke="#38bdf8" stroke-width="1.8"/>
+      <polygon class="thumb-anim-pulse" points="72,50 82,36 98,36 108,50 98,64 82,64" fill="#fb923c" fill-opacity="0.34" stroke="#fb923c" stroke-width="2.2"/>
+      <polygon points="72,70 82,56 98,56 108,70 98,84 82,84" fill="#a78bfa" fill-opacity="0.2" stroke="#a78bfa" stroke-width="1.8"/>
+      <polygon class="thumb-anim-ball" points="46,40 56,26 72,26 82,40 72,54 56,54" fill="#fbbf24" fill-opacity="0.26" stroke="#fbbf24" stroke-width="1.8"/>
+      <polygon points="46,60 56,46 72,46 82,60 72,74 56,74" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.26" stroke-width="1.6"/>
+      <polygon points="98,40 108,26 124,26 134,40 124,54 108,54" fill="#34d399" fill-opacity="0.24" stroke="#34d399" stroke-width="1.8"/>
+      <polygon points="98,60 108,46 124,46 134,60 124,74 108,74" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.26" stroke-width="1.6"/>
+    </svg>`,
+    load: () => import('../games/hex-shift/index'),
+  },
+  {
+    id: 'tile-tactics',
+    title: 'Tile Tactics',
+    genre: 'Puzzle',
+    tagline: 'Outsmart telegraphed enemy strikes on a 5×5 grid by pushing foes into pits and each other.',
+    controls: 'Select a Warden · Click blue tiles to move or amber tiles to push/swap · End Turn',
+    scoreLabel: 'Waves',
+    formatScore: formatInteger,
+    accentColor: '#a78bfa',
+    sessionLength: '4–6 min',
+    controlHints: [
+      { keys: 'Click Warden', action: 'Select Striker, Aegis, or Shifter' },
+      { keys: 'Click Highlight', action: 'Move, push into pit, or swap tiles' },
+      { keys: 'Z / Space', action: 'Undo turn / End turn' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <rect x="44" y="14" width="28" height="22" rx="4" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"/>
+      <rect x="76" y="14" width="28" height="22" rx="4" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"/>
+      <rect x="108" y="14" width="28" height="22" rx="4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.5"/>
+      <rect x="44" y="40" width="28" height="22" rx="4" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-width="1.6"/>
+      <rect x="76" y="40" width="28" height="22" rx="4" fill="#fb7185" fill-opacity="0.16" stroke="#fb7185" stroke-width="1.6"/>
+      <rect x="108" y="40" width="28" height="22" rx="4" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"/>
+      <rect x="44" y="66" width="28" height="22" rx="4" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"/>
+      <rect x="76" y="66" width="28" height="22" rx="4" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"/>
+      <rect x="108" y="66" width="28" height="22" rx="4" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"/>
+      <polygon class="thumb-anim-ball" points="58,44 65,57 51,57" fill="#a78bfa" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/>
+      <polygon class="thumb-anim-pulse" points="90,44 97,51 90,58 83,51" fill="#fb7185" stroke="#fb7185" stroke-width="1.6"/>
+      <path class="thumb-anim-dash" d="M68 51 H118" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+    </svg>`,
+    load: () => import('../games/tile-tactics/index'),
+  },
+
+  // =========================================================================
+  // CARD (3)
+  // =========================================================================
   {
     id: 'polyhand',
     title: 'PolyHand',
@@ -131,32 +342,65 @@ export const GAMES: readonly GameMeta[] = [
     load: () => import('../games/polyhand/index'),
   },
   {
-    id: 'circuit-pulse',
-    title: 'Circuit Pulse',
-    genre: 'Puzzle',
-    tagline: 'Route colored laser beams with mirrors, splitters, and filters across infinite levels.',
-    controls: 'Click rotatable tiles to turn 90° · Light every target with matching beam colors',
-    scoreLabel: 'Cleared',
-    formatScore: (s) => (s > 0 ? `Lv. ${Math.round(s)}` : '0'),
-    accentColor: '#22d3ee',
-    sessionLength: '2–5 min',
+    id: 'grid-duel',
+    title: 'Grid Duel',
+    genre: 'Card',
+    tagline: '3×3 directional card battler with Equal/Plus combo flips across a 5-match Gauntlet.',
+    controls: 'Click a card in hand · Hover board cells to preview flips · Click to place',
+    scoreLabel: 'Score',
+    formatScore: formatInteger,
+    accentColor: '#38bdf8',
+    sessionLength: '2–4 min',
     controlHints: [
-      { keys: 'Click Tile', action: 'Rotate mirror or splitter 90°' },
-      { keys: 'Match Colors', action: 'Route colored beams to matching targets' },
-      { keys: 'R', action: 'Reset current puzzle' },
+      { keys: 'Click Card', action: 'Select card from your 5-card hand' },
+      { keys: 'Hover Cell', action: 'Preview edge matchups & combo flips' },
+      { keys: 'Click Cell', action: 'Place card to capture adjacent foes' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
-      <path class="thumb-anim-dash" d="M30 50 H84 V24 H146" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-dasharray="10 5"/>
-      <path class="thumb-anim-dash" d="M84 50 V76 H146" stroke="#f472b6" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="7 5"/>
-      <rect x="72" y="38" width="24" height="24" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.6"/>
-      <line class="thumb-anim-mirror" x1="76" y1="58" x2="92" y2="42" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
-      <rect x="18" y="41" width="16" height="18" rx="4" fill="#22d3ee" fill-opacity="0.28" stroke="#22d3ee" stroke-width="2"/>
-      <circle class="thumb-anim-pulse" cx="148" cy="24" r="8" fill="#22d3ee" fill-opacity="0.26" stroke="#22d3ee" stroke-width="2.2"/>
-      <circle class="thumb-anim-pulse" cx="148" cy="76" r="8" fill="#f472b6" fill-opacity="0.26" stroke="#f472b6" stroke-width="2.2"/>
+      <rect x="46" y="14" width="26" height="22" rx="4" fill="#38bdf8" fill-opacity="0.26" stroke="#38bdf8" stroke-width="1.8"/>
+      <rect x="77" y="14" width="26" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.26" stroke-width="1.5"/>
+      <rect x="108" y="14" width="26" height="22" rx="4" fill="#fb7185" fill-opacity="0.26" stroke="#fb7185" stroke-width="1.8"/>
+      <rect x="46" y="40" width="26" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.26" stroke-width="1.5"/>
+      <rect class="thumb-anim-pulse" x="77" y="40" width="26" height="22" rx="4" fill="#38bdf8" fill-opacity="0.34" stroke="#38bdf8" stroke-width="2.2"/>
+      <rect x="108" y="40" width="26" height="22" rx="4" fill="#fb7185" fill-opacity="0.26" stroke="#fb7185" stroke-width="1.8"/>
+      <rect x="46" y="66" width="26" height="22" rx="4" fill="#38bdf8" fill-opacity="0.22" stroke="#38bdf8" stroke-width="1.8"/>
+      <rect x="77" y="66" width="26" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.26" stroke-width="1.5"/>
+      <rect x="108" y="66" width="26" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.26" stroke-width="1.5"/>
+      <path class="thumb-anim-dash" d="M90 51 H116" stroke="#34d399" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round"/>
     </svg>`,
-    load: () => import('../games/circuit-pulse/index'),
+    load: () => import('../games/grid-duel/index'),
   },
+  {
+    id: 'pyramid-pulse',
+    title: 'Pyramid Pulse',
+    genre: 'Card',
+    tagline: 'Clear a 28-card geometric pyramid by pairing exposed cards summing to 10.',
+    controls: 'Click two exposed cards totaling 10 (or solo 10) · Click Stock to draw · H Hint · Z Undo',
+    scoreLabel: 'Score',
+    formatScore: formatInteger,
+    accentColor: '#fbbf24',
+    sessionLength: '2–5 min',
+    controlHints: [
+      { keys: 'Click Cards', action: 'Pair exposed cards summing to 10' },
+      { keys: 'Solo 10', action: 'Single-click any exposed 10 to clear' },
+      { keys: 'H / Z', action: 'Highlight valid pair / Atomic undo' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <rect x="78" y="12" width="24" height="30" rx="5" fill="#fbbf24" fill-opacity="0.2" stroke="#fbbf24" stroke-width="1.8"/>
+      <rect x="62" y="32" width="24" height="30" rx="5" fill="#a78bfa" fill-opacity="0.2" stroke="#a78bfa" stroke-width="1.8"/>
+      <rect x="94" y="32" width="24" height="30" rx="5" fill="#38bdf8" fill-opacity="0.2" stroke="#38bdf8" stroke-width="1.8"/>
+      <rect class="thumb-anim-card-l" x="46" y="54" width="24" height="30" rx="5" fill="#34d399" fill-opacity="0.28" stroke="#34d399" stroke-width="2"/>
+      <rect class="thumb-anim-card-c" x="78" y="54" width="24" height="30" rx="5" fill="#fbbf24" fill-opacity="0.3" stroke="#fbbf24" stroke-width="2"/>
+      <rect class="thumb-anim-card-r" x="110" y="54" width="24" height="30" rx="5" fill="#fb7185" fill-opacity="0.28" stroke="#fb7185" stroke-width="2"/>
+    </svg>`,
+    load: () => import('../games/pyramid-pulse/index'),
+  },
+
+  // =========================================================================
+  // IDLE (3)
+  // =========================================================================
   {
     id: 'node-flow',
     title: 'Node Flow',
@@ -187,29 +431,61 @@ export const GAMES: readonly GameMeta[] = [
     load: () => import('../games/node-flow/index'),
   },
   {
-    id: 'ricochet-dash',
-    title: 'Ricochet Dash',
-    genre: 'Arcade',
-    tagline: '60-second slingshot vector dash with slow-mo aim and high-voltage target chains.',
-    controls: 'Hold & drag to aim in slow-motion · Release to dash · Chain targets for bonus time',
-    scoreLabel: 'Score',
-    formatScore: formatInteger,
-    accentColor: '#fb7185',
-    sessionLength: '60 sec',
+    id: 'micro-ledger',
+    title: 'Micro Ledger',
+    genre: 'Idle',
+    tagline: 'Sleek geometric incremental dashboard with live sparklines, tech tree, and prestige.',
+    controls: 'Click Core Pulse · Buy Generators (×1/×10/Max) & Research Tech · Prestige for multipliers',
+    scoreLabel: 'Peak Rate',
+    allowBackgroundProgress: true,
+    formatScore: formatCompactRate,
+    accentColor: '#34d399',
+    sessionLength: 'Idle',
     controlHints: [
-      { keys: 'Hold & Drag', action: 'Slow-motion aim (1.5s cap)' },
-      { keys: 'Release', action: 'Launch high-speed ricochet dash' },
-      { keys: '×3+ Chain', action: 'Slice targets in one dash for +time' },
-      { keys: 'R / Esc', action: 'Restart run / Pause' },
+      { keys: 'Click Core', action: 'Generate manual pulses & ripple' },
+      { keys: '×1 / ×10 / Max', action: 'Bulk-buy tiered generators' },
+      { keys: 'Research', action: 'Unlock permanent synergy tech nodes' },
+      { keys: 'Prestige', action: 'Reset ledger for permanent multiplier' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
-      <polyline class="thumb-anim-dash" points="32,74 86,24 142,64" stroke="#fb7185" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 5"/>
-      <circle class="thumb-anim-ball" cx="32" cy="74" r="8.5" fill="#38bdf8" fill-opacity="0.28" stroke="#38bdf8" stroke-width="2.2"/>
-      <polygon class="thumb-anim-pulse" points="86,13 96,24 86,35 76,24" fill="#fbbf24" fill-opacity="0.28" stroke="#fbbf24" stroke-width="2"/>
-      <polygon class="thumb-anim-pulse" points="142,53 152,64 142,75 132,64" fill="#34d399" fill-opacity="0.28" stroke="#34d399" stroke-width="2"/>
-      <circle cx="114" cy="40" r="6.5" stroke="#fb7185" stroke-width="2" stroke-dasharray="3 2.5"/>
+      <rect x="18" y="16" width="144" height="68" rx="10" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.8"/>
+      <line x1="28" y1="68" x2="152" y2="68" stroke="currentColor" stroke-opacity="0.14" stroke-width="1.2"/>
+      <line x1="28" y1="48" x2="152" y2="48" stroke="currentColor" stroke-opacity="0.14" stroke-width="1.2"/>
+      <path d="M30 68 L54 60 L76 63 L102 46 L126 42 L148 26 V68 Z" fill="#34d399" fill-opacity="0.14"/>
+      <polyline class="thumb-anim-dash" points="30,68 54,60 76,63 102,46 126,42 148,26" stroke="#34d399" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="14 4"/>
+      <circle class="thumb-anim-pulse" cx="148" cy="26" r="5" fill="#34d399" stroke="currentColor" stroke-width="1.5"/>
     </svg>`,
-    load: () => import('../games/ricochet-dash/index'),
+    load: () => import('../games/micro-ledger/index'),
+  },
+  {
+    id: 'orbit-miner',
+    title: 'Orbit Miner',
+    genre: 'Idle',
+    tagline: 'Command autonomous mining drones, intercept golden comets, and warp to richer sectors.',
+    controls: 'Drones harvest automatically · Click golden comets for bonus crystals · Upgrade in dock',
+    scoreLabel: 'Peak Rate',
+    allowBackgroundProgress: true,
+    formatScore: formatCompactRate,
+    accentColor: '#fb923c',
+    sessionLength: 'Idle',
+    controlHints: [
+      { keys: 'Click Comets', action: 'Intercept golden comets for bonus haul' },
+      { keys: 'Upgrade Dock', action: 'Buy drones, laser power, and cargo speed' },
+      { keys: 'Sector Jump', action: 'Prestige to denser crystal sectors' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <circle cx="90" cy="50" r="32" stroke="currentColor" stroke-opacity="0.2" stroke-width="1.5" stroke-dasharray="4 4"/>
+      <polygon points="90,37 101,43.5 101,56.5 90,63 79,56.5 79,43.5" fill="#38bdf8" fill-opacity="0.24" stroke="#38bdf8" stroke-width="2"/>
+      <g class="thumb-anim-orbit">
+        <line x1="122" y1="50" x2="144" y2="34" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"/>
+        <polygon points="122,45 127,50 122,55 117,50" fill="#22d3ee"/>
+        <polygon points="58,45 63,50 58,55 53,50" fill="#34d399"/>
+      </g>
+      <polygon class="thumb-anim-pulse" points="146,24 155,31 151,42 139,40 137,29" fill="#fb923c" fill-opacity="0.3" stroke="#fb923c" stroke-width="2" stroke-linejoin="round"/>
+      <circle class="thumb-anim-ball" cx="34" cy="28" r="5" fill="#fbbf24" stroke="#fb923c" stroke-width="1.8"/>
+    </svg>`,
+    load: () => import('../games/orbit-miner/index'),
   },
 ];
 
@@ -227,6 +503,10 @@ export function formatBestWithUnit(meta: GameMeta, score: number | null): string
   if (meta.id === 'vector-putt') {
     const n = Math.round(score);
     return `${n} ${n === 1 ? 'stroke' : 'strokes'}`;
+  }
+  if (meta.id === 'tile-tactics') {
+    const n = Math.round(score);
+    return `${n} ${n === 1 ? 'wave' : 'waves'}`;
   }
   return formatGameScore(meta, score);
 }

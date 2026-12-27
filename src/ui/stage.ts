@@ -1,5 +1,10 @@
 import { audio } from '../core/audio';
-import { formatBestWithUnit, formatGameScore, GAMES } from '../core/registry';
+import {
+  CANONICAL_GENRES,
+  formatBestWithUnit,
+  formatGameScore,
+  GAMES,
+} from '../core/registry';
 import { storage } from '../core/storage';
 import { themeManager } from '../core/theme';
 import type { GameContext, GameInstance, GameMeta } from '../core/types';
@@ -59,7 +64,7 @@ export function mountStage(
   const header = document.createElement('header');
   header.className = 'stage-header';
 
-  // Left: Back + 1-Click Game Switcher
+  // Left: Back + Grouped 15-Game Switcher
   const left = document.createElement('div');
   left.className = 'stage-header-left';
 
@@ -100,53 +105,59 @@ export function mountStage(
 
   const renderSwitcherItems = (): void => {
     switcherMenu.replaceChildren();
-    for (const g of GAMES) {
-      const isCurrent = g.id === meta.id;
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = `stage-switcher-item${isCurrent ? ' is-active' : ''}`;
-      item.setAttribute('role', 'menuitem');
-      item.setAttribute('aria-current', isCurrent ? 'true' : 'false');
+    for (const genre of CANONICAL_GENRES) {
+      const groupGames = GAMES.filter((g) => g.genre === genre);
+      if (groupGames.length === 0) continue;
 
-      const itemLeft = document.createElement('span');
-      itemLeft.className = 'stage-switcher-item-left';
-      const dot = document.createElement('span');
-      dot.className = 'stage-accent-dot';
-      dot.style.background = g.accentColor;
-      const nameWrap = document.createElement('span');
-      const nameEl = document.createElement('div');
-      nameEl.className = 'stage-switcher-item-name';
-      nameEl.textContent = g.title;
-      const genreSmall = document.createElement('div');
-      genreSmall.className = 'stage-switcher-item-genre';
-      genreSmall.textContent = g.genre;
-      nameWrap.append(nameEl, genreSmall);
-      itemLeft.append(dot, nameWrap);
+      const groupLabel = document.createElement('div');
+      groupLabel.className = 'stage-switcher-group-label';
+      groupLabel.setAttribute('role', 'presentation');
+      groupLabel.textContent = genre.toUpperCase();
+      switcherMenu.append(groupLabel);
 
-      const itemRight = document.createElement('span');
-      itemRight.className = 'stage-switcher-item-right';
-      const bestEl = document.createElement('span');
-      bestEl.className = 'stage-switcher-item-best';
-      bestEl.textContent = formatBestWithUnit(g, storage.getBest(g.id));
-      const checkEl = document.createElement('span');
-      checkEl.className = 'stage-switcher-check';
-      checkEl.textContent = isCurrent ? '✓' : '';
-      itemRight.append(bestEl, checkEl);
+      for (const g of groupGames) {
+        const isCurrent = g.id === meta.id;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = `stage-switcher-item${isCurrent ? ' is-active' : ''}`;
+        item.setAttribute('role', 'menuitem');
+        item.setAttribute('aria-current', isCurrent ? 'true' : 'false');
 
-      item.append(itemLeft, itemRight);
-      item.addEventListener('click', () => {
-        item.blur();
-        audio.playClick();
-        if (isCurrent) {
-          // Clicking already-active game is a clean no-op without remounting
+        const itemLeft = document.createElement('span');
+        itemLeft.className = 'stage-switcher-item-left';
+        const dot = document.createElement('span');
+        dot.className = 'stage-accent-dot';
+        dot.style.background = g.accentColor;
+        const nameEl = document.createElement('span');
+        nameEl.className = 'stage-switcher-item-name';
+        nameEl.textContent = g.title;
+        itemLeft.append(dot, nameEl);
+
+        const itemRight = document.createElement('span');
+        itemRight.className = 'stage-switcher-item-right';
+        const bestEl = document.createElement('span');
+        bestEl.className = 'stage-switcher-item-best';
+        bestEl.textContent = formatBestWithUnit(g, storage.getBest(g.id));
+        const checkEl = document.createElement('span');
+        checkEl.className = 'stage-switcher-check';
+        checkEl.textContent = isCurrent ? '✓' : '';
+        itemRight.append(bestEl, checkEl);
+
+        item.append(itemLeft, itemRight);
+        item.addEventListener('click', () => {
+          item.blur();
+          audio.playClick();
+          if (isCurrent) {
+            // Clicking already-active game is a clean no-op without remounting
+            closePopover();
+            return;
+          }
           closePopover();
-          return;
-        }
-        closePopover();
-        opts.onSelectGame(g.id);
-      });
+          opts.onSelectGame(g.id);
+        });
 
-      switcherMenu.append(item);
+        switcherMenu.append(item);
+      }
     }
   };
 
@@ -169,7 +180,7 @@ export function mountStage(
   scoreLabelEl.textContent = meta.scoreLabel;
   const scoreValEl = document.createElement('span');
   scoreValEl.className = 'stage-hud-value';
-  scoreValEl.textContent = '0';
+  scoreValEl.textContent = formatGameScore(meta, 0);
   const scoreSubEl = document.createElement('span');
   scoreSubEl.className = 'stage-hud-sub';
   scoreSubEl.hidden = true;
@@ -328,7 +339,10 @@ export function mountStage(
     const mode = themeManager.getMode();
     themeBtn.innerHTML = mode === 'dark' ? ICON_MOON : ICON_SUN;
     themeBtn.setAttribute('aria-label', 'Toggle color theme');
-    themeBtn.title = mode === 'dark' ? 'Theme: Dark Slate (click for Daylight)' : 'Theme: Daylight (click for Dark Slate)';
+    themeBtn.title =
+      mode === 'dark'
+        ? 'Theme: Dark Slate (click for Daylight)'
+        : 'Theme: Daylight (click for Dark Slate)';
 
     pauseBtn.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
     pauseBtn.classList.toggle('is-active', paused);
@@ -386,6 +400,13 @@ export function mountStage(
 
     activePopover = kind;
     syncPopoverDom();
+
+    if (kind === 'switcher') {
+      const activeItem = switcherMenu.querySelector<HTMLButtonElement>(
+        'button.stage-switcher-item.is-active'
+      );
+      activeItem?.scrollIntoView({ block: 'nearest' });
+    }
   };
 
   const setPaused = (nextPaused: boolean): void => {
@@ -496,10 +517,53 @@ export function mountStage(
   syncToggles();
   syncPopoverDom();
 
-  // Keyboard hygiene & Esc precedence
+  // Keyboard hygiene, Switcher arrow cycling & Esc precedence
   const onKeyDown = (e: KeyboardEvent): void => {
     if (disposed) return;
     if (isEditableElement(e.target)) return;
+
+    // Intercept ArrowDown/ArrowUp/Home/End strictly across switcher menuitems (skipping genre headings)
+    if (
+      activePopover === 'switcher' &&
+      (e.code === 'ArrowDown' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'Home' ||
+        e.code === 'End')
+    ) {
+      e.preventDefault();
+      const items = Array.from(
+        switcherMenu.querySelectorAll<HTMLButtonElement>(
+          'button.stage-switcher-item[role="menuitem"]'
+        )
+      );
+      if (items.length > 0) {
+        const focusedIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+        const activeIdx = items.findIndex((el) => el.classList.contains('is-active'));
+        let nextIdx = 0;
+        if (e.code === 'Home') {
+          nextIdx = 0;
+        } else if (e.code === 'End') {
+          nextIdx = items.length - 1;
+        } else if (e.code === 'ArrowDown') {
+          nextIdx =
+            focusedIdx >= 0
+              ? (focusedIdx + 1) % items.length
+              : activeIdx >= 0
+                ? (activeIdx + 1) % items.length
+                : 0;
+        } else {
+          nextIdx =
+            focusedIdx >= 0
+              ? (focusedIdx - 1 + items.length) % items.length
+              : activeIdx >= 0
+                ? (activeIdx - 1 + items.length) % items.length
+                : items.length - 1;
+        }
+        items[nextIdx].focus();
+        items[nextIdx].scrollIntoView({ block: 'nearest' });
+      }
+      return;
+    }
 
     if (
       e.code === 'Space' ||
