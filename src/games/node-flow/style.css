@@ -1,0 +1,413 @@
+/* Scoped styles for Node Flow (.nf-*) using main.css theme tokens */
+
+.nf-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--canvas-bg);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Top Toolbar: Node Tools + Currency + Prestige */
+.nf-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  z-index: 10;
+}
+
+.nf-tool-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nf-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, transform 80ms ease;
+  white-space: nowrap;
+}
+
+.nf-tool-btn:hover {
+  border-color: var(--accent);
+  background: var(--surface-alt);
+}
+
+.nf-tool-btn:active {
+  transform: translateY(1px);
+}
+
+.nf-tool-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.nf-tool-btn.nf-tool-eraser.is-active {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.nf-tool-btn.is-unaffordable {
+  opacity: 0.6;
+}
+
+.nf-tool-swatch {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  display: inline-block;
+}
+
+.nf-swatch-gen {
+  border-radius: 999px;
+  background: var(--success);
+}
+
+.nf-swatch-amp {
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.nf-swatch-split {
+  border-radius: 2px;
+  transform: rotate(45deg) scale(0.85);
+  background: var(--warning);
+}
+
+.nf-swatch-sink {
+  border-radius: 2px;
+  transform: rotate(45deg) scale(0.85);
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.nf-tool-cost {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-alt);
+}
+
+.nf-tool-btn.is-active .nf-tool-cost {
+  color: var(--ink);
+}
+
+.nf-tool-key {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  opacity: 0.75;
+}
+
+.nf-status-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nf-currency-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.nf-currency-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.nf-currency-val {
+  font-size: 0.9rem;
+  font-weight: 750;
+  color: var(--ink);
+}
+
+.nf-mult-badge {
+  font-size: 0.72rem;
+  font-weight: 750;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success);
+}
+
+.nf-prestige-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  white-space: nowrap;
+}
+
+.nf-prestige-btn.is-ready {
+  background: var(--success-soft);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.nf-prestige-btn.is-ready:hover {
+  background: var(--success);
+  color: var(--accent-ink);
+}
+
+.nf-prestige-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+/* Main Canvas Viewport */
+.nf-canvas-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--canvas-bg);
+}
+
+/* Dismissible First-Goal Objective Hint */
+.nf-hint {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.nf-hint[hidden] {
+  display: none;
+}
+
+.nf-hint-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--success);
+  flex: none;
+}
+
+.nf-hint-dismiss {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 0.95rem;
+  line-height: 1;
+  font-weight: 700;
+  border-radius: 4px;
+}
+
+.nf-hint-dismiss:hover {
+  color: var(--ink);
+  background: var(--surface-alt);
+}
+
+/* Subtle contextual action whisper at bottom-left of canvas */
+.nf-whisper {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 8;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+/* Bottom Upgrades Bar */
+.nf-upgrades-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+  z-index: 10;
+}
+
+.nf-upgrades-list {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nf-upgrade-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, transform 80ms ease;
+  white-space: nowrap;
+}
+
+.nf-upgrade-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-alt);
+}
+
+.nf-upgrade-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.nf-upgrade-btn.is-affordable {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.nf-upgrade-btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.nf-upgrade-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nf-upgrade-lv {
+  font-size: 0.7rem;
+  font-weight: 750;
+  color: var(--accent);
+}
+
+.nf-upgrade-effect {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.nf-upgrade-cost {
+  font-size: 0.73rem;
+  font-weight: 750;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.nf-network-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.74rem;
+  font-weight: 650;
+  color: var(--ink-muted);
+}
+
+/* Toast overrides for danger / success accents while reusing .arcade-toast */
+.nf-toast {
+  bottom: 62px;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.nf-toast-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.nf-toast-success {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+/* Modal preview badge inside .arcade-modal */
+.nf-modal-highlight {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  border: 1px solid var(--success);
+  color: var(--success);
+  font-size: 0.85rem;
+  font-weight: 750;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 900px) {
+  .nf-tool-key {
+    display: none;
+  }
+
+  .nf-network-stats {
+    display: none;
+  }
+
+  .nf-toolbar,
+  .nf-upgrades-bar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+}

@@ -1,0 +1,50 @@
+/* Scoped styles for Geo Merge (.gm-* prefix) */
+
+.gm-gameover-score {
+  font-size: 2.1rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0 14px;
+}
+
+.gm-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+
+.gm-stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.gm-stat-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.gm-stat-value {
+  font-size: 0.96rem;
+  font-weight: 750;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.gm-shortcut-hint {
+  margin-top: 12px !important;
+  margin-bottom: 0 !important;
+  font-size: 0.78rem !important;
+  color: var(--ink-muted);
+}

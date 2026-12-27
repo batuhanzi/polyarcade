@@ -1,40 +1,1625 @@
-import { createHiDPICanvas, drawLabel } from '../../core/canvas';
+import './style.css';
+import { createGameLoop } from '../../core/loop';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
+import {
+  COLOR_LABELS,
+  SHAPE_LABELS,
+  createDeck,
+  drawCards,
+  getCardById,
+  shuffleCards,
+  sortCards,
+  type Card,
+  type ShapeType,
+  type SortMode,
+} from './deck';
+import {
+  MAX_MODIFIER_SLOTS,
+  getBonusClearCredits,
+  getBonusDiscards,
+  getBonusHands,
+  getModifierById,
+  getModifierSellValue,
+  rollShopOffers,
+  type ModifierDef,
+} from './modifiers';
+import {
+  HAND_RANKS,
+  VICTORY_ROUND,
+  getRoundClearReward,
+  getRoundTarget,
+  scoreHand,
+  type ScoreBreakdown,
+} from './scoring';
+
+const BASE_HANDS = 4;
+const BASE_DISCARDS = 3;
+const HAND_SIZE = 8;
+const MAX_PLAY_CARDS = 5;
+const BASE_REROLL_COST = 2;
+const STATE_VERSION = 1;
+
+type GamePhase = 'play' | 'shop' | 'victory' | 'gameover';
+
+interface PersistedRunState {
+  v: number;
+  phase: GamePhase;
+  round: number;
+  endless: boolean;
+  roundScore: number;
+  totalRunScore: number;
+  handsLeft: number;
+  discardsLeft: number;
+  credits: number;
+  handsPlayed: number;
+  sortMode: SortMode;
+  handIds: string[];
+  drawPileIds: string[];
+  discardPileIds: string[];
+  modifierIds: string[];
+  shopOfferIds: string[];
+  shopSoldIds: string[];
+  rerollCost: number;
+  lastRewardSummary: string;
+}
+
+interface RunState {
+  phase: GamePhase;
+  round: number;
+  endless: boolean;
+  roundScore: number;
+  totalRunScore: number;
+  handsLeft: number;
+  discardsLeft: number;
+  credits: number;
+  handsPlayed: number;
+  sortMode: SortMode;
+  hand: Card[];
+  drawPile: Card[];
+  discardPile: Card[];
+  modifiers: ModifierDef[];
+  shopOffers: ModifierDef[];
+  shopSoldIds: Set<string>;
+  rerollCost: number;
+  lastRewardSummary: string;
+  selectedIds: Set<string>;
+  isNewBest: boolean;
+}
+
+interface ScoringAnimState {
+  playedCards: Card[];
+  breakdown: ScoreBreakdown;
+  stepIndex: number;
+  stepElapsed: number;
+  stepDuration: number;
+  rollupElapsed: number;
+  rollupDuration: number;
+  phase: 'steps' | 'rollup';
+  prevRoundScore: number;
+  nextRoundScore: number;
+  displayedChips: number;
+  displayedMult: number;
+  activeCardId: string | null;
+  activeModId: string | null;
+  activeBadgeText: string | null;
+  activeBadgeKind: 'chips' | 'mult' | 'echo';
+  comboCount: number;
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return hex;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return hex;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function formatNum(n: number): string {
+  return Math.round(n).toLocaleString('en-US');
+}
+
+function formatMult(m: number): string {
+  return Number.isInteger(m) ? String(m) : m.toFixed(2).replace(/0$/, '');
+}
+
+function shapeSvg(shape: ShapeType, colorVar: string, softVar: string, mini = false): string {
+  const sw = mini ? '2.2' : '2.4';
+  switch (shape) {
+    case 'circle':
+      return `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <circle cx="24" cy="24" r="16" fill="${softVar}" stroke="${colorVar}" stroke-width="${sw}"/>
+        ${mini ? '' : `<circle cx="24" cy="24" r="7.5" stroke="${colorVar}" stroke-width="1.6" stroke-opacity="0.75"/>`}
+        <circle cx="24" cy="24" r="${mini ? '4' : '2.8'}" fill="${colorVar}"/>
+      </svg>`;
+    case 'triangle':
+      return `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <polygon points="24,7 41,38 7,38" fill="${softVar}" stroke="${colorVar}" stroke-width="${sw}" stroke-linejoin="round"/>
+        ${mini ? '' : `<polygon points="24,18 32,33 16,33" stroke="${colorVar}" stroke-width="1.5" stroke-opacity="0.75" stroke-linejoin="round"/>`}
+      </svg>`;
+    case 'square':
+      return `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <rect x="9" y="9" width="30" height="30" rx="5" fill="${softVar}" stroke="${colorVar}" stroke-width="${sw}"/>
+        ${mini ? '' : `<rect x="17" y="17" width="14" height="14" rx="2.5" stroke="${colorVar}" stroke-width="1.6" stroke-opacity="0.75"/>`}
+      </svg>`;
+    case 'diamond':
+      return `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <polygon points="24,6 42,24 24,42 6,24" fill="${softVar}" stroke="${colorVar}" stroke-width="${sw}" stroke-linejoin="round"/>
+        ${mini ? '' : `<polygon points="24,15 33,24 24,33 15,24" stroke="${colorVar}" stroke-width="1.6" stroke-opacity="0.75" stroke-linejoin="round"/>`}
+      </svg>`;
+  }
+}
+
+function modifierIconSvg(kind: ModifierDef['iconKind']): string {
+  switch (kind) {
+    case 'triangle':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12,4 21,19 3,19"/></svg>`;
+    case 'circle':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg>`;
+    case 'square':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>`;
+    case 'diamond':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12,3 21,12 12,21 3,12"/></svg>`;
+    case 'even':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="12" r="3.5"/><circle cx="16" cy="12" r="3.5"/></svg>`;
+    case 'odd':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="6" r="2.5"/><circle cx="7" cy="17" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg>`;
+    case 'apex':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polyline points="4,17 9,7 12,13 15,7 20,17"/><line x1="4" y1="20" x2="20" y2="20"/></svg>`;
+    case 'seed':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 19V9"/><path d="M12 12C12 8 15.5 6 19 6C19 9.5 16.5 12 12 12Z"/><path d="M12 14C12 10.5 8.5 9 5 9C5 12 7.5 14 12 14Z"/></svg>`;
+    case 'mono-color':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5" fill="currentColor" fill-opacity="0.35"/></svg>`;
+    case 'mono-shape':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12,3 21,19 3,19"/><polygon points="12,10 16,17 8,17"/></svg>`;
+    case 'rail':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="16" x2="20" y2="8"/><polyline points="14,7 20,8 18,14"/></svg>`;
+    case 'twin':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="10" height="12" rx="2"/><rect x="11" y="6" width="10" height="12" rx="2"/></svg>`;
+    case 'surge':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="13,2 5,13 12,13 11,22 19,11 12,11"/></svg>`;
+    case 'spectrum':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg>`;
+    case 'echo':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12a7 7 0 0 1 12-4.9"/><polyline points="17,3 17,8 12,8"/><path d="M19 12a7 7 0 0 1-12 4.9"/><polyline points="7,21 7,16 12,16"/></svg>`;
+    case 'spark':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>`;
+    case 'cycle':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 0 1 14-5"/><polyline points="18,3 18,8 13,8"/><path d="M20 12a8 8 0 0 1-14 5"/></svg>`;
+    case 'reserve':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="7" width="16" height="11" rx="2.5"/><path d="M8 7V5a4 4 0 0 1 8 0v2"/></svg>`;
+    case 'dividend':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 7v10"/><path d="M14.5 9.5c0-1-1.1-1.5-2.5-1.5s-2.5.6-2.5 1.6 1 1.5 2.5 1.9 2.5.9 2.5 2-1.1 1.7-2.5 1.7-2.5-.6-2.5-1.6"/></svg>`;
+    case 'spread':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="4" height="10" rx="1"/><rect x="10" y="5" width="4" height="13" rx="1"/><rect x="17" y="8" width="4" height="10" rx="1"/></svg>`;
+  }
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
 
 export function createGame(ctx: GameContext): GameInstance {
-  const surface = createHiDPICanvas(ctx.container);
   let theme: ThemePalette = ctx.getTheme();
+  let disposed = false;
+  let shellPaused = false;
+  let ranksOpen = false;
+  let toastTimer: number | null = null;
+  let anim: ScoringAnimState | null = null;
 
-  const render = (): void => {
-    const { ctx: c, width, height } = surface;
-    c.fillStyle = theme.canvasBg;
-    c.fillRect(0, 0, width, height);
-    drawLabel(c, 'PolyHand — Ready for Phase 1', width / 2, height / 2, {
-      color: theme.inkMuted,
-      fontSize: 16,
-      align: 'center',
-      baseline: 'middle',
+  // Root DOM scaffold
+  const root = document.createElement('div');
+  root.className = 'ph-root';
+
+  const topEl = document.createElement('div');
+  topEl.className = 'ph-top';
+
+  const roundPanelEl = document.createElement('section');
+  roundPanelEl.className = 'ph-panel';
+
+  const modsPanelEl = document.createElement('section');
+  modsPanelEl.className = 'ph-panel';
+
+  topEl.append(roundPanelEl, modsPanelEl);
+
+  const arenaEl = document.createElement('main');
+  arenaEl.className = 'ph-arena';
+
+  const dockEl = document.createElement('section');
+  dockEl.className = 'ph-dock';
+
+  const ranksOverlay = document.createElement('div');
+  ranksOverlay.className = 'arcade-overlay';
+  ranksOverlay.hidden = true;
+
+  const endOverlay = document.createElement('div');
+  endOverlay.className = 'arcade-overlay';
+  endOverlay.hidden = true;
+
+  const toastEl = document.createElement('div');
+  toastEl.className = 'arcade-toast';
+  toastEl.hidden = true;
+
+  root.append(topEl, arenaEl, dockEl, ranksOverlay, endOverlay, toastEl);
+  ctx.container.replaceChildren(root);
+
+  const applyThemeVars = (palette: ThemePalette): void => {
+    theme = palette;
+    for (let i = 0; i < 4; i++) {
+      const c = palette.shapes[i];
+      root.style.setProperty(`--ph-c${i}`, c);
+      root.style.setProperty(
+        `--ph-c${i}-soft`,
+        hexToRgba(c, palette.mode === 'light' ? 0.13 : 0.18)
+      );
+    }
+    root.style.setProperty(
+      '--ph-card-bg',
+      palette.mode === 'light' ? palette.canvasBg : palette.surface
+    );
+  };
+
+  applyThemeVars(theme);
+
+  const showToast = (msg: string): void => {
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    if (toastTimer !== null) {
+      window.clearTimeout(toastTimer);
+    }
+    toastTimer = window.setTimeout(() => {
+      toastEl.hidden = true;
+      toastTimer = null;
+    }, 1800);
+  };
+
+  const makeFreshRoundDeck = (sortMode: SortMode): { hand: Card[]; drawPile: Card[] } => {
+    const shuffled = shuffleCards(createDeck());
+    const { drawn, drawPile } = drawCards(shuffled, [], HAND_SIZE);
+    return {
+      hand: sortCards(drawn, sortMode),
+      drawPile,
+    };
+  };
+
+  const createFreshRun = (): RunState => {
+    const sortMode: SortMode = 'value';
+    const { hand, drawPile } = makeFreshRoundDeck(sortMode);
+    return {
+      phase: 'play',
+      round: 1,
+      endless: false,
+      roundScore: 0,
+      totalRunScore: 0,
+      handsLeft: BASE_HANDS,
+      discardsLeft: BASE_DISCARDS,
+      credits: 0,
+      handsPlayed: 0,
+      sortMode,
+      hand,
+      drawPile,
+      discardPile: [],
+      modifiers: [],
+      shopOffers: [],
+      shopSoldIds: new Set(),
+      rerollCost: BASE_REROLL_COST,
+      lastRewardSummary: '',
+      selectedIds: new Set(),
+      isNewBest: false,
+    };
+  };
+
+  const hydrateCards = (ids: unknown): Card[] | null => {
+    if (!Array.isArray(ids)) return null;
+    const out: Card[] = [];
+    for (const id of ids) {
+      if (typeof id !== 'string') return null;
+      const card = getCardById(id);
+      if (!card) return null;
+      out.push(card);
+    }
+    return out;
+  };
+
+  const hydrateModifiers = (ids: unknown): ModifierDef[] => {
+    if (!Array.isArray(ids)) return [];
+    const out: ModifierDef[] = [];
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (typeof id !== 'string' || seen.has(id)) continue;
+      const mod = getModifierById(id);
+      if (mod) {
+        out.push(mod);
+        seen.add(id);
+      }
+    }
+    return out.slice(0, MAX_MODIFIER_SLOTS);
+  };
+
+  const loadRun = (): RunState => {
+    const saved = ctx.loadState<PersistedRunState | null>(null);
+    if (!saved || saved.v !== STATE_VERSION) {
+      return createFreshRun();
+    }
+    if (
+      saved.phase !== 'play' &&
+      saved.phase !== 'shop' &&
+      saved.phase !== 'victory' &&
+      saved.phase !== 'gameover'
+    ) {
+      return createFreshRun();
+    }
+    const hand = hydrateCards(saved.handIds);
+    const drawPile = hydrateCards(saved.drawPileIds);
+    const discardPile = hydrateCards(saved.discardPileIds);
+    if (!hand || !drawPile || !discardPile) {
+      return createFreshRun();
+    }
+    if (saved.phase === 'play' && hand.length === 0) {
+      return createFreshRun();
+    }
+    const modifiers = hydrateModifiers(saved.modifierIds);
+    const shopOffers = Array.isArray(saved.shopOfferIds)
+      ? saved.shopOfferIds
+          .map((id) => (typeof id === 'string' ? getModifierById(id) : undefined))
+          .filter((m): m is ModifierDef => Boolean(m))
+      : [];
+    const shopSoldIds = new Set<string>(
+      Array.isArray(saved.shopSoldIds)
+        ? saved.shopSoldIds.filter((s): s is string => typeof s === 'string')
+        : []
+    );
+    const sortMode: SortMode =
+      saved.sortMode === 'shape' || saved.sortMode === 'color' ? saved.sortMode : 'value';
+
+    return {
+      phase: saved.phase,
+      round: Math.max(1, Math.floor(saved.round || 1)),
+      endless: Boolean(saved.endless),
+      roundScore: Math.max(0, Math.floor(saved.roundScore || 0)),
+      totalRunScore: Math.max(0, Math.floor(saved.totalRunScore || 0)),
+      handsLeft: Math.max(0, Math.floor(saved.handsLeft ?? BASE_HANDS)),
+      discardsLeft: Math.max(0, Math.floor(saved.discardsLeft ?? BASE_DISCARDS)),
+      credits: Math.max(0, Math.floor(saved.credits || 0)),
+      handsPlayed: Math.max(0, Math.floor(saved.handsPlayed || 0)),
+      sortMode,
+      hand: sortCards(hand, sortMode),
+      drawPile,
+      discardPile,
+      modifiers,
+      shopOffers,
+      shopSoldIds,
+      rerollCost: Math.max(BASE_REROLL_COST, Math.floor(saved.rerollCost || BASE_REROLL_COST)),
+      lastRewardSummary: typeof saved.lastRewardSummary === 'string' ? saved.lastRewardSummary : '',
+      selectedIds: new Set(),
+      isNewBest: false,
+    };
+  };
+
+  let state: RunState = loadRun();
+
+  const saveRun = (): void => {
+    const payload: PersistedRunState = {
+      v: STATE_VERSION,
+      phase: state.phase,
+      round: state.round,
+      endless: state.endless,
+      roundScore: state.roundScore,
+      totalRunScore: state.totalRunScore,
+      handsLeft: state.handsLeft,
+      discardsLeft: state.discardsLeft,
+      credits: state.credits,
+      handsPlayed: state.handsPlayed,
+      sortMode: state.sortMode,
+      handIds: state.hand.map((c) => c.id),
+      drawPileIds: state.drawPile.map((c) => c.id),
+      discardPileIds: state.discardPile.map((c) => c.id),
+      modifierIds: state.modifiers.map((m) => m.id),
+      shopOfferIds: state.shopOffers.map((m) => m.id),
+      shopSoldIds: Array.from(state.shopSoldIds),
+      rerollCost: state.rerollCost,
+      lastRewardSummary: state.lastRewardSummary,
+    };
+    ctx.saveState(payload);
+  };
+
+  const syncStageHud = (displayedTotal = state.totalRunScore): void => {
+    const label = state.endless
+      ? `Endless R${state.round}`
+      : `Round ${state.round}/${VICTORY_ROUND}`;
+    ctx.onScoreUpdate(displayedTotal, label);
+  };
+
+  const getSelectedCards = (): Card[] => {
+    return state.hand.filter((c) => state.selectedIds.has(c.id));
+  };
+
+  const getPreviewBreakdown = (): ScoreBreakdown | null => {
+    const selected = getSelectedCards();
+    if (selected.length === 0) return null;
+    return scoreHand(selected, state.modifiers, {
+      handsRemaining: state.handsLeft,
+      discardsRemaining: state.discardsLeft,
+      credits: state.credits,
+      round: state.round,
     });
   };
 
-  render();
+  // ============================================================================
+  // Animation Loop (driven via src/core/loop.ts — stops when idle or paused)
+  // ============================================================================
+
+  const finishScoringAnimation = (): void => {
+    if (!anim) return;
+    const { playedCards, breakdown, nextRoundScore } = anim;
+    anim = null;
+    loop.stop();
+
+    state.roundScore = nextRoundScore;
+    state.totalRunScore += breakdown.total;
+    state.handsLeft = Math.max(0, state.handsLeft - 1);
+    state.handsPlayed += 1;
+
+    // Move played cards to discard and refill hand
+    const playedSet = new Set(playedCards.map((c) => c.id));
+    const remainingHand = state.hand.filter((c) => !playedSet.has(c.id));
+    const nextDiscard = state.discardPile.concat(playedCards);
+    state.selectedIds.clear();
+
+    const target = getRoundTarget(state.round);
+
+    if (state.roundScore >= target) {
+      // Round cleared!
+      const reward = getRoundClearReward(
+        state.round,
+        state.handsLeft,
+        getBonusClearCredits(state.modifiers)
+      );
+      state.credits += reward.total;
+      const parts = [`+$${reward.base} Clear`];
+      if (reward.handsBonus > 0) parts.push(`+$${reward.handsBonus} Hands`);
+      if (reward.modifierBonus > 0) parts.push(`+$${reward.modifierBonus} Dividend`);
+      state.lastRewardSummary = parts.join(' · ');
+
+      if (!state.endless && state.round === VICTORY_ROUND) {
+        state.phase = 'victory';
+        state.isNewBest = ctx.submitScore(state.totalRunScore);
+        ctx.audio.playWin();
+      } else {
+        // Submit score if new high during endless or mid-run clear
+        const beatBest = ctx.submitScore(state.totalRunScore);
+        if (beatBest) state.isNewBest = true;
+        state.phase = 'shop';
+        state.shopOffers = rollShopOffers(
+          state.modifiers.map((m) => m.id),
+          3
+        );
+        state.shopSoldIds.clear();
+        state.rerollCost = BASE_REROLL_COST;
+        ctx.audio.playLevelUp();
+      }
+      state.hand = remainingHand;
+      state.discardPile = nextDiscard;
+    } else if (state.handsLeft <= 0) {
+      // Out of hands — Game Over
+      state.hand = remainingHand;
+      state.discardPile = nextDiscard;
+      state.phase = 'gameover';
+      state.isNewBest = ctx.submitScore(state.totalRunScore);
+      ctx.audio.playFail();
+    } else {
+      // Continue round — replenish hand safely
+      const need = Math.max(0, HAND_SIZE - remainingHand.length);
+      const drawRes = drawCards(state.drawPile, nextDiscard, need);
+      state.hand = sortCards(remainingHand.concat(drawRes.drawn), state.sortMode);
+      state.drawPile = drawRes.drawPile;
+      state.discardPile = drawRes.discardPile;
+      if (drawRes.reshuffled) {
+        showToast('Discard pile reshuffled into deck');
+      }
+    }
+
+    syncStageHud();
+    saveRun();
+    renderAll();
+  };
+
+  const applyAnimStep = (a: ScoringAnimState, idx: number): void => {
+    const step = a.breakdown.steps[idx];
+    if (!step) return;
+    a.displayedChips = step.chipsAfter;
+    a.displayedMult = step.multAfter;
+    a.activeCardId = step.cardId ?? null;
+    a.activeModId = step.modifierId ?? null;
+    a.activeBadgeText = step.kind === 'base' ? null : step.label;
+    if (step.isRetrigger) {
+      a.activeBadgeKind = 'echo';
+    } else if (step.multDelta > 0 || step.multFactor > 1) {
+      a.activeBadgeKind = 'mult';
+    } else {
+      a.activeBadgeKind = 'chips';
+    }
+    if (step.kind !== 'base') {
+      a.comboCount += 1;
+      ctx.audio.playScore(a.comboCount);
+    }
+  };
+
+  const loop = createGameLoop((dt) => {
+    if (!anim || shellPaused || disposed) return;
+
+    if (anim.phase === 'steps') {
+      anim.stepElapsed += dt;
+      if (anim.stepElapsed >= anim.stepDuration) {
+        anim.stepElapsed -= anim.stepDuration;
+        anim.stepIndex += 1;
+        if (anim.stepIndex < anim.breakdown.steps.length) {
+          applyAnimStep(anim, anim.stepIndex);
+          renderAll();
+        } else {
+          anim.phase = 'rollup';
+          anim.rollupElapsed = 0;
+          anim.activeCardId = null;
+          anim.activeModId = null;
+          anim.activeBadgeText = null;
+          ctx.audio.playMerge(Math.min(5, anim.comboCount));
+          renderAll();
+        }
+      }
+    } else {
+      anim.rollupElapsed += dt;
+      const t = Math.min(1, anim.rollupElapsed / anim.rollupDuration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const rolledRound = Math.round(
+        anim.prevRoundScore + (anim.nextRoundScore - anim.prevRoundScore) * eased
+      );
+      const rolledTotal = Math.round(state.totalRunScore + anim.breakdown.total * eased);
+      updateRoundBarLive(rolledRound);
+      syncStageHud(rolledTotal);
+
+      if (t >= 1) {
+        finishScoringAnimation();
+      }
+    }
+  });
+
+  // ============================================================================
+  // Player Actions
+  // ============================================================================
+
+  const toggleCardSelection = (cardId: string): void => {
+    if (state.phase !== 'play' || anim || ranksOpen || shellPaused) return;
+    if (state.selectedIds.has(cardId)) {
+      state.selectedIds.delete(cardId);
+      ctx.audio.playClick();
+      renderAll();
+      return;
+    }
+    if (state.selectedIds.size >= MAX_PLAY_CARDS) {
+      showToast('Max 5 cards per hand');
+      return;
+    }
+    state.selectedIds.add(cardId);
+    ctx.audio.playClick();
+    renderAll();
+  };
+
+  const clearSelection = (): void => {
+    if (state.selectedIds.size === 0 || anim) return;
+    state.selectedIds.clear();
+    ctx.audio.playClick();
+    renderAll();
+  };
+
+  const setSortMode = (mode: SortMode): void => {
+    if (anim) return;
+    state.sortMode = mode;
+    state.hand = sortCards(state.hand, mode);
+    ctx.audio.playClick();
+    saveRun();
+    renderAll();
+  };
+
+  const playSelectedHand = (): void => {
+    if (state.phase !== 'play' || anim || ranksOpen || shellPaused) return;
+    const playedCards = getSelectedCards();
+    if (playedCards.length === 0 || state.handsLeft <= 0) return;
+
+    const breakdown = scoreHand(playedCards, state.modifiers, {
+      handsRemaining: state.handsLeft,
+      discardsRemaining: state.discardsLeft,
+      credits: state.credits,
+      round: state.round,
+    });
+
+    const actionSteps = Math.max(1, breakdown.steps.length - 1);
+    const stepDuration = Math.max(0.055, Math.min(0.12, 0.52 / actionSteps));
+
+    anim = {
+      playedCards,
+      breakdown,
+      stepIndex: 0,
+      stepElapsed: 0,
+      stepDuration,
+      rollupElapsed: 0,
+      rollupDuration: 0.24,
+      phase: 'steps',
+      prevRoundScore: state.roundScore,
+      nextRoundScore: state.roundScore + breakdown.total,
+      displayedChips: breakdown.baseChips,
+      displayedMult: breakdown.baseMult,
+      activeCardId: null,
+      activeModId: null,
+      activeBadgeText: null,
+      activeBadgeKind: 'chips',
+      comboCount: 0,
+    };
+
+    // Start immediately on step 1 if present so the first card pops crisply
+    if (breakdown.steps.length > 1) {
+      anim.stepIndex = 1;
+      applyAnimStep(anim, 1);
+    } else {
+      anim.phase = 'rollup';
+    }
+
+    renderAll();
+    loop.start();
+  };
+
+  const discardSelectedCards = (): void => {
+    if (state.phase !== 'play' || anim || ranksOpen || shellPaused) return;
+    const toDiscard = getSelectedCards();
+    if (toDiscard.length === 0 || state.discardsLeft <= 0) return;
+
+    const discardSet = new Set(toDiscard.map((c) => c.id));
+    const remainingHand = state.hand.filter((c) => !discardSet.has(c.id));
+    const nextDiscardPile = state.discardPile.concat(toDiscard);
+    const drawRes = drawCards(state.drawPile, nextDiscardPile, toDiscard.length);
+
+    state.hand = sortCards(remainingHand.concat(drawRes.drawn), state.sortMode);
+    state.drawPile = drawRes.drawPile;
+    state.discardPile = drawRes.discardPile;
+    state.discardsLeft -= 1;
+    state.selectedIds.clear();
+
+    ctx.audio.playBounce(0.6);
+    if (drawRes.reshuffled) {
+      showToast('Discard pile reshuffled into deck');
+    }
+    saveRun();
+    renderAll();
+  };
+
+  const buyModifier = (modId: string): void => {
+    if (state.phase !== 'shop' || anim) return;
+    if (state.shopSoldIds.has(modId)) return;
+    const mod = state.shopOffers.find((m) => m.id === modId);
+    if (!mod) return;
+    if (state.modifiers.length >= MAX_MODIFIER_SLOTS) {
+      showToast('Modifier slots full — sell one first');
+      return;
+    }
+    if (state.credits < mod.cost) {
+      showToast('Not enough credits');
+      return;
+    }
+
+    state.credits -= mod.cost;
+    state.modifiers.push(mod);
+    state.shopSoldIds.add(mod.id);
+    ctx.audio.playMerge(2);
+    saveRun();
+    renderAll();
+  };
+
+  const sellModifier = (modId: string): void => {
+    if (anim || state.phase === 'victory' || state.phase === 'gameover') return;
+    const idx = state.modifiers.findIndex((m) => m.id === modId);
+    if (idx === -1) return;
+    const [removed] = state.modifiers.splice(idx, 1);
+    const refund = getModifierSellValue(removed);
+    state.credits += refund;
+    ctx.audio.playClick();
+    showToast(`Sold ${removed.name} (+$${refund})`);
+    saveRun();
+    renderAll();
+  };
+
+  const rerollShop = (): void => {
+    if (state.phase !== 'shop' || anim) return;
+    if (state.credits < state.rerollCost) {
+      showToast('Not enough credits to reroll');
+      return;
+    }
+    state.credits -= state.rerollCost;
+    state.rerollCost += 1;
+    const prevIds = state.shopOffers.map((m) => m.id);
+    state.shopOffers = rollShopOffers(
+      state.modifiers.map((m) => m.id),
+      3,
+      prevIds
+    );
+    state.shopSoldIds.clear();
+    ctx.audio.playClick();
+    saveRun();
+    renderAll();
+  };
+
+  const startNextRound = (): void => {
+    if (anim) return;
+    state.round += 1;
+    state.phase = 'play';
+    state.roundScore = 0;
+    state.handsLeft = BASE_HANDS + getBonusHands(state.modifiers);
+    state.discardsLeft = BASE_DISCARDS + getBonusDiscards(state.modifiers);
+    const { hand, drawPile } = makeFreshRoundDeck(state.sortMode);
+    state.hand = hand;
+    state.drawPile = drawPile;
+    state.discardPile = [];
+    state.selectedIds.clear();
+    state.shopOffers = [];
+    state.shopSoldIds.clear();
+    state.rerollCost = BASE_REROLL_COST;
+
+    ctx.audio.playClick();
+    syncStageHud();
+    saveRun();
+    renderAll();
+  };
+
+  const continueEndless = (): void => {
+    state.endless = true;
+    state.phase = 'shop';
+    state.shopOffers = rollShopOffers(
+      state.modifiers.map((m) => m.id),
+      3
+    );
+    state.shopSoldIds.clear();
+    state.rerollCost = BASE_REROLL_COST;
+    ctx.audio.playLevelUp();
+    syncStageHud();
+    saveRun();
+    renderAll();
+  };
+
+  const resetRun = (): void => {
+    anim = null;
+    loop.stop();
+    ranksOpen = false;
+    ctx.clearState();
+    state = createFreshRun();
+    syncStageHud();
+    saveRun();
+    renderAll();
+  };
+
+  // ============================================================================
+  // Rendering
+  // ============================================================================
+
+  let liveBarFillEl: HTMLElement | null = null;
+  let liveBarNumsEl: HTMLElement | null = null;
+
+  const updateRoundBarLive = (scoreVal: number): void => {
+    const target = getRoundTarget(state.round);
+    const pct = Math.min(100, (scoreVal / target) * 100);
+    if (liveBarFillEl) {
+      liveBarFillEl.style.width = `${pct.toFixed(1)}%`;
+      liveBarFillEl.classList.toggle('ph-is-cleared', scoreVal >= target);
+    }
+    if (liveBarNumsEl) {
+      liveBarNumsEl.innerHTML = `${formatNum(scoreVal)} <span>/ ${formatNum(target)}</span>`;
+    }
+  };
+
+  const renderRoundPanel = (): void => {
+    const target = getRoundTarget(state.round);
+    const displayedRoundScore = anim ? anim.prevRoundScore : state.roundScore;
+    const pct = Math.min(100, (displayedRoundScore / target) * 100);
+
+    roundPanelEl.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'ph-round-head';
+
+    const left = document.createElement('div');
+    left.className = 'ph-round-left';
+
+    const badge = document.createElement('span');
+    badge.className = `ph-round-badge${state.endless ? ' ph-is-endless' : ''}`;
+    badge.textContent = state.endless
+      ? `Endless R${state.round}`
+      : `Round ${state.round} / ${VICTORY_ROUND}`;
+
+    const cred = document.createElement('span');
+    cred.className = 'ph-credits-pill';
+    cred.textContent = `$${state.credits}`;
+    cred.title = 'Credits for the between-round shop';
+
+    left.append(badge, cred);
+
+    const ranksBtn = document.createElement('button');
+    ranksBtn.type = 'button';
+    ranksBtn.className = 'ph-ranks-btn';
+    ranksBtn.textContent = '? Ranks';
+    ranksBtn.title = 'View all 10 hand ranks & deck rules';
+    ranksBtn.addEventListener('click', () => {
+      ranksBtn.blur();
+      ranksOpen = !ranksOpen;
+      ctx.audio.playClick();
+      renderRanksModal();
+    });
+
+    head.append(left, ranksBtn);
+
+    const targetRow = document.createElement('div');
+    targetRow.className = 'ph-target-row';
+    const targetLabel = document.createElement('span');
+    targetLabel.className = 'ph-target-label';
+    targetLabel.textContent = 'Round Target';
+    const targetNums = document.createElement('span');
+    targetNums.className = 'ph-target-nums';
+    targetNums.innerHTML = `${formatNum(displayedRoundScore)} <span>/ ${formatNum(target)}</span>`;
+    liveBarNumsEl = targetNums;
+    targetRow.append(targetLabel, targetNums);
+
+    const barTrack = document.createElement('div');
+    barTrack.className = 'ph-bar-track';
+    const barFill = document.createElement('div');
+    barFill.className = `ph-bar-fill${displayedRoundScore >= target ? ' ph-is-cleared' : ''}`;
+    barFill.style.width = `${pct.toFixed(1)}%`;
+    liveBarFillEl = barFill;
+    barTrack.append(barFill);
+
+    const statsRow = document.createElement('div');
+    statsRow.className = 'ph-stats-row';
+
+    const handsChip = document.createElement('span');
+    handsChip.className = `ph-stat-chip${state.handsLeft <= 1 ? ' ph-is-low' : ''}`;
+    handsChip.innerHTML = `<span class="ph-stat-dot"></span>Hands <strong>${state.handsLeft}</strong>`;
+
+    const discardsChip = document.createElement('span');
+    discardsChip.className = `ph-stat-chip${state.discardsLeft === 0 ? ' ph-is-low' : ''}`;
+    discardsChip.innerHTML = `<span class="ph-stat-dot ph-dot-discard"></span>Discards <strong>${state.discardsLeft}</strong>`;
+
+    const deckChip = document.createElement('span');
+    deckChip.className = 'ph-stat-chip';
+    deckChip.innerHTML = `<span class="ph-stat-dot ph-dot-deck"></span>Deck <strong>${state.drawPile.length}/36</strong>`;
+
+    statsRow.append(handsChip, discardsChip, deckChip);
+    roundPanelEl.append(head, targetRow, barTrack, statsRow);
+  };
+
+  const renderModifiersPanel = (preview: ScoreBreakdown | null): void => {
+    modsPanelEl.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'ph-mods-head';
+    const title = document.createElement('span');
+    title.className = 'ph-mods-title';
+    title.textContent = `Rule Modifiers (${state.modifiers.length} / ${MAX_MODIFIER_SLOTS})`;
+    const hint = document.createElement('span');
+    hint.className = 'ph-mods-hint';
+    hint.textContent =
+      state.modifiers.length > 0
+        ? 'Triggers left-to-right · Sell refunds 50%'
+        : 'Buy synergies in the Shop after Round 1';
+    head.append(title, hint);
+
+    const grid = document.createElement('div');
+    grid.className = 'ph-mods-grid';
+
+    const previewHits = new Set(preview?.triggeredModifierIds ?? []);
+
+    for (let i = 0; i < MAX_MODIFIER_SLOTS; i++) {
+      const mod = state.modifiers[i];
+      const slot = document.createElement('div');
+
+      if (!mod) {
+        slot.className = 'ph-mod-slot ph-is-empty';
+        slot.textContent = `Slot ${i + 1}`;
+        grid.append(slot);
+        continue;
+      }
+
+      const isPulsing = anim !== null && anim.activeModId === mod.id;
+      const isPreviewHit = !anim && previewHits.has(mod.id);
+
+      slot.className = `ph-mod-slot ph-is-filled${isPulsing ? ' ph-is-pulsing' : ''}${
+        isPreviewHit ? ' ph-is-preview-hit' : ''
+      }`;
+      slot.style.setProperty('--ph-mod-color', `var(--ph-c${mod.accentIndex})`);
+      slot.style.setProperty('--ph-mod-soft', `var(--ph-c${mod.accentIndex}-soft)`);
+      slot.title = `${mod.name} (${mod.rarity}): ${mod.description}`;
+
+      const top = document.createElement('div');
+      top.className = 'ph-mod-top';
+
+      const icon = document.createElement('span');
+      icon.className = 'ph-mod-icon';
+      icon.innerHTML = modifierIconSvg(mod.iconKind);
+
+      const name = document.createElement('span');
+      name.className = 'ph-mod-name';
+      name.textContent = mod.name;
+
+      top.append(icon, name);
+
+      const bottom = document.createElement('div');
+      bottom.className = 'ph-mod-bottom';
+
+      const tag = document.createElement('span');
+      tag.className = 'ph-mod-tag';
+      tag.textContent = mod.shortTag;
+
+      const sellBtn = document.createElement('button');
+      sellBtn.type = 'button';
+      sellBtn.className = 'ph-mod-sell';
+      const refund = getModifierSellValue(mod);
+      sellBtn.textContent = `+$${refund}`;
+      sellBtn.title = `Sell ${mod.name} for $${refund}`;
+      sellBtn.disabled = Boolean(anim) || state.phase === 'victory' || state.phase === 'gameover';
+      sellBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sellBtn.blur();
+        sellModifier(mod.id);
+      });
+
+      bottom.append(tag, sellBtn);
+      slot.append(top, bottom);
+
+      if (isPulsing && anim?.activeBadgeText) {
+        const pop = document.createElement('span');
+        pop.className = 'ph-mod-pop';
+        pop.textContent = anim.activeBadgeText;
+        slot.append(pop);
+      }
+
+      grid.append(slot);
+    }
+
+    modsPanelEl.append(head, grid);
+  };
+
+  const buildCardElement = (
+    card: Card,
+    opts: {
+      index?: number;
+      selected?: boolean;
+      dimmed?: boolean;
+      stage?: boolean;
+      unscored?: boolean;
+      popping?: boolean;
+      tiltDeg?: number;
+    }
+  ): HTMLButtonElement => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ph-card';
+    if (opts.selected) btn.classList.add('ph-is-selected');
+    if (opts.dimmed) btn.classList.add('ph-is-dimmed');
+    if (opts.stage) btn.classList.add('ph-is-stage');
+    if (opts.unscored) btn.classList.add('ph-is-unscored');
+    if (opts.popping) btn.classList.add('ph-is-popping');
+
+    const cVar = `var(--ph-c${card.colorIndex})`;
+    const sVar = `var(--ph-c${card.colorIndex}-soft)`;
+    btn.style.setProperty('--ph-card-color', cVar);
+    btn.style.setProperty('--ph-card-soft', sVar);
+    if (opts.tiltDeg !== undefined) {
+      btn.style.setProperty('--ph-tilt', `${opts.tiltDeg.toFixed(1)}deg`);
+    }
+
+    const label = `${COLOR_LABELS[card.colorIndex]} ${SHAPE_LABELS[card.shape]} ${card.value}`;
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+
+    const corner = document.createElement('div');
+    corner.className = 'ph-card-corner';
+    const valEl = document.createElement('span');
+    valEl.className = 'ph-card-val';
+    valEl.textContent = String(card.value);
+    const miniEl = document.createElement('span');
+    miniEl.className = 'ph-card-mini';
+    miniEl.innerHTML = shapeSvg(card.shape, cVar, sVar, true);
+    corner.append(valEl, miniEl);
+
+    const center = document.createElement('div');
+    center.className = 'ph-card-center';
+    center.innerHTML = shapeSvg(card.shape, cVar, sVar, false);
+
+    const foot = document.createElement('div');
+    foot.className = 'ph-card-foot';
+    if (opts.index !== undefined) {
+      const keyBadge = document.createElement('span');
+      keyBadge.className = 'ph-card-key';
+      keyBadge.textContent = String(opts.index + 1);
+      foot.append(keyBadge);
+    } else {
+      foot.append(document.createElement('span'));
+    }
+    const valSm = document.createElement('span');
+    valSm.className = 'ph-card-val-sm';
+    valSm.textContent = String(card.value);
+    foot.append(valSm);
+
+    btn.append(corner, center, foot);
+    return btn;
+  };
+
+  const renderPlayArena = (preview: ScoreBreakdown | null): void => {
+    arenaEl.innerHTML = '';
+
+    if (anim) {
+      const pill = document.createElement('div');
+      pill.className = 'ph-preview-pill ph-is-scoring';
+      const totalDisplay =
+        anim.phase === 'rollup'
+          ? anim.breakdown.total
+          : Math.round(anim.displayedChips * anim.displayedMult);
+
+      pill.innerHTML = `
+        <span class="ph-preview-rank">${anim.breakdown.evaluation.rank.name}</span>
+        <span class="ph-preview-sep">·</span>
+        <span class="ph-eq-chips">${formatNum(anim.displayedChips)}</span>
+        <span class="ph-eq-op">×</span>
+        <span class="ph-eq-mult">${formatMult(anim.displayedMult)}</span>
+        <span class="ph-eq-op">=</span>
+        <span class="ph-eq-total${anim.phase === 'rollup' ? ' ph-is-burst' : ''}">${formatNum(
+          totalDisplay
+        )}</span>
+      `;
+      arenaEl.append(pill);
+
+      const stageRow = document.createElement('div');
+      stageRow.className = 'ph-score-stage';
+      const scoredSet = new Set(anim.breakdown.evaluation.scoredCards.map((c) => c.id));
+
+      for (const card of anim.playedCards) {
+        const wrap = document.createElement('div');
+        wrap.className = 'ph-stage-card-wrap';
+
+        const isPopping = anim.activeCardId === card.id;
+        const cardEl = buildCardElement(card, {
+          stage: true,
+          unscored: !scoredSet.has(card.id),
+          popping: isPopping,
+        });
+        cardEl.disabled = true;
+        wrap.append(cardEl);
+
+        if (isPopping && anim.activeBadgeText) {
+          const badge = document.createElement('span');
+          badge.className = `ph-float-badge${
+            anim.activeBadgeKind === 'mult'
+              ? ' ph-badge-mult'
+              : anim.activeBadgeKind === 'echo'
+              ? ' ph-badge-echo'
+              : ''
+          }`;
+          badge.textContent = anim.activeBadgeText;
+          wrap.append(badge);
+        }
+
+        stageRow.append(wrap);
+      }
+      arenaEl.append(stageRow);
+      return;
+    }
+
+    if (preview) {
+      const pill = document.createElement('div');
+      pill.className = 'ph-preview-pill ph-is-active';
+      pill.innerHTML = `
+        <span class="ph-preview-rank">${preview.evaluation.rank.name}</span>
+        <span class="ph-preview-sep">·</span>
+        <span class="ph-eq-chips">${formatNum(preview.finalChips)}</span>
+        <span class="ph-eq-op">×</span>
+        <span class="ph-eq-mult">${formatMult(preview.finalMult)}</span>
+        <span class="ph-eq-op">=</span>
+        <span class="ph-eq-total">${formatNum(preview.total)}</span>
+      `;
+      arenaEl.append(pill);
+
+      const synergyStrip = document.createElement('div');
+      synergyStrip.className = 'ph-synergy-strip';
+
+      const baseNote = document.createElement('span');
+      baseNote.className = 'ph-synergy-pill';
+      baseNote.textContent = `Base ${preview.baseChips} × ${preview.baseMult} · ${preview.evaluation.scoredCards.length} scoring`;
+      synergyStrip.append(baseNote);
+
+      for (const modId of preview.triggeredModifierIds) {
+        const mod = getModifierById(modId);
+        if (!mod) continue;
+        const tag = document.createElement('span');
+        tag.className = 'ph-synergy-pill ph-is-lit';
+        tag.textContent = `${mod.name} (${mod.shortTag})`;
+        synergyStrip.append(tag);
+      }
+
+      arenaEl.append(synergyStrip);
+      return;
+    }
+
+    // Idle onboarding / zero-manual whisper
+    const whisper = document.createElement('div');
+    whisper.className = 'ph-whisper';
+    const shapesRow = document.createElement('div');
+    shapesRow.className = 'ph-whisper-icons';
+    shapesRow.innerHTML =
+      shapeSvg('circle', 'var(--ph-c0)', 'var(--ph-c0-soft)', true) +
+      shapeSvg('triangle', 'var(--ph-c1)', 'var(--ph-c1-soft)', true) +
+      shapeSvg('square', 'var(--ph-c2)', 'var(--ph-c2-soft)', true) +
+      shapeSvg('diamond', 'var(--ph-c3)', 'var(--ph-c3-soft)', true);
+
+    const line = document.createElement('div');
+    line.textContent =
+      state.handsPlayed === 0
+        ? 'Select 1–5 cards to preview a combo · Match Shapes, Colors, Pairs, or Straights'
+        : 'Select 1–5 cards · Keys 1–8 toggle · Enter plays · D discards';
+
+    whisper.append(shapesRow, line);
+    arenaEl.append(whisper);
+  };
+
+  const renderShopArena = (): void => {
+    arenaEl.innerHTML = '';
+
+    const shop = document.createElement('div');
+    shop.className = 'ph-shop';
+
+    const header = document.createElement('div');
+    header.className = 'ph-shop-header';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'ph-shop-title-wrap';
+    const title = document.createElement('h2');
+    title.className = 'ph-shop-title';
+    title.textContent = `Modifier Shop — Round ${state.round} Cleared`;
+    const sub = document.createElement('div');
+    sub.className = 'ph-shop-sub';
+    sub.innerHTML = state.lastRewardSummary
+      ? `Earned <strong>${state.lastRewardSummary}</strong> · Next Target: ${formatNum(
+          getRoundTarget(state.round + 1)
+        )}`
+      : `Next Target: ${formatNum(getRoundTarget(state.round + 1))}`;
+    titleWrap.append(title, sub);
+
+    const controls = document.createElement('div');
+    controls.className = 'ph-shop-controls';
+
+    const rerollBtn = document.createElement('button');
+    rerollBtn.type = 'button';
+    rerollBtn.className = 'arcade-btn';
+    rerollBtn.textContent = `Reroll · $${state.rerollCost}`;
+    rerollBtn.disabled = state.credits < state.rerollCost;
+    rerollBtn.addEventListener('click', () => {
+      rerollBtn.blur();
+      rerollShop();
+    });
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'arcade-btn arcade-btn-primary';
+    nextBtn.textContent = `Start Round ${state.round + 1} →`;
+    nextBtn.addEventListener('click', () => {
+      nextBtn.blur();
+      startNextRound();
+    });
+
+    controls.append(rerollBtn, nextBtn);
+    header.append(titleWrap, controls);
+
+    const grid = document.createElement('div');
+    grid.className = 'ph-shop-grid';
+
+    const slotsFull = state.modifiers.length >= MAX_MODIFIER_SLOTS;
+
+    for (const mod of state.shopOffers) {
+      const sold = state.shopSoldIds.has(mod.id);
+      const card = document.createElement('div');
+      card.className = `ph-shop-card${sold ? ' ph-is-sold' : ''}`;
+      card.style.setProperty('--ph-mod-color', `var(--ph-c${mod.accentIndex})`);
+      card.style.setProperty('--ph-mod-soft', `var(--ph-c${mod.accentIndex}-soft)`);
+
+      const top = document.createElement('div');
+      top.className = 'ph-shop-card-top';
+
+      const icon = document.createElement('span');
+      icon.className = 'ph-shop-icon';
+      icon.innerHTML = modifierIconSvg(mod.iconKind);
+
+      const rarity = document.createElement('span');
+      rarity.className = `ph-rarity-pill ph-rarity-${mod.rarity}`;
+      rarity.textContent = mod.rarity;
+
+      top.append(icon, rarity);
+
+      const name = document.createElement('h3');
+      name.className = 'ph-shop-card-name';
+      name.textContent = mod.name;
+
+      const desc = document.createElement('p');
+      desc.className = 'ph-shop-card-desc';
+      desc.textContent = mod.description;
+
+      const buyBtn = document.createElement('button');
+      buyBtn.type = 'button';
+      buyBtn.className = 'arcade-btn arcade-btn-primary';
+      if (sold) {
+        buyBtn.textContent = 'Purchased';
+        buyBtn.disabled = true;
+      } else if (slotsFull) {
+        buyBtn.textContent = 'Slots Full (Sell Above)';
+        buyBtn.disabled = true;
+      } else {
+        buyBtn.textContent = `Buy · $${mod.cost}`;
+        buyBtn.disabled = state.credits < mod.cost;
+      }
+      buyBtn.addEventListener('click', () => {
+        buyBtn.blur();
+        buyModifier(mod.id);
+      });
+
+      card.append(top, name, desc, buyBtn);
+      grid.append(card);
+    }
+
+    const footer = document.createElement('div');
+    footer.className = 'ph-shop-footer';
+    footer.innerHTML = `<span>36-Card Latin Deck resets &amp; shuffles each round</span><span>Credits available: <strong>$${state.credits}</strong></span>`;
+
+    shop.append(header, grid, footer);
+    arenaEl.append(shop);
+  };
+
+  const renderDock = (): void => {
+    const showDock = state.phase === 'play';
+    dockEl.hidden = !showDock;
+    if (!showDock) return;
+
+    dockEl.innerHTML = '';
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'ph-toolbar';
+
+    // Sort controls
+    const sortGroup = document.createElement('div');
+    sortGroup.className = 'ph-sort-group';
+    const sortLabel = document.createElement('span');
+    sortLabel.className = 'ph-sort-label';
+    sortLabel.textContent = 'Sort';
+    sortGroup.append(sortLabel);
+
+    const modes: { id: SortMode; label: string }[] = [
+      { id: 'value', label: 'Value' },
+      { id: 'shape', label: 'Shape' },
+      { id: 'color', label: 'Color' },
+    ];
+    for (const m of modes) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `ph-sort-btn${state.sortMode === m.id ? ' ph-is-active' : ''}`;
+      btn.textContent = m.label;
+      btn.disabled = Boolean(anim);
+      btn.addEventListener('click', () => {
+        btn.blur();
+        setSortMode(m.id);
+      });
+      sortGroup.append(btn);
+    }
+
+    // Selection counter
+    const selInfo = document.createElement('div');
+    selInfo.className = 'ph-sel-info';
+    const selCount = state.selectedIds.size;
+    const selText = document.createElement('span');
+    selText.textContent = `${selCount} / ${MAX_PLAY_CARDS} selected`;
+    selInfo.append(selText);
+    if (selCount > 0 && !anim) {
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'ph-clear-btn';
+      clearBtn.textContent = 'Clear';
+      clearBtn.addEventListener('click', () => {
+        clearBtn.blur();
+        clearSelection();
+      });
+      selInfo.append(clearBtn);
+    }
+
+    // Action buttons
+    const actions = document.createElement('div');
+    actions.className = 'ph-actions';
+
+    const discardBtn = document.createElement('button');
+    discardBtn.type = 'button';
+    discardBtn.className = 'arcade-btn';
+    discardBtn.innerHTML = `Discard (${state.discardsLeft}) <span class="ph-kbd">D</span>`;
+    discardBtn.disabled = Boolean(anim) || selCount === 0 || state.discardsLeft <= 0;
+    discardBtn.addEventListener('click', () => {
+      discardBtn.blur();
+      discardSelectedCards();
+    });
+
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'arcade-btn arcade-btn-primary';
+    playBtn.innerHTML = `Play Hand <span class="ph-kbd">Enter</span>`;
+    playBtn.disabled = Boolean(anim) || selCount === 0 || state.handsLeft <= 0;
+    playBtn.addEventListener('click', () => {
+      playBtn.blur();
+      playSelectedHand();
+    });
+
+    actions.append(discardBtn, playBtn);
+    toolbar.append(sortGroup, selInfo, actions);
+
+    // 8-card hand row
+    const handRow = document.createElement('div');
+    handRow.className = 'ph-hand';
+
+    const playedAnimSet = anim ? new Set(anim.playedCards.map((c) => c.id)) : null;
+    const atMax = selCount >= MAX_PLAY_CARDS;
+    const mid = (state.hand.length - 1) / 2;
+
+    state.hand.forEach((card, idx) => {
+      if (playedAnimSet?.has(card.id)) {
+        return;
+      }
+      const isSelected = state.selectedIds.has(card.id);
+      const tiltDeg = (idx - mid) * 1.1;
+      const cardEl = buildCardElement(card, {
+        index: idx,
+        selected: isSelected,
+        dimmed: !anim && atMax && !isSelected,
+        tiltDeg,
+      });
+      cardEl.disabled = Boolean(anim);
+      cardEl.addEventListener('click', () => {
+        cardEl.blur();
+        toggleCardSelection(card.id);
+      });
+      handRow.append(cardEl);
+    });
+
+    dockEl.append(toolbar, handRow);
+  };
+
+  const renderRanksModal = (): void => {
+    ranksOverlay.hidden = !ranksOpen;
+    if (!ranksOpen) return;
+
+    ranksOverlay.innerHTML = '';
+    const modal = document.createElement('div');
+    modal.className = 'arcade-modal ph-ranks-modal';
+
+    const head = document.createElement('div');
+    head.className = 'ph-ranks-modal-head';
+    const h3 = document.createElement('h3');
+    h3.textContent = 'Hand Ranks Guide';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'arcade-btn arcade-btn-sm';
+    closeBtn.textContent = 'Close';
+    closeBtn.addEventListener('click', () => {
+      closeBtn.blur();
+      ranksOpen = false;
+      ctx.audio.playClick();
+      renderRanksModal();
+    });
+    head.append(h3, closeBtn);
+
+    const list = document.createElement('div');
+    list.className = 'ph-ranks-list';
+
+    for (const rank of HAND_RANKS) {
+      const row = document.createElement('div');
+      row.className = 'ph-rank-row';
+      row.innerHTML = `
+        <span class="ph-rank-row-name">${rank.name}</span>
+        <span class="ph-rank-row-desc">${rank.description}</span>
+        <span class="ph-rank-row-val">${rank.baseChips} × ${rank.baseMult}</span>
+      `;
+      list.append(row);
+    }
+
+    const note = document.createElement('p');
+    note.className = 'ph-deck-note';
+    note.textContent =
+      '36-Card Latin Deck: 4 Shapes × Values 1–9 · Exactly 9 per Shape, 9 per Color, 4 per Value. Each scoring card adds its face value to Chips before Modifiers trigger.';
+
+    modal.append(head, list, note);
+    ranksOverlay.append(modal);
+  };
+
+  ranksOverlay.addEventListener('click', (e) => {
+    if (e.target === ranksOverlay) {
+      ranksOpen = false;
+      ctx.audio.playClick();
+      renderRanksModal();
+    }
+  });
+
+  const renderEndModal = (): void => {
+    const show = state.phase === 'victory' || state.phase === 'gameover';
+    endOverlay.hidden = !show;
+    if (!show) return;
+
+    endOverlay.innerHTML = '';
+    const modal = document.createElement('div');
+    modal.className = 'arcade-modal';
+
+    if (state.isNewBest) {
+      const badge = document.createElement('div');
+      badge.className = 'arcade-badge-best';
+      badge.textContent = '★ New Personal Best';
+      modal.append(badge);
+    }
+
+    const h2 = document.createElement('h2');
+    const p = document.createElement('p');
+
+    if (state.phase === 'victory') {
+      h2.textContent = 'Run Cleared!';
+      p.textContent =
+        'You conquered all 8 rounds of the geometric circuit. Push your build further in Endless mode or start a fresh deck.';
+    } else {
+      h2.textContent = 'Out of Hands';
+      const target = getRoundTarget(state.round);
+      p.textContent = `Reached ${formatNum(state.roundScore)} / ${formatNum(
+        target
+      )} chips on ${state.endless ? `Endless Round ${state.round}` : `Round ${state.round}/8`}.`;
+    }
+
+    const summary = document.createElement('div');
+    summary.className = 'ph-summary-grid';
+    summary.innerHTML = `
+      <div class="ph-summary-stat">
+        <span class="ph-summary-label">Total Chips</span>
+        <span class="ph-summary-val">${formatNum(state.totalRunScore)}</span>
+      </div>
+      <div class="ph-summary-stat">
+        <span class="ph-summary-label">Round Reached</span>
+        <span class="ph-summary-val">${
+          state.endless ? `Endless R${state.round}` : `${state.round} / ${VICTORY_ROUND}`
+        }</span>
+      </div>
+      <div class="ph-summary-stat">
+        <span class="ph-summary-label">Hands Played</span>
+        <span class="ph-summary-val">${state.handsPlayed}</span>
+      </div>
+      <div class="ph-summary-stat">
+        <span class="ph-summary-label">Modifiers</span>
+        <span class="ph-summary-val">${state.modifiers.length} / ${MAX_MODIFIER_SLOTS}</span>
+      </div>
+    `;
+
+    const actions = document.createElement('div');
+    actions.className = 'arcade-modal-actions';
+
+    if (state.phase === 'victory') {
+      const endlessBtn = document.createElement('button');
+      endlessBtn.type = 'button';
+      endlessBtn.className = 'arcade-btn arcade-btn-primary';
+      endlessBtn.textContent = 'Continue Endless →';
+      endlessBtn.addEventListener('click', () => {
+        endlessBtn.blur();
+        continueEndless();
+      });
+
+      const newRunBtn = document.createElement('button');
+      newRunBtn.type = 'button';
+      newRunBtn.className = 'arcade-btn';
+      newRunBtn.textContent = 'New Run';
+      newRunBtn.addEventListener('click', () => {
+        newRunBtn.blur();
+        ctx.audio.playClick();
+        resetRun();
+      });
+
+      actions.append(endlessBtn, newRunBtn);
+    } else {
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'arcade-btn arcade-btn-primary';
+      retryBtn.textContent = 'New Run';
+      retryBtn.addEventListener('click', () => {
+        retryBtn.blur();
+        ctx.audio.playClick();
+        resetRun();
+      });
+      actions.append(retryBtn);
+    }
+
+    modal.append(h2, p, summary, actions);
+    endOverlay.append(modal);
+  };
+
+  const renderAll = (): void => {
+    const preview = state.phase === 'play' && !anim ? getPreviewBreakdown() : null;
+    renderRoundPanel();
+    renderModifiersPanel(preview);
+    if (state.phase === 'shop') {
+      renderShopArena();
+    } else {
+      renderPlayArena(preview);
+    }
+    renderDock();
+    renderRanksModal();
+    renderEndModal();
+  };
+
+  // Keyboard shortcuts: 1-8 toggle cards, Enter Play Hand, D Discard
+  const onKeyDown = (e: KeyboardEvent): void => {
+    if (disposed || shellPaused || anim) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isEditableElement(e.target)) return;
+    if (ranksOpen || state.phase !== 'play') return;
+
+    if (e.key >= '1' && e.key <= '8' && !e.repeat) {
+      const idx = Number(e.key) - 1;
+      const card = state.hand[idx];
+      if (card) {
+        e.preventDefault();
+        toggleCardSelection(card.id);
+      }
+      return;
+    }
+
+    if (e.code === 'Enter' && !e.repeat) {
+      if (state.selectedIds.size > 0 && state.handsLeft > 0) {
+        e.preventDefault();
+        playSelectedHand();
+      }
+      return;
+    }
+
+    if (e.code === 'KeyD' && !e.repeat) {
+      if (state.selectedIds.size > 0 && state.discardsLeft > 0) {
+        e.preventDefault();
+        discardSelectedCards();
+      }
+    }
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+
+  // Initial HUD sync & render
+  syncStageHud();
+  renderAll();
 
   return {
-    pause() {},
-    resume() {},
+    pause() {
+      shellPaused = true;
+      loop.stop();
+    },
+    resume() {
+      shellPaused = false;
+      if (anim && !disposed) {
+        loop.start();
+      }
+    },
     restart() {
-      render();
+      resetRun();
     },
-    resize(w, h) {
-      surface.resize(w, h);
-      render();
-    },
-    onThemeChange(next) {
-      theme = next;
-      render();
+    onThemeChange(palette: ThemePalette) {
+      applyThemeVars(palette);
     },
     destroy() {
-      surface.destroy();
+      disposed = true;
+      loop.stop();
+      window.removeEventListener('keydown', onKeyDown);
+      if (toastTimer !== null) {
+        window.clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      ctx.container.replaceChildren();
     },
   };
 }
