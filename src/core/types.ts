@@ -56,10 +56,20 @@ export interface GameContext {
   clearState: () => void;
 }
 
+/**
+ * 'user' = the player paused (button, P/Esc, header popover).
+ * 'away' = the shell locked behind the cover; idle games credit this time on resume.
+ */
+export type PauseReason = 'user' | 'away';
+
 export interface GameInstance {
-  /** Must be idempotent and respect internal modal pauses independently of shell pause */
-  pause: () => void;
+  /**
+   * Must be idempotent and respect internal modal pauses independently of shell pause.
+   * May be called with 'away' while already paused by 'user' (lock with a popover open).
+   */
+  pause: (reason?: PauseReason) => void;
   resume: () => void;
+  /** The shell always calls resume() first if the game was paused. */
   restart: () => void;
   resize?: (width: number, height: number) => void;
   onThemeChange?: (palette: ThemePalette) => void;
@@ -74,7 +84,7 @@ export interface GameMeta {
   controls: string;
   scoreLabel: string;
   lowerIsBetter?: boolean;
-  /** Prevents auto-pause modal on tab switch (true for Node Flow idle game) */
+  /** Idle games: time spent locked ('away') is credited on resume, up to the 8h offline cap */
   allowBackgroundProgress?: boolean;
   formatScore?: (score: number) => string;
   accentColor: string;

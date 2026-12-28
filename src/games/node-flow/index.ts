@@ -27,6 +27,8 @@ import {
   getUpgradeCost,
   sanitizeSaveState,
   validateAddEdge,
+  wouldExceedHopLimit,
+  MAX_HOP_DEPTH,
   wouldCreateCycle,
   type GraphEdge,
   type GraphNode,
@@ -227,8 +229,8 @@ export function createGame(ctx: GameContext): GameInstance {
   let theme: ThemePalette = ctx.getTheme();
   let destroyed = false;
   let shellPaused = false;
-  let isHidden = typeof document !== 'undefined' ? document.hidden : false;
-  let hiddenAtMs: number | null = null;
+  /** Set while locked behind the cover; that time is credited on resume or next open */
+  let awaySinceMs: number | null = null;
   let activeModal: 'restart' | 'prestige' | null = null;
 
   // Load & sanitize persisted state
@@ -514,7 +516,7 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const persistState = (): void => {
-    state.savedAtMs = Date.now();
+    state.savedAtMs = awaySinceMs ?? Date.now();
     ctx.saveState(state);
   };
 
@@ -540,13 +542,22 @@ export function createGame(ctx: GameContext): GameInstance {
    * Computes grid projection strictly inside [SAFE_TOP, height - SAFE_BOTTOM]
    * so no placed node or flow badge is ever hidden behind the floating studio docks.
    */
+  let safeTop = SAFE_TOP;
+  let safeBottom = SAFE_BOTTOM;
+  /** Docks wrap onto extra rows on phones, so reserve their real height (never less than desktop) */
+  const measureSafeArea = (): void => {
+    safeTop = Math.max(SAFE_TOP, dockTop.offsetTop + dockTop.offsetHeight + 8);
+    safeBottom = Math.max(SAFE_BOTTOM, root.clientHeight - dockBottom.offsetTop + 8);
+    hintBar.style.top = safeTop > SAFE_TOP ? `${safeTop}px` : '';
+  };
+
   const getGridMetrics = (): GridMetrics => {
     const w = surface.width;
     const h = surface.height;
     const sidePad = Math.max(32, Math.min(58, w * 0.055));
     const hintReserve = !state.hintDismissed ? 34 : 8;
-    const topBound = SAFE_TOP + hintReserve + 14;
-    const bottomBound = Math.max(topBound + 110, h - SAFE_BOTTOM - 26);
+    const topBound = safeTop + hintReserve + 14;
+    const bottomBound = Math.max(topBound + 110, h - safeBottom - 26);
     const availW = Math.max(120, w - sidePad * 2);
     const availH = Math.max(110, bottomBound - topBound);
     const cellW = availW / (GRID_COLS - 1);
@@ -561,7 +572,7 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const isInsideSafeArea = (y: number, margin = 0): boolean =>
-    y - margin >= SAFE_TOP && y + margin <= surface.height - SAFE_BOTTOM;
+    y - margin >= safeTop && y + margin <= surface.height - safeBottom;
 
   const gridToScreen = (gx: number, gy: number, m: GridMetrics): Point => ({
     x: m.originX + gx * m.cellSize,
@@ -775,6 +786,13 @@ export function createGame(ctx: GameContext): GameInstance {
       fx.shakeScreen(4.5, 0.22);
       ctx.audio.playFail();
       showToast('No loops allowed', 'danger', 2100);
+      return;
+    }
+
+    if (wouldExceedHopLimit(state.graph, fromId, toId)) {
+      rejectedEdge = { fromId, toId, timer: 0.48, maxTimer: 0.48 };
+      ctx.audio.playFail();
+      showToast(`Pulses fade after ${MAX_HOP_DEPTH} wires — shorten this chain`, 'danger', 3000);
       return;
     }
 
@@ -1286,22 +1304,9 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
+  // Hiding the tab always locks the shell first, which calls pause('away'); only flush here.
   const onVisibilityChange = (): void => {
-    if (destroyed) return;
-    if (document.hidden) {
-      isHidden = true;
-      hiddenAtMs = Date.now();
-      persistState();
-      syncLoop();
-    } else {
-      isHidden = false;
-      const departedAt = hiddenAtMs;
-      hiddenAtMs = null;
-      if (departedAt !== null && !shellPaused) {
-        applyOfflineReturn(departedAt);
-      }
-      syncLoop();
-    }
+    if (!destroyed && document.hidden) persistState();
   };
 
   document.addEventListener('visibilitychange', onVisibilityChange);
@@ -2044,7 +2049,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const loop = createGameLoop(onTick, 0.05);
 
   const syncLoop = (): void => {
-    const shouldRun = !destroyed && !shellPaused && !isHidden;
+    const shouldRun = !destroyed && !shellPaused;
     if (shouldRun) {
       loop.start();
     } else {
@@ -2066,6 +2071,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const initialResizeRaf = requestAnimationFrame(() => {
     if (!destroyed) {
       surface.resize();
+      measureSafeArea();
       render();
     }
   });
@@ -2073,7 +2079,8 @@ export function createGame(ctx: GameContext): GameInstance {
   syncLoop();
 
   return {
-    pause() {
+    pause(reason) {
+      if (reason === 'away' && awaySinceMs === null) awaySinceMs = Date.now();
       if (shellPaused) return;
       shellPaused = true;
       persistState();
@@ -2082,6 +2089,11 @@ export function createGame(ctx: GameContext): GameInstance {
     resume() {
       if (!shellPaused) return;
       shellPaused = false;
+      if (awaySinceMs !== null) {
+        const since = awaySinceMs;
+        awaySinceMs = null;
+        applyOfflineReturn(since);
+      }
       syncLoop();
     },
     restart() {
@@ -2091,6 +2103,7 @@ export function createGame(ctx: GameContext): GameInstance {
     resize() {
       if (destroyed) return;
       surface.resize();
+      measureSafeArea();
       render();
     },
     onThemeChange(next) {

@@ -75,6 +75,8 @@ function isEditableTarget(target: EventTarget | null): boolean {
 export function createGame(ctx: GameContext): GameInstance {
   let theme: ThemePalette = ctx.getTheme();
   let shellPaused = false;
+  /** Set while locked behind the cover; that time is credited on resume or next open */
+  let awaySinceMs: number | null = null;
   let activeModal: ActiveModal = null;
   let destroyed = false;
 
@@ -479,7 +481,7 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function saveNow(): void {
-    state.savedAtMs = Date.now();
+    state.savedAtMs = awaySinceMs ?? Date.now();
     const safeSnapshot = sanitizeState(state, state.savedAtMs);
     ctx.saveState(safeSnapshot);
   }
@@ -938,20 +940,20 @@ export function createGame(ctx: GameContext): GameInstance {
   };
   window.addEventListener('keydown', onKeyDown);
 
+  // Hiding the tab always locks the shell first, which calls pause('away'); only flush here.
   const onVisibilityChange = (): void => {
-    if (destroyed) return;
-    if (document.hidden) {
-      saveNow();
-    } else {
-      const offline = applyOfflineProgress(state, Date.now());
-      if (offline.elapsedSec >= OFFLINE_TOAST_MIN_SECONDS && offline.energyGained > 0) {
-        showToast(
-          `+${formatCompact(offline.energyGained)} energy while away (${formatDuration(offline.elapsedSec)})`
-        );
-      }
-      syncUI();
-      saveNow();
+    if (!destroyed && document.hidden) saveNow();
+  };
+
+  const creditAwayTime = (sinceMs: number): void => {
+    state.savedAtMs = sinceMs;
+    const offline = applyOfflineProgress(state, Date.now());
+    if (offline.elapsedSec >= OFFLINE_TOAST_MIN_SECONDS && offline.energyGained > 0) {
+      showToast(
+        `+${formatCompact(offline.energyGained)} energy while away (${formatDuration(offline.elapsedSec)})`
+      );
     }
+    saveNow();
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
 
@@ -1006,7 +1008,8 @@ export function createGame(ctx: GameContext): GameInstance {
   loop.start();
 
   return {
-    pause() {
+    pause(reason) {
+      if (reason === 'away' && awaySinceMs === null) awaySinceMs = Date.now();
       if (shellPaused) return;
       shellPaused = true;
       saveNow();
@@ -1014,6 +1017,11 @@ export function createGame(ctx: GameContext): GameInstance {
     resume() {
       if (!shellPaused) return;
       shellPaused = false;
+      if (awaySinceMs !== null) {
+        const since = awaySinceMs;
+        awaySinceMs = null;
+        creditAwayTime(since);
+      }
       syncUI();
       renderSparkline();
     },

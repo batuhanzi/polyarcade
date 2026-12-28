@@ -81,6 +81,8 @@ export function createGame(ctx: GameContext): GameInstance {
   let internalModal: 'none' | 'wave-clear' | 'game-over' = 'none';
   let hasInteracted = false;
   let selectedWardenId: string | null = 'warden-striker';
+  /** Ally just clicked while actorId could target it; a second click on it confirms the ability */
+  let allyIntent: { actorId: string; targetId: string } | null = null;
   let hoverTile: GridPos | null = null;
   let activePreview: AbilityPreview | null = null;
   let elapsed = 0;
@@ -148,7 +150,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const hintBanner = document.createElement('div');
   hintBanner.className = 'tt-hint-banner';
-  hintBanner.textContent = 'Select a Warden · Blue = Move · Amber = Push/Swap · Hover to preview outcome';
+  hintBanner.textContent = 'Select a Warden · Blue = Move · Amber = Push/Swap · Click an ally twice to target it';
 
   const wardenStrip = document.createElement('div');
   wardenStrip.className = 'tt-warden-strip';
@@ -441,6 +443,7 @@ export function createGame(ctx: GameContext): GameInstance {
     enemyQueue = [];
     attackFlashes.length = 0;
     fx.clear();
+    allyIntent = null;
     selectedWardenId = 'warden-striker';
     activePreview = null;
     syncVisualPositionsSnap();
@@ -456,6 +459,7 @@ export function createGame(ctx: GameContext): GameInstance {
     attackFlashes.length = 0;
     fx.clear();
     hasInteracted = false;
+    allyIntent = null;
     selectedWardenId = 'warden-striker';
     activePreview = null;
     syncVisualPositionsSnap();
@@ -465,6 +469,7 @@ export function createGame(ctx: GameContext): GameInstance {
   function startEnemyTurn(): void {
     if (state.phase !== 'player-turn' || shellPaused || internalModal !== 'none') return;
     hasInteracted = true;
+    allyIntent = null;
     activePreview = null;
     state.phase = 'enemy-turn';
     enemyQueue = getLivingUnits(state, 'enemy').map((e) => e.id);
@@ -527,7 +532,29 @@ export function createGame(ctx: GameContext): GameInstance {
     hasInteracted = true;
 
     const clickedUnit = getUnitAt(state, tile.x, tile.y);
-    const selected = selectedWardenId ? getUnitById(state, selectedWardenId) : undefined;
+    let selected = selectedWardenId ? getUnitById(state, selectedWardenId) : undefined;
+
+    // Clicking an ally selects it. Clicking the same ally again applies the previous Warden's
+    // ability to it, so a selection click can never push or swap a friend by accident.
+    const intent = allyIntent;
+    allyIntent = null;
+    if (clickedUnit?.team === 'warden') {
+      if (intent?.targetId === clickedUnit.id && selected?.id === clickedUnit.id) {
+        selectedWardenId = intent.actorId;
+        selected = getUnitById(state, intent.actorId);
+      } else if (
+        selected &&
+        selected.id !== clickedUnit.id &&
+        getAbilityTargets(state, selected.id).some((t) => t.x === tile.x && t.y === tile.y)
+      ) {
+        allyIntent = { actorId: selected.id, targetId: clickedUnit.id };
+        const verb =
+          selected.role === 'striker' ? 'PUSH' : selected.role === 'aegis' ? 'SHIELD' : 'SWAP';
+        const pt = tileCenter(tile.x, tile.y, getBoardMetrics());
+        fx.floatText(pt.cx, pt.cy - 14, `AGAIN: ${verb}`, theme.warning, { size: 13, life: 1.1 });
+        selected = undefined;
+      }
+    }
 
     // 1. If a Warden is selected and clicked tile is a valid Ability target -> execute ability!
     if (selected && !selected.acted) {
@@ -602,6 +629,7 @@ export function createGame(ctx: GameContext): GameInstance {
   function handleUndo(): void {
     if (!canUndoTurn(state) || shellPaused || internalModal !== 'none') return;
     if (undoTurn(state)) {
+      allyIntent = null;
       ctx.audio.playClick();
       activePreview = null;
       syncVisualPositionsSnap();

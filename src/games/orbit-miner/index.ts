@@ -162,9 +162,14 @@ function guardDockElement(el: HTMLElement): void {
   el.addEventListener('wheel', stop, { passive: true });
 }
 
-function computePlayfieldBounds(width: number, height: number): PlayfieldBounds {
-  const playTop = SAFE_TOP + ASTEROID_SAFE_PAD;
-  const playBottom = Math.max(playTop + 88, height - SAFE_BOTTOM - ASTEROID_SAFE_PAD);
+function computePlayfieldBounds(
+  width: number,
+  height: number,
+  safeTop = SAFE_TOP,
+  safeBottom = SAFE_BOTTOM
+): PlayfieldBounds {
+  const playTop = safeTop + ASTEROID_SAFE_PAD;
+  const playBottom = Math.max(playTop + 88, height - safeBottom - ASTEROID_SAFE_PAD);
   const cx = width / 2;
   const cy = (playTop + playBottom) / 2;
   const maxAsteroidRad = 22;
@@ -190,8 +195,8 @@ export function createGame(ctx: GameContext): GameInstance {
   let theme: ThemePalette = ctx.getTheme();
   let destroyed = false;
   let shellPaused = false;
-  let isHidden = typeof document !== 'undefined' ? document.hidden : false;
-  let hiddenAtMs: number | null = null;
+  /** Set while locked behind the cover; that time is credited on resume or next open */
+  let awaySinceMs: number | null = null;
   let activeModal: 'restart' | 'jump' | null = null;
 
   // Load & sanitize persisted state
@@ -403,7 +408,15 @@ export function createGame(ctx: GameContext): GameInstance {
   ctx.container.appendChild(root);
 
   // Visual simulation state
-  let bounds: PlayfieldBounds = computePlayfieldBounds(surface.width, surface.height);
+  /** Docks wrap onto extra rows on phones, so reserve their real height (never less than desktop) */
+  const measureBounds = (): PlayfieldBounds =>
+    computePlayfieldBounds(
+      surface.width,
+      surface.height,
+      Math.max(SAFE_TOP, dockTop.offsetTop + dockTop.offsetHeight + 8),
+      Math.max(SAFE_BOTTOM, root.clientHeight - dockBottom.offsetTop + 8)
+    );
+  let bounds: PlayfieldBounds = measureBounds();
   let stationAngle = 0;
   let stationPulse = 0;
   let hintTimer = 0;
@@ -444,7 +457,7 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function persistState(): void {
-    state.savedAtMs = Date.now();
+    state.savedAtMs = awaySinceMs ?? Date.now();
     ctx.saveState(state);
   }
 
@@ -894,35 +907,24 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   }
 
+  // Hiding the tab always locks the shell first, which calls pause('away'); only flush here.
   function onVisibilityChange(): void {
-    if (destroyed) return;
-    const nowHidden = document.hidden;
-    if (nowHidden && !isHidden) {
-      isHidden = true;
-      hiddenAtMs = Date.now();
-      persistState();
-    } else if (!nowHidden && isHidden) {
-      isHidden = false;
-      if (hiddenAtMs !== null) {
-        const now = Date.now();
-        const rate = computeSteadyStateRate(state);
-        const offline = computeOfflineGain(hiddenAtMs, now, rate);
-        hiddenAtMs = null;
-        if (offline.gained > 0) {
-          state.crystals += offline.gained;
-          state.sectorCrystalsEarned += offline.gained;
-          state.totalCrystalsEarned += offline.gained;
-          state.savedAtMs = now;
-          refreshHudDom();
-          persistState();
-          if (offline.elapsedSec >= MIN_OFFLINE_TOAST_SECONDS) {
-            const capNote = offline.clamped ? ' (8h max)' : '';
-            showToast(
-              `+${formatCompactNumber(offline.gained)} crystals while away (${formatElapsedDuration(offline.elapsedSec)}${capNote})`
-            );
-          }
-        }
-      }
+    if (!destroyed && document.hidden) persistState();
+  }
+
+  function creditAwayTime(sinceMs: number): void {
+    const offline = computeOfflineGain(sinceMs, Date.now(), computeSteadyStateRate(state));
+    if (offline.gained <= 0) return;
+    state.crystals += offline.gained;
+    state.sectorCrystalsEarned += offline.gained;
+    state.totalCrystalsEarned += offline.gained;
+    refreshHudDom();
+    persistState();
+    if (offline.elapsedSec >= MIN_OFFLINE_TOAST_SECONDS) {
+      const capNote = offline.clamped ? ' (8h max)' : '';
+      showToast(
+        `+${formatCompactNumber(offline.gained)} crystals while away (${formatElapsedDuration(offline.elapsedSec)}${capNote})`
+      );
     }
   }
 
@@ -944,7 +946,7 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    if (shellPaused || isHidden) return;
+    if (shellPaused) return;
 
     const simDt = fx.update(dt);
     if (!hintDismissed) {
@@ -1529,18 +1531,27 @@ export function createGame(ctx: GameContext): GameInstance {
   loop.start();
 
   return {
-    pause() {
+    pause(reason) {
+      if (reason === 'away' && awaySinceMs === null) awaySinceMs = Date.now();
+      if (shellPaused) return;
       shellPaused = true;
+      persistState();
     },
     resume() {
+      if (!shellPaused) return;
       shellPaused = false;
+      if (awaySinceMs !== null) {
+        const since = awaySinceMs;
+        awaySinceMs = null;
+        creditAwayTime(since);
+      }
     },
     restart() {
       openRestartModal();
     },
     resize(w, h) {
       surface.resize(w, h);
-      bounds = computePlayfieldBounds(surface.width, surface.height);
+      bounds = measureBounds();
       render();
     },
     onThemeChange(next) {

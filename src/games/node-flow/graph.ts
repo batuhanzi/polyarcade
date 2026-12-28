@@ -263,6 +263,48 @@ export function wouldCreateCycle(
   return false;
 }
 
+/**
+ * True if wiring from -> to would create a Generator -> Sink route longer than MAX_HOP_DEPTH,
+ * past which computeThroughput drops the flow. Existing outputs of a single-output node are
+ * ignored because the UI replaces them. Assumes the wire creates no cycle.
+ */
+export function wouldExceedHopLimit(graph: FactoryGraph, fromId: string, toId: string): boolean {
+  const types = new Map(graph.nodes.map((n) => [n.id, n.type]));
+  const fromType = types.get(fromId);
+  const replacesOutput = fromType !== undefined && NODE_META[fromType].maxOutputs === 1;
+  const edges = replacesOutput ? graph.edges.filter((e) => e.from !== fromId) : graph.edges;
+
+  const longest = (
+    id: string,
+    goal: NodeType,
+    next: (id: string) => string[],
+    memo: Map<string, number>
+  ): number => {
+    if (types.get(id) === goal) return 0;
+    const cached = memo.get(id);
+    if (cached !== undefined) return cached;
+    let best = -Infinity;
+    memo.set(id, best);
+    for (const n of next(id)) best = Math.max(best, 1 + longest(n, goal, next, memo));
+    memo.set(id, best);
+    return best;
+  };
+
+  const upstream = longest(
+    fromId,
+    'generator',
+    (id) => edges.filter((e) => e.to === id).map((e) => e.from),
+    new Map()
+  );
+  const downstream = longest(
+    toId,
+    'sink',
+    (id) => edges.filter((e) => e.from === id).map((e) => e.to),
+    new Map()
+  );
+  return upstream + 1 + downstream > MAX_HOP_DEPTH;
+}
+
 export type AddEdgeRejection =
   | 'missing-node'
   | 'cycle'
