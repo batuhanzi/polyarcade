@@ -35,6 +35,32 @@ describe('StorageManager', () => {
     expect(store.getBest('vector-putt')).toBe(27);
   });
 
+  it('reads back the newest value when the browser refuses a write, then recovers', () => {
+    const disk = new MemoryStorage();
+    let full = false;
+    const store = new StorageManager(
+      {
+        getItem: (k) => disk.getItem(k),
+        setItem: (k, v) => {
+          if (full) throw new Error('QuotaExceededError');
+          disk.setItem(k, v);
+        },
+        removeItem: (k) => disk.removeItem(k),
+      },
+      'test'
+    );
+
+    store.saveState('polyhand', { round: 1 });
+    full = true;
+    store.saveState('polyhand', { round: 2 });
+    expect(store.loadState('polyhand', null)).toEqual({ round: 2 });
+
+    full = false;
+    store.saveState('polyhand', { round: 3 });
+    expect(store.loadState('polyhand', null)).toEqual({ round: 3 });
+    expect(disk.getItem('test:v1:state:polyhand')).toContain('"round":3');
+  });
+
   it('ignores non-finite scores', () => {
     const store = new StorageManager(new MemoryStorage(), 'test');
 

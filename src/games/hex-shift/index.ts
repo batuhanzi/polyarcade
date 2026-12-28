@@ -32,7 +32,7 @@ interface SavedHexState {
   undoSnapshot: UndoSnapshot | null;
 }
 
-type ModalMode = 'none' | 'win2048' | 'gameover';
+type ModalMode = 'none' | 'win2048' | 'gameover' | 'confirm-restart';
 
 interface ActiveSlide {
   elapsed: number;
@@ -262,6 +262,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
   let shellPaused = false;
   let activeModal: ModalMode = 'none';
+  /** Modal to return to if the player cancels the restart prompt */
+  let modalBeforeConfirm: ModalMode = 'none';
   let activeSlide: ActiveSlide | null = null;
   let activeBump: ActiveBump | null = null;
   let initialSpawnTimer = 0;
@@ -337,7 +339,7 @@ export function createGame(ctx: GameContext): GameInstance {
     maxValEl.textContent = String(maxTile);
     maxDot.style.background = getTileColor(Math.max(2, maxTile), theme);
     movesValEl.textContent = String(moves);
-    undoBtn.disabled = undoSnapshot === null || activeModal === 'win2048';
+    undoBtn.disabled = undoSnapshot === null || !canUndoNow();
     ctx.onScoreUpdate(score, `Max ${maxTile}`);
 
     if (moves > 0) {
@@ -345,6 +347,10 @@ export function createGame(ctx: GameContext): GameInstance {
     } else {
       hintEl.classList.remove('hs-hint--hidden');
     }
+  }
+
+  function canUndoNow(): boolean {
+    return activeModal === 'none' || activeModal === 'gameover';
   }
 
   function setModal(mode: ModalMode): void {
@@ -381,6 +387,15 @@ export function createGame(ctx: GameContext): GameInstance {
         <div class="arcade-modal-actions">
           <button type="button" class="arcade-btn arcade-btn-primary" data-action="continue">Continue Endless</button>
           <button type="button" class="arcade-btn" data-action="restart">New Game</button>
+        </div>
+      `;
+    } else if (mode === 'confirm-restart') {
+      modalEl.innerHTML = `
+        <h2>Start a new game?</h2>
+        <p>Your current game (${score.toLocaleString()} points, ${moves} ${moves === 1 ? 'move' : 'moves'}) will be lost.</p>
+        <div class="arcade-modal-actions">
+          <button type="button" class="arcade-btn arcade-btn-primary" data-action="cancel">Keep Playing</button>
+          <button type="button" class="arcade-btn arcade-btn-danger" data-action="restart">New Game</button>
         </div>
       `;
     } else {
@@ -422,6 +437,9 @@ export function createGame(ctx: GameContext): GameInstance {
         if (action === 'continue') {
           ctx.audio.playClick();
           setModal('none');
+        } else if (action === 'cancel') {
+          ctx.audio.playClick();
+          setModal(modalBeforeConfirm);
         } else if (action === 'undo') {
           performUndo();
         } else if (action === 'restart') {
@@ -606,7 +624,7 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function performUndo(): void {
-    if (shellPaused || undoSnapshot === null || activeModal === 'win2048') return;
+    if (shellPaused || undoSnapshot === null || !canUndoNow()) return;
     const restored = restoreUndoSnapshot(undoSnapshot);
     board = restored.board;
     score = restored.score;
@@ -634,7 +652,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     if (e.code === 'KeyZ') {
-      if (undoSnapshot !== null && activeModal !== 'win2048') {
+      if (undoSnapshot !== null && canUndoNow()) {
         e.preventDefault();
         performUndo();
       }
@@ -1105,7 +1123,13 @@ export function createGame(ctx: GameContext): GameInstance {
       shellPaused = false;
     },
     restart() {
-      resetFreshGame(true);
+      if (activeModal === 'confirm-restart') return;
+      if (moves > 0 && activeModal !== 'gameover') {
+        modalBeforeConfirm = activeModal;
+        setModal('confirm-restart');
+      } else {
+        resetFreshGame(true);
+      }
       render();
     },
     resize(w, h) {
