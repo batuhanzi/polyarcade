@@ -7,7 +7,7 @@ import {
 } from '../core/registry';
 import { storage } from '../core/storage';
 import { themeManager } from '../core/theme';
-import type { GameContext, GameInstance, GameMeta } from '../core/types';
+import type { GameContext, GameInstance, GameMeta, PauseReason } from '../core/types';
 
 export interface StageOptions {
   onBack: () => void;
@@ -431,7 +431,7 @@ export function mountStage(
     }
   };
 
-  const setPaused = (nextPaused: boolean): void => {
+  const setPaused = (nextPaused: boolean, reason: PauseReason = 'user'): void => {
     if (!instance || disposed) return;
     if (activePopover !== 'none') {
       closePopover(false);
@@ -441,7 +441,7 @@ export function mountStage(
     pauseOverlay.hidden = !paused;
     syncToggles();
     if (paused) {
-      instance.pause();
+      instance.pause(reason);
     } else {
       instance.resume();
     }
@@ -449,6 +449,8 @@ export function mountStage(
 
   const triggerRestart = (): void => {
     if (!instance || disposed) return;
+    // Games track their own paused flag, so un-pause them before restarting or they stay frozen
+    const wasSuspended = paused || activePopover !== 'none';
     if (activePopover !== 'none') {
       closePopover(false);
     }
@@ -456,6 +458,9 @@ export function mountStage(
       paused = false;
       pauseOverlay.hidden = true;
       syncToggles();
+    }
+    if (wasSuspended) {
+      instance.resume();
     }
     instance.restart();
   };
@@ -733,7 +738,7 @@ export function mountStage(
       loadingOverlay.hidden = true;
       instance = mod.createGame(ctx);
       if (opts.isLocked?.()) {
-        setPaused(true);
+        setPaused(true, 'away');
         return;
       }
       const rect = container.getBoundingClientRect();
@@ -785,7 +790,7 @@ export function mountStage(
         closePopover(false);
       }
       if (instance) {
-        setPaused(true);
+        setPaused(true, 'away');
       }
     },
     syncViewport() {

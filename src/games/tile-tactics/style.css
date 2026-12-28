@@ -313,3 +313,50 @@
     display: none;
   }
 }
+
+@media (max-width: 640px) {
+  .tt-pill {
+    gap: 5px;
+    padding: 5px 6px;
+  }
+
+  .tt-stat {
+    gap: 4px;
+  }
+
+  .tt-action-btn {
+    padding: 6px 7px;
+    font-size: 0.74rem;
+  }
+
+  .tt-warden-strip {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 5px;
+  }
+
+  .tt-warden-btn {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 9px 4px;
+    gap: 5px;
+  }
+
+  .tt-warden-btn .arcade-kbd {
+    display: none;
+  }
+
+  .tt-hint-banner {
+    white-space: normal;
+    text-align: center;
+    border-radius: 12px;
+  }
+}
+
+/* Short screens: the hint would cover the core row, so rely on the in-board prompts */
+@media (max-height: 700px) and (max-width: 940px) {
+  .tt-hint-banner {
+    display: none;
+  }
+}

@@ -208,8 +208,38 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const hintEl = document.createElement('div');
   hintEl.className = 'gf-hint';
-  hintEl.textContent = 'A/D or Arrows to move · Space or Click to flip gravity';
+  hintEl.textContent = window.matchMedia('(pointer: coarse)').matches
+    ? 'Hold ◀ ▶ to move · Tap the chamber to flip'
+    : 'A/D or Arrows to move · Space or Click to flip gravity';
   ctx.container.appendChild(hintEl);
+
+  // Hold-to-run buttons, shown by CSS only when the primary pointer is touch
+  const touchPad = document.createElement('div');
+  touchPad.className = 'gf-touch-pad';
+  for (const [code, label, glyph] of [
+    ['TouchLeft', 'Move left', '◀'],
+    ['TouchRight', 'Move right', '▶'],
+  ] as const) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'gf-touch-btn';
+    btn.textContent = glyph;
+    btn.setAttribute('aria-label', label);
+    const release = (): void => {
+      keysDown.delete(code);
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (!shellPaused && phase === 'playing') keysDown.add(code);
+    });
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', release);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    touchPad.appendChild(btn);
+  }
+  ctx.container.appendChild(touchPad);
 
   const finishOverlay = document.createElement('div');
   finishOverlay.className = 'arcade-overlay';
@@ -418,8 +448,8 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
 
   function getMoveX(): -1 | 0 | 1 {
-    const left = keysDown.has('ArrowLeft') || keysDown.has('KeyA');
-    const right = keysDown.has('ArrowRight') || keysDown.has('KeyD');
+    const left = keysDown.has('ArrowLeft') || keysDown.has('KeyA') || keysDown.has('TouchLeft');
+    const right = keysDown.has('ArrowRight') || keysDown.has('KeyD') || keysDown.has('TouchRight');
     if (left && !right) return -1;
     if (right && !left) return 1;
     return 0;
@@ -1306,6 +1336,7 @@ export function createGame(ctx: GameContext): GameInstance {
       surface.canvas.removeEventListener('pointerdown', onCanvasPointerDown);
       hudBar.remove();
       hintEl.remove();
+      touchPad.remove();
       finishOverlay.remove();
       surface.destroy();
     },

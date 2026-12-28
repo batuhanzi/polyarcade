@@ -892,3 +892,98 @@
     display: none;
   }
 }
+
+/* Phone portrait: opponent hand, board and player hand stack instead of overlapping */
+@media (max-width: 640px) {
+  .gd-root {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .gd-topbar {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+  }
+
+  .gd-match-pill,
+  .gd-gauntlet-pts {
+    display: none;
+  }
+
+  .gd-arena {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .gd-hand-panel {
+    flex: none;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    padding: 5px 8px 7px;
+    gap: 4px;
+  }
+
+  .gd-hand-ai {
+    order: -1;
+  }
+
+  .gd-hand-player {
+    order: 1;
+  }
+
+  .gd-hand-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: clamp(58px, 11vh, 88px);
+    gap: 6px;
+  }
+
+  .gd-hand-slot.gd-slot-last {
+    grid-column: auto;
+    width: 100%;
+  }
+
+  .gd-board-wrap {
+    flex: 1 1 auto;
+    height: auto;
+  }
+
+  .gd-board {
+    --gd-cell: min(27vw, clamp(58px, calc((100vh - 460px) / 3), 124px));
+    gap: 5px;
+    padding: 7px;
+  }
+
+  .gd-hand-panel .gd-edge {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 2px;
+    border-radius: 5px;
+    font-size: 0.7rem;
+  }
+
+  .gd-edge-N { top: 2px; }
+  .gd-edge-S { bottom: 2px; }
+  .gd-edge-W { left: 2px; }
+  .gd-edge-E { right: 2px; }
+
+  .gd-hand-panel .gd-emblem {
+    width: 36%;
+    height: 36%;
+  }
+
+  .gd-hand-key,
+  .gd-key-hints {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) and (max-height: 700px) {
+  .gd-footer {
+    display: none;
+  }
+}

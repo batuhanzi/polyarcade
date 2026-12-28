@@ -1,0 +1,66 @@
+# PolyArcade / CalcDesk
+
+A 15-game browser arcade (5 genres × 3) behind **CalcDesk**, a working calculator site. Vite, strict TypeScript, vanilla DOM / Canvas 2D, Vitest, Playwright. `matter-js` is the only runtime dependency and is used only by `geo-merge`.
+
+## Commands
+
+```bash
+npm run dev          # dev server
+npm test             # unit tests (pure rules, storage, calculator)
+npm run test:e2e     # browser tests; builds first. First time: npx playwright install chromium
+npm run build        # type-check + production build
+```
+
+On Windows PowerShell, use `npm.cmd` / `npx.cmd` if the execution policy blocks the scripts.
+
+Every push to `main` deploys to GitHub Pages (`deploy.yml`). Pull requests run `ci.yml`. Keep `package-lock.json` tracked (`npm ci`) and `base: './'` in `vite.config.ts`.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `src/main.ts` | Lock/unlock, in-memory routing, lazy arcade mount |
+| `src/ui/stage.ts` | Hosts a game: pause, restart, popovers, HUD, resize |
+| `src/ui/portal.ts` | Game catalogue |
+| `src/ui/calculator.ts`, `calculator-engine.ts`, `calc-tools.ts` | CalcDesk UI and its pure logic |
+| `src/core/` | Types, game registry, storage, audio, theme, loop, fx, canvas |
+| `src/games/<id>/` | `index.ts` (UI/input), pure rules modules, scoped `style.css`, `__tests__/` |
+| `e2e/` | Browser tests |
+
+## Game contract (`src/core/types.ts`)
+
+Each game exports `createGame(ctx): GameInstance`.
+
+- `pause(reason)` is idempotent and tracks the shell's pause separately from in-game modals. `'user'` is a manual pause; `'away'` means the app was locked. `pause('away')` can arrive while already paused by a header popover.
+- `restart()`: the shell calls `resume()` first if the game was paused. If a game restarts itself, it must not leave its own paused flag set.
+- `destroy()` stops loops and timers, removes window/document listeners and clears the DOM.
+- `onScoreUpdate` is live HUD only; `submitScore` persists a best and respects `lowerIsBetter`.
+- Never call `loop.stop()` then `loop.start()` inside the loop's own tick: it schedules two frame chains and doubles the speed.
+
+**Idle games:** locked time is credited on resume (or next open), capped at 8 hours. A manual pause earns nothing. While away, `savedAtMs` must stay at the moment of locking so closing the tab does not lose the time.
+
+## Cover invariants: do not break
+
+1. The tab title is always `CalcDesk — Online Calculator & Unit Tools`. No game or portal titles, no URL hashes. `#arcade-layer` has no children until the first unlock.
+2. Only a standalone `1337` then `=` / Enter unlocks. `1000 + 337 =` never does, including a repeated `=`. `1337` never reaches the history.
+3. While locked, the capture-phase `keydown`/`keyup` handlers in `calculator.ts` stop every event from reaching games. Inputs and non-Standard tabs still type normally.
+4. Hide the locked arcade with `visibility: hidden` + `inert`, never `display: none`, which would collapse canvases to 1×1 through `ResizeObserver`.
+5. Tab hide, window blur, Alt+C and the calculator icon lock instantly: calculator reset, audio cut without changing the mute setting, game paused. Unlocking returns to the game's pause overlay.
+
+## Rules for game code
+
+- No external URLs at runtime: no CDNs, fonts or analytics.
+- No hardcoded black/white hex; use `ctx.getTheme()` or CSS variables. Check both themes.
+- No `globalCompositeOperation = 'lighter'`, per-frame `shadowBlur`, `backdrop-filter`, or `Matter.Runner`. For HUDs use `var(--hud-surface)` and `var(--hud-shadow)`.
+- HUD wrappers use `pointer-events: none`; the interactive parts use `auto` and stop `pointerdown` propagation.
+- Stage z-index: header 50, popover backdrop 45, pause overlay 40. Esc closes a popover before it toggles pause.
+- Buttons call `.blur()` on click so Space/Enter does not re-trigger them.
+- Support phones from 360px wide: every button must be reachable. A scrollable area needs `touch-action: pan-y`, because `.stage-container` sets `none`.
+- Micro Ledger fits without scrolling on desktop.
+
+## Adding a game
+
+1. Create `src/games/<id>/` with `index.ts`, pure rules modules with tests, and a `style.css` using a unique class prefix.
+2. Register it in `src/core/registry.ts` and update the counts in `registry.test.ts`.
+3. Add a probe in `e2e/restart.e2e.ts` (a test fails until you do).
+4. Run all three checks, then try unlock → play → Alt+C → unlock → resume in both themes.

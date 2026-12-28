@@ -664,3 +664,31 @@
     animation: none;
   }
 }
+
+@media (max-width: 640px) {
+  .pp-onboard-hint,
+  .pp-dock .arcade-kbd {
+    display: none;
+  }
+
+  .pp-dock {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .pp-piles {
+    flex: 1 0 100%;
+    justify-content: space-around;
+  }
+
+  .pp-dock > :last-child {
+    flex: 1 0 100%;
+  }
+
+  .pp-dock > :last-child .arcade-btn {
+    flex: 1 1 0;
+    justify-content: center;
+    min-height: 40px;
+  }
+}

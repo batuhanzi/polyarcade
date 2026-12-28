@@ -13,6 +13,7 @@ import {
   sanitizeSaveState,
   validateAddEdge,
   wouldCreateCycle,
+  wouldExceedHopLimit,
   type FactoryGraph,
   type GraphEdge,
   type GraphNode,
@@ -325,5 +326,44 @@ describe('Node Flow — Refunds, Prestige & Save Sanitization', () => {
     const { state, wasFresh } = sanitizeSaveState(rawCorrupt, 2000);
     expect(wasFresh).toBe(false);
     expect(state.graph.edges.map((e) => e.id)).toEqual(['e1', 'e2']);
+  });
+});
+
+describe('wouldExceedHopLimit', () => {
+  /** gen -> amp_1 .. amp_n, with a sink placed but not yet wired */
+  const chain = (amps: number): FactoryGraph => {
+    const ids = ['gen', ...Array.from({ length: amps }, (_, i) => `amp_${i + 1}`)];
+    return {
+      nodes: [
+        ...ids.map((id, i) => ({
+          id,
+          type: id === 'gen' ? ('generator' as const) : ('amplifier' as const),
+          gx: i % 14,
+          gy: Math.floor(i / 14),
+        })),
+        { id: 'sink', type: 'sink' as const, gx: 13, gy: 7 },
+      ],
+      edges: ids.slice(1).map((id, i) => ({ id: `e_${i}`, from: ids[i], to: id })),
+    };
+  };
+
+  it('allows the longest chain that still pays out and rejects the next one', () => {
+    for (const [amps, exceeds] of [
+      [MAX_HOP_DEPTH - 1, false],
+      [MAX_HOP_DEPTH, true],
+    ] as const) {
+      const graph = chain(amps);
+      expect(wouldExceedHopLimit(graph, `amp_${amps}`, 'sink')).toBe(exceeds);
+      graph.edges.push({ id: 'e_sink', from: `amp_${amps}`, to: 'sink' });
+      expect(computeThroughput(graph).pulsesPerSec === 0).toBe(exceeds);
+    }
+  });
+
+  it('checks the whole route when the closing wire is in the middle', () => {
+    const graph = chain(MAX_HOP_DEPTH);
+    graph.edges.push({ id: 'e_sink', from: `amp_${MAX_HOP_DEPTH}`, to: 'sink' });
+    graph.edges = graph.edges.filter((e) => e.to !== 'amp_5');
+    expect(wouldExceedHopLimit(graph, 'amp_4', 'amp_5')).toBe(true);
+    expect(wouldExceedHopLimit(graph, 'amp_4', 'amp_6')).toBe(false);
   });
 });

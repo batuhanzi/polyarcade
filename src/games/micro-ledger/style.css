@@ -743,10 +743,61 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Responsive Compact Fallback for Narrow Viewports */
+/* Narrow viewports: one scrolling column with natural card heights (desktop stays zero-scroll) */
 @media (max-width: 900px) {
   .ml-dashboard {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    align-content: start;
     overflow-y: auto;
+    touch-action: pan-y;
+    padding: 10px;
+  }
+
+  .ml-col {
+    min-height: auto;
+  }
+
+  .ml-card {
+    flex: none;
+    min-height: auto;
+  }
+
+  .ml-core-stage {
+    flex: none;
+    height: 170px;
+  }
+
+  .ml-spark-canvas-wrap {
+    flex: none;
+    height: 96px;
+  }
+
+  .ml-gen-list {
+    grid-template-rows: none;
+    grid-auto-rows: minmax(58px, auto);
+    flex: none;
+  }
+
+  .ml-tech-grid {
+    grid-template-rows: none;
+    grid-auto-rows: minmax(68px, auto);
+    flex: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .ml-gen-row {
+    grid-template-columns: 32px minmax(0, 1fr) 92px;
+    gap: 8px;
+    padding: 6px 8px;
+  }
+
+  .ml-buy-btn {
+    min-width: 0;
+  }
+
+  .ml-tech-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

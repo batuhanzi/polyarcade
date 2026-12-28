@@ -198,3 +198,41 @@
     padding: 5px 11px;
   }
 }
+
+/* Touch run buttons: hidden unless the primary pointer is a finger */
+.gf-touch-pad {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .gf-touch-pad {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 56px;
+    z-index: 8;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .gf-touch-btn {
+    pointer-events: auto;
+    touch-action: none;
+    width: 76px;
+    height: 76px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--hud-surface);
+    box-shadow: var(--hud-shadow);
+    color: var(--ink);
+    font-size: 1.5rem;
+    opacity: 0.8;
+  }
+
+  .gf-touch-btn:active {
+    border-color: var(--accent);
+    color: var(--accent);
+    opacity: 1;
+  }
+}
