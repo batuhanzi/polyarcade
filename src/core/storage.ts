@@ -38,13 +38,15 @@ export class MemoryStorage implements StorageLike {
 class ResilientStorage implements StorageLike {
   private readonly memory = new MemoryStorage();
   private primary: StorageLike | null;
+  /** Keys whose latest value the browser refused (e.g. quota full), so it only lives in memory */
+  private readonly memoryOnly = new Set<string>();
 
   constructor(primary: StorageLike | null) {
     this.primary = primary;
   }
 
   getItem(key: string): string | null {
-    if (this.primary) {
+    if (this.primary && !this.memoryOnly.has(key)) {
       try {
         const val = this.primary.getItem(key);
         if (val !== null) return val;
@@ -60,7 +62,9 @@ class ResilientStorage implements StorageLike {
     if (this.primary) {
       try {
         this.primary.setItem(key, value);
+        this.memoryOnly.delete(key);
       } catch {
+        this.memoryOnly.add(key);
         // QuotaExceededError or SecurityError: keep in-memory fallback active without crashing
       }
     }
@@ -68,6 +72,7 @@ class ResilientStorage implements StorageLike {
 
   removeItem(key: string): void {
     this.memory.removeItem(key);
+    this.memoryOnly.delete(key);
     if (this.primary) {
       try {
         this.primary.removeItem(key);

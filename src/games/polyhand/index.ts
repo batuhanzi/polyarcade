@@ -292,7 +292,11 @@ export function createGame(ctx: GameContext): GameInstance {
   toastEl.className = 'arcade-toast';
   toastEl.hidden = true;
 
-  root.append(topEl, arenaEl, dockEl, ranksOverlay, endOverlay, toastEl);
+  const confirmOverlay = document.createElement('div');
+  confirmOverlay.className = 'arcade-overlay';
+  confirmOverlay.hidden = true;
+
+  root.append(topEl, arenaEl, dockEl, ranksOverlay, endOverlay, confirmOverlay, toastEl);
   ctx.container.replaceChildren(root);
 
   const applyThemeVars = (palette: ThemePalette): void => {
@@ -847,11 +851,62 @@ export function createGame(ctx: GameContext): GameInstance {
     anim = null;
     loop.stop();
     ranksOpen = false;
+    confirmOverlay.hidden = true;
     ctx.clearState();
     state = createFreshRun();
     syncStageHud();
     saveRun();
     renderAll();
+  };
+
+  const hasRunToLose = (): boolean =>
+    state.phase !== 'gameover' &&
+    (anim !== null ||
+      state.phase !== 'play' ||
+      state.round > 1 ||
+      state.handsPlayed > 0 ||
+      state.discardsLeft < BASE_DISCARDS);
+
+  const requestRestart = (): void => {
+    if (!confirmOverlay.hidden) return;
+    if (!hasRunToLose()) {
+      resetRun();
+      return;
+    }
+
+    const modal = document.createElement('div');
+    modal.className = 'arcade-modal';
+    const h2 = document.createElement('h2');
+    h2.textContent = 'Start a new run?';
+    const p = document.createElement('p');
+    p.textContent = `Your current run (round ${state.round}) will be lost. Its score so far still counts toward your best.`;
+
+    const keepBtn = document.createElement('button');
+    keepBtn.type = 'button';
+    keepBtn.className = 'arcade-btn arcade-btn-primary';
+    keepBtn.textContent = 'Keep Playing';
+    keepBtn.addEventListener('click', () => {
+      ctx.audio.playClick();
+      confirmOverlay.hidden = true;
+    });
+
+    const newBtn = document.createElement('button');
+    newBtn.type = 'button';
+    newBtn.className = 'arcade-btn arcade-btn-danger';
+    newBtn.textContent = 'New Run';
+    newBtn.addEventListener('click', () => {
+      ctx.audio.playClick();
+      const score = state.totalRunScore + (anim?.breakdown.total ?? 0);
+      if (score > 0) ctx.submitScore(score);
+      resetRun();
+    });
+
+    const actions = document.createElement('div');
+    actions.className = 'arcade-modal-actions';
+    actions.append(keepBtn, newBtn);
+    modal.append(h2, p, actions);
+    confirmOverlay.replaceChildren(modal);
+    confirmOverlay.hidden = false;
   };
 
   // ============================================================================
@@ -1733,7 +1788,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (disposed || shellPaused || anim) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (isEditableElement(e.target)) return;
-    if (ranksOpen || state.phase !== 'play') return;
+    if (ranksOpen || !confirmOverlay.hidden || state.phase !== 'play') return;
 
     if (e.key >= '1' && e.key <= '8' && !e.repeat) {
       const idx = Number(e.key) - 1;
@@ -1778,7 +1833,7 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     },
     restart() {
-      resetRun();
+      requestRestart();
     },
     onThemeChange(palette: ThemePalette) {
       applyThemeVars(palette);

@@ -33,6 +33,7 @@ Each game exports `createGame(ctx): GameInstance`.
 
 - `pause(reason)` is idempotent and tracks the shell's pause separately from in-game modals. `'user'` is a manual pause; `'away'` means the app was locked. `pause('away')` can arrive while already paused by a header popover.
 - `restart()`: the shell calls `resume()` first if the game was paused. If a game restarts itself, it must not leave its own paused flag set.
+- R triggers `restart()` directly. If that would discard a run the player can't get back, the game must ask first; pressing R again must not confirm.
 - `destroy()` stops loops and timers, removes window/document listeners and clears the DOM.
 - `onScoreUpdate` is live HUD only; `submitScore` persists a best and respects `lowerIsBetter`.
 - Never call `loop.stop()` then `loop.start()` inside the loop's own tick: it schedules two frame chains and doubles the speed.

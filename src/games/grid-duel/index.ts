@@ -24,6 +24,7 @@ import {
   type PlacementResult,
   type ShapeEmblem,
 } from './duel-engine';
+import { getTurn, parseGauntlet, serializeGauntlet } from './save';
 
 const AI_THINK_DURATION = 0.5; // 500ms AI thinking delay
 const FLIP_WAVE_DURATION = 0.25; // 250ms per flip animation wave
@@ -203,7 +204,8 @@ export function createGame(ctx: GameContext): GameInstance {
   const createMatchState = (
     matchNumber: number,
     gauntletScore: number,
-    matchesWon: number
+    matchesWon: number,
+    isNewBest = false
   ): MatchState => {
     const { config, playerHand, aiHand } = dealMatchHands(matchNumber);
     return {
@@ -229,11 +231,62 @@ export function createGame(ctx: GameContext): GameInstance {
       matchBreakdown: null,
       gauntletScore,
       matchesWon,
-      isNewBest: false,
+      isNewBest,
     };
   };
 
-  let state: MatchState = createMatchState(1, 0, 0);
+  /** Stores the settled position: an in-flight flip animation is saved as already finished. */
+  const saveGauntlet = (): void => {
+    const matchDone = state.phase === 'match-over';
+    if (matchDone && state.matchNumber >= TOTAL_GAUNTLET_MATCHES) {
+      ctx.clearState();
+      return;
+    }
+    const board = state.board.slice();
+    if (state.flipAnim) {
+      for (const flip of state.flipAnim.waves.flat()) {
+        const cell = board[flip.cellIndex];
+        if (cell) board[flip.cellIndex] = { card: cell.card, owner: state.flipAnim.actor };
+      }
+    }
+    ctx.saveState(
+      serializeGauntlet({
+        matchNumber: state.matchNumber,
+        gauntletScore: state.gauntletScore,
+        matchesWon: state.matchesWon,
+        beatBest: state.isNewBest,
+        matchDone,
+        board,
+        playerHand: state.playerHand,
+        aiHand: state.aiHand,
+        playerSpecialTriggers: state.playerSpecialTriggers,
+        playerComboFlips: state.playerComboFlips,
+      })
+    );
+  };
+
+  const loadGauntlet = (): MatchState => {
+    const saved = parseGauntlet(ctx.loadState<unknown>(null));
+    if (!saved) return createMatchState(1, 0, 0);
+    const { gauntletScore, matchesWon, beatBest } = saved;
+    if (saved.matchDone) {
+      return createMatchState(saved.matchNumber + 1, gauntletScore, matchesWon, beatBest);
+    }
+    const playerTurn = getTurn(saved.matchNumber, saved.board) === 'player';
+    return {
+      ...createMatchState(saved.matchNumber, gauntletScore, matchesWon, beatBest),
+      board: saved.board,
+      playerHand: saved.playerHand,
+      aiHand: saved.aiHand,
+      phase: playerTurn ? 'player-turn' : 'ai-thinking',
+      selectedCardIdx: playerTurn ? 0 : null,
+      playerSpecialTriggers: saved.playerSpecialTriggers,
+      playerComboFlips: saved.playerComboFlips,
+      hasMadeFirstMove: saved.matchNumber > 1 || saved.board.some((cell) => cell !== null),
+    };
+  };
+
+  let state: MatchState = loadGauntlet();
 
   const pushHudScore = (): void => {
     ctx.onScoreUpdate(state.gauntletScore, `Match ${state.matchNumber}/${TOTAL_GAUNTLET_MATCHES}`);
@@ -269,9 +322,9 @@ export function createGame(ctx: GameContext): GameInstance {
     state.hoveredCellIdx = null;
     state.flippingCells.clear();
 
-    if (state.matchNumber >= TOTAL_GAUNTLET_MATCHES) {
-      state.isNewBest = ctx.submitScore(state.gauntletScore);
-    }
+    // Submit after every match so leaving a gauntlet early still counts
+    if (ctx.submitScore(state.gauntletScore)) state.isNewBest = true;
+    saveGauntlet();
 
     pushHudScore();
     render();
@@ -310,6 +363,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (isBoardFull(state.board)) {
         finishMatch();
       } else {
+        saveGauntlet();
         state.phase = nextTurn === 'player' ? 'player-turn' : 'ai-thinking';
         state.aiThinkElapsed = 0;
         if (nextTurn === 'player' && state.playerHand.length > 0) {
@@ -345,6 +399,7 @@ export function createGame(ctx: GameContext): GameInstance {
     };
 
     applyFlipWave(0);
+    saveGauntlet();
     render();
   };
 
@@ -371,16 +426,23 @@ export function createGame(ctx: GameContext): GameInstance {
   const advanceNextMatch = (): void => {
     ctx.audio.playClick();
     if (state.matchNumber < TOTAL_GAUNTLET_MATCHES) {
-      state = createMatchState(state.matchNumber + 1, state.gauntletScore, state.matchesWon);
+      state = createMatchState(
+        state.matchNumber + 1,
+        state.gauntletScore,
+        state.matchesWon,
+        state.isNewBest
+      );
     } else {
       state = createMatchState(1, 0, 0);
     }
+    saveGauntlet();
     pushHudScore();
     render();
   };
 
   const restartGauntlet = (): void => {
     state = createMatchState(1, 0, 0);
+    saveGauntlet();
     pushHudScore();
     render();
   };
@@ -631,7 +693,7 @@ export function createGame(ctx: GameContext): GameInstance {
         ? `You won ${state.matchesWon} of ${TOTAL_GAUNTLET_MATCHES} Gauntlet matches.`
         : `Next opponent: Match ${state.matchNumber + 1}/${TOTAL_GAUNTLET_MATCHES} · ${GAUNTLET_MATCHES[state.matchNumber].title}`;
 
-      const bestBadge = state.isNewBest
+      const bestBadge = isFinal && state.isNewBest
         ? `<div class="arcade-badge-best">New High Score!</div>`
         : '';
 
@@ -775,8 +837,12 @@ export function createGame(ctx: GameContext): GameInstance {
     const cellEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-action="board-cell"]');
     if (!cellEl) return;
     const cellIdx = Number(cellEl.dataset.cell);
-    if (Number.isInteger(cellIdx) && cellIdx !== state.hoveredCellIdx) {
-      state.hoveredCellIdx = state.board[cellIdx] === null ? cellIdx : null;
+    if (!Number.isInteger(cellIdx)) return;
+    // Rendering replaces the cell under the pointer and fires pointerover again, so only
+    // render on a real change or an occupied cell would rebuild the board every frame
+    const nextHover = state.board[cellIdx] === null ? cellIdx : null;
+    if (nextHover !== state.hoveredCellIdx) {
+      state.hoveredCellIdx = nextHover;
       render();
     }
   };
@@ -809,8 +875,14 @@ export function createGame(ctx: GameContext): GameInstance {
   root.addEventListener('pointerout', handlePointerLeave);
   window.addEventListener('keydown', handleKeyDown);
 
-  pushHudScore();
-  render();
+  if (isBoardFull(state.board)) {
+    // Left while the last card was still flipping: score that match now
+    finishMatch();
+  } else {
+    saveGauntlet();
+    pushHudScore();
+    render();
+  }
   loop.start();
 
   return {
