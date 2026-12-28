@@ -10,7 +10,7 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 
 - **Stealth Calculator Cover (`CalcDesk`)**: Opens in crisp Light Mode as a working online utility site (**Standard Calculator + live History Tape**, **Unit Converter**, **Percentage**, and **Discount & Margin** tools).
   - **Unlock the Arcade**: Type **`1337`** as a standalone number on the Standard Calculator and press **`=`** (or `Enter`). Computing `1000 + 337 =` evaluates normally without unlocking, and `1337` is never logged in the History Tape. *(Customize `UNLOCK_CODE` in `src/ui/calculator-engine.ts`.)*
-  - **Instant Auto-Lock (`0ms`)**: Switching tabs, minimizing the window, losing window focus (`window.blur`), pressing **`Alt+C`**, or clicking the Calculator icon in the header instantly snaps back to CalcDesk, freezes the active game in place, and silences audio. Re-entering `1337 =` returns you right back to your paused game.
+  - **Instant Auto-Lock (`0ms`)**: Switching tabs, minimizing the window, losing window focus (`window.blur`), pressing **`Alt+C`**, or clicking the Calculator icon in the header instantly snaps back to CalcDesk, freezes the active game in place, and silences audio. Re-entering `1337 =` returns you right back to your paused game. Idle games credit the time spent locked (up to 8 hours); a manual pause earns nothing.
   - **Always-On Disguise**: Tab title stays `CalcDesk — Online Calculator & Unit Tools` with a calculator favicon, and routing is 100% in-memory (no `#/play/...` hash in the URL).
 - **Zero External Runtime Dependencies**: No CDNs, external fonts, analytics, or backend servers — works cleanly behind corporate proxies and firewalls.
 - **Silent by Default**: Procedural Web Audio API synthesizer starts muted with a 1-click toggle; every game includes full silent-mode visual feedback (particles, shockwaves, hit-stop, floating popups).
@@ -72,8 +72,11 @@ npm install
 # Start local dev server
 npm run dev
 
-# Run all 20 unit test suites (227 tests)
+# Run the unit tests
 npm test
+
+# Run the browser tests (first time: npx playwright install chromium)
+npm run test:e2e
 
 # Type-check and build production bundle into dist/
 npm run build
