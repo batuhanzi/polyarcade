@@ -1,23 +1,62 @@
 # PolyArcade
 
-A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Portal** featuring 7 playable games built with **Vite + TypeScript + Vanilla DOM / HTML5 Canvas 2D**.
+A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Portal** featuring **15 playable games** (5 categories × 3 games) built with **Vite + TypeScript + Vanilla DOM / HTML5 Canvas 2D**, wrapped behind a working **CalcDesk — Online Calculator & Unit Tools** website cover.
 
-- **Zero external runtime dependencies**: No external fonts, CDNs, or trackers.
-- **Silent by default**: Procedural Web Audio API synthesizer starts muted; full tactile visual feedback works silently.
-- **Dual themes**: Instant toggle between **Dark Slate** and **Daylight Office** palettes.
-- **Local-only persistence**: Personal bests and game saves stay in `localStorage` (with automatic in-memory fallback).
+**Live Site:** https://batuhanzi.github.io/polyarcade/
 
-## Included Games
+---
 
-| Game | Genre | Description |
-| --- | --- | --- |
-| **Vector Putt** | Physics | 9-hole geometric mini-golf with bumpers, portals, and par scoring (lowest strokes wins). |
-| **Geo Merge** | Physics | Polygon merge physics sandbox from Dot to Star with combo chains. |
-| **Orbit Swarm** | Arcade | Minimalist bullet-heaven survivor with auto-weapons and 3-card upgrade drafts. |
-| **PolyHand** | Card | 36-card geometric deckbuilder with shape/color synergies and rule modifiers. |
-| **Circuit Pulse** | Puzzle | Laser & mirror routing puzzles (15 handcrafted + procedural infinite levels). |
-| **Node Flow** | Idle | Directed graph automation factory with offline progress and prestige multipliers. |
-| **Ricochet Dash** | Arcade | 60-second slingshot vector dash with slow-mo aiming and chain combos. |
+## Highlights
+
+- **Stealth Calculator Cover (`CalcDesk`)**: Opens in crisp Light Mode as a working online utility site (**Standard Calculator + live History Tape**, **Unit Converter**, **Percentage**, and **Discount & Margin** tools).
+  - **Unlock the Arcade**: Type **`1337`** as a standalone number on the Standard Calculator and press **`=`** (or `Enter`). Computing `1000 + 337 =` evaluates normally without unlocking, and `1337` is never logged in the History Tape. *(Customize `UNLOCK_CODE` in `src/ui/calculator-engine.ts`.)*
+  - **Instant Auto-Lock (`0ms`)**: Switching tabs, minimizing the window, losing window focus (`window.blur`), pressing **`Alt+C`**, or clicking the Calculator icon in the header instantly snaps back to CalcDesk, freezes the active game in place, and silences audio. Re-entering `1337 =` returns you right back to your paused game.
+  - **Always-On Disguise**: Tab title stays `CalcDesk — Online Calculator & Unit Tools` with a calculator favicon, and routing is 100% in-memory (no `#/play/...` hash in the URL).
+- **Zero External Runtime Dependencies**: No CDNs, external fonts, analytics, or backend servers — works cleanly behind corporate proxies and firewalls.
+- **Silent by Default**: Procedural Web Audio API synthesizer starts muted with a 1-click toggle; every game includes full silent-mode visual feedback (particles, shockwaves, hit-stop, floating popups).
+- **Dual Themes**: Instant toggle between **Daylight Office** (default on fresh visits) and **Dark Slate** palettes.
+- **Local-Only Persistence**: Personal bests, recency stats, and game saves stay privately in `localStorage` (with resilient in-memory fallback).
+
+---
+
+## All 15 Games (5 Categories × 3 Games)
+
+### Arcade
+| Game | Description |
+| --- | --- |
+| **Orbit Swarm** | Geometric bullet-heaven survivor with 4 auto-weapons, mini-bosses, and 3-card upgrade drafts. |
+| **Ricochet Dash** | 60-second slingshot vector dash with capped slow-motion aiming, wall ricochets, and chain combos. |
+| **Prism Breaker** | Geometric brick-breaker roguelite with multi-HP prism waves and `M`/`W`/`P`/`L` power-up capsules. |
+
+### Physics
+| Game | Description |
+| --- | --- |
+| **Vector Putt** | 9-hole geometric mini-golf with angled walls, diamond bumpers, sand traps, boost pads, and warp portals. |
+| **Geo Merge** | Lazy-loaded `matter-js` polygon merge sandbox from Dot to Star with chain multipliers and Tier-8 Supernova. |
+| **Gravity Flip** | 12-chamber precision gravity-inversion time-trial with coyote time, flip orbs, and a 10 Hz PB ghost replay. |
+
+### Puzzle
+| Game | Description |
+| --- | --- |
+| **Circuit Pulse** | Laser & mirror routing puzzles (15 handcrafted + reverse-constructed infinite procedural levels). |
+| **Hex Shift** | Flat-top 19-cell hexagonal 2048 slide-merge (`Q W E / A S D` + clickable outer chevrons + drag-swipe). |
+| **Tile Tactics** | 5×5 turn-based tactical puzzle with live relative enemy telegraphs, Void Pits, and 3 distinct Wardens. |
+
+### Card
+| Game | Description |
+| --- | --- |
+| **PolyHand** | 36-card Latin-square geometric deckbuilder with shape/color flushes, 20 rule modifiers, and an 8-round shop loop. |
+| **Grid Duel** | 3×3 directional card-capture battler with Equal/Plus combo cascades and a 5-match escalating AI Gauntlet. |
+| **Pyramid Pulse** | 52-card Sum-to-10 geometric solitaire with streak multipliers, hints, and atomic undo. |
+
+### Idle
+| Game | Description |
+| --- | --- |
+| **Node Flow** | Directed-graph automation factory with DAG cycle protection, prestige multipliers, and 8h offline progress. |
+| **Micro Ledger** | 2-column resource & live Canvas sparkline incremental with O(1) bulk-buy, research tech tree, and prestige. |
+| **Orbit Miner** | Autonomous orbital mining drone & asteroid harvester with clickable golden comets and sector prestige. |
+
+---
 
 ## Local Development
 
@@ -33,7 +72,7 @@ npm install
 # Start local dev server
 npm run dev
 
-# Run unit tests
+# Run all 20 unit test suites (227 tests)
 npm test
 
 # Type-check and build production bundle into dist/
@@ -45,20 +84,15 @@ npm run preview
 
 > **Windows PowerShell note**: If PowerShell blocks `npm.ps1` due to ExecutionPolicy, run `npm.cmd` and `npx.cmd` instead (for example `npm.cmd install`, `npm.cmd test`, `npm.cmd run build`).
 
+---
+
 ## Deploying to Free GitHub Pages
 
 This repository includes a pre-configured GitHub Actions workflow at `.github/workflows/deploy.yml` and relative asset paths (`base: './'`) so it deploys cleanly on both `https://<user>.github.io/<repo>/` and custom domains.
 
-1. **Create a new GitHub repository** (public or private with Pages enabled), without adding a README or `.gitignore`.
-2. **Push the `main` branch**:
+1. Push to `main`:
    ```bash
-   git remote add origin https://github.com/<your-username>/<your-repo>.git
-   git push -u origin main
+   git push origin main
    ```
-3. **Enable GitHub Pages via GitHub Actions**:
-   - Open your repository on GitHub and go to **Settings → Pages**.
-   - Under **Build and deployment → Source**, choose **GitHub Actions**.
-4. **Watch the deployment**:
-   - Open the **Actions** tab. The **Deploy PolyArcade to GitHub Pages** workflow runs `npm ci`, `npm test`, `npm run build`, and publishes `./dist`.
-   - Once complete, your live URL appears in the workflow summary and under **Settings → Pages**.
-   - You can also re-run deployments manually anytime from the Actions tab using **Run workflow**.
+2. In your GitHub repository, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
+3. The **Deploy PolyArcade to GitHub Pages** workflow runs `npm ci`, `npm test`, `npm run build`, and publishes `./dist` automatically.
