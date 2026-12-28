@@ -440,7 +440,23 @@ export function createGame(ctx: GameContext): GameInstance {
     render();
   };
 
+  let confirmingRestart = false;
+
+  const requestRestart = (): void => {
+    if (confirmingRestart) return;
+    const finished =
+      state.phase === 'match-over' && state.matchNumber >= TOTAL_GAUNTLET_MATCHES;
+    const started = state.matchNumber > 1 || state.board.some((cell) => cell !== null);
+    if (started && !finished) {
+      confirmingRestart = true;
+      render();
+    } else {
+      restartGauntlet();
+    }
+  };
+
   const restartGauntlet = (): void => {
+    confirmingRestart = false;
     state = createMatchState(1, 0, 0);
     saveGauntlet();
     pushHudScore();
@@ -452,7 +468,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // ============================================================================
 
   const loop = createGameLoop((dt) => {
-    if (destroyed || shellPaused) return;
+    if (destroyed || shellPaused || confirmingRestart) return;
 
     let needsRender = false;
 
@@ -678,7 +694,18 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // Match-Over Modal
     let modalHtml = '';
-    if (state.phase === 'match-over' && state.matchBreakdown) {
+    if (confirmingRestart) {
+      modalHtml = `<div class="arcade-overlay">
+        <div class="arcade-modal">
+          <h2>Restart the Gauntlet?</h2>
+          <p>You will go back to Match 1. Points from finished matches still count toward your best.</p>
+          <div class="arcade-modal-actions">
+            <button type="button" class="arcade-btn arcade-btn-primary" data-action="cancel-restart">Keep Playing</button>
+            <button type="button" class="arcade-btn arcade-btn-danger" data-action="restart-gauntlet">Restart Gauntlet</button>
+          </div>
+        </div>
+      </div>`;
+    } else if (state.phase === 'match-over' && state.matchBreakdown) {
       const bd = state.matchBreakdown;
       const isFinal = state.matchNumber >= TOTAL_GAUNTLET_MATCHES;
       const heading = isFinal
@@ -821,6 +848,13 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
 
+    if (action === 'cancel-restart') {
+      confirmingRestart = false;
+      ctx.audio.playClick();
+      render();
+      return;
+    }
+
     if (action === 'next-match') {
       advanceNextMatch();
       return;
@@ -857,7 +891,7 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const handleKeyDown = (e: KeyboardEvent): void => {
-    if (shellPaused || state.phase !== 'player-turn') return;
+    if (shellPaused || confirmingRestart || state.phase !== 'player-turn') return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     if (e.key >= '1' && e.key <= '5') {
@@ -893,7 +927,7 @@ export function createGame(ctx: GameContext): GameInstance {
       shellPaused = false;
     },
     restart() {
-      restartGauntlet();
+      requestRestart();
     },
     onThemeChange(_palette: ThemePalette) {
       // Theme variables update automatically via CSS custom properties

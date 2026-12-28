@@ -55,7 +55,7 @@ Each game exports `createGame(ctx): GameInstance`.
 - No `globalCompositeOperation = 'lighter'`, per-frame `shadowBlur`, `backdrop-filter`, or `Matter.Runner`. For HUDs use `var(--hud-surface)` and `var(--hud-shadow)`.
 - HUD wrappers use `pointer-events: none`; the interactive parts use `auto` and stop `pointerdown` propagation.
 - Stage z-index: header 50, popover backdrop 45, pause overlay 40. Esc closes a popover before it toggles pause.
-- Buttons call `.blur()` on click so Space/Enter does not re-trigger them.
+- Buttons call `.blur()` on click so Space/Enter does not re-trigger them. A button that still has focus was reached with Tab: the shell and calculator let Space/Enter press it natively. Calculator keys keep focus after a keyboard press.
 - Support phones from 360px wide: every button must be reachable. A scrollable area needs `touch-action: pan-y`, because `.stage-container` sets `none`.
 - Micro Ledger fits without scrolling on desktop.
 

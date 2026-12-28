@@ -419,8 +419,9 @@ export function mountCalculator(
       opButtons.set(spec.value as CalculatorOperator, btn);
     }
 
-    btn.addEventListener('click', () => {
-      btn.blur();
+    btn.addEventListener('click', (e) => {
+      // Keep focus after a Space/Enter press (detail 0) so a keyboard user can press it again
+      if (e.detail > 0) btn.blur();
       switch (spec.action) {
         case 'clear':
           state = clearEntryOrAll(state);
@@ -1093,6 +1094,12 @@ export function mountCalculator(
   renderHistory();
 
   // --- Refined Capture-Phase Keyboard Shield ---
+  /** Mouse clicks blur their button, so a focused one was reached with Tab */
+  const isButtonPress = (e: KeyboardEvent): boolean =>
+    (e.key === 'Enter' || e.key === ' ') &&
+    e.target instanceof HTMLButtonElement &&
+    container.contains(e.target);
+
   const onKeyDown = (e: KeyboardEvent): void => {
     if (!opts.isLocked()) return;
 
@@ -1111,6 +1118,13 @@ export function mountCalculator(
     const key = e.key;
     if (!CALC_KEYS.has(key)) {
       return;
+    }
+    if (isButtonPress(e)) {
+      return;
+    }
+    // Typing a calculation takes over from a focused button, so Enter then evaluates
+    if (e.target instanceof HTMLButtonElement) {
+      e.target.blur();
     }
 
     e.preventDefault();
@@ -1163,7 +1177,7 @@ export function mountCalculator(
       return;
     }
 
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && CALC_KEYS.has(e.key)) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && CALC_KEYS.has(e.key) && !isButtonPress(e)) {
       e.preventDefault();
     }
   };
