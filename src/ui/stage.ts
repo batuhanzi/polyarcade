@@ -592,6 +592,18 @@ export function mountStage(
       return;
     }
 
+    // A button reached with Tab gets its native Space/Enter press, hidden from the game. Mouse
+    // clicks blur their button, so gameplay keys are never captured by a stale focus.
+    if (
+      (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') &&
+      e.target instanceof HTMLButtonElement &&
+      shell.contains(e.target) &&
+      (!container.contains(e.target) || e.target.closest('.arcade-overlay'))
+    ) {
+      e.stopImmediatePropagation();
+      return;
+    }
+
     if (
       e.code === 'Space' ||
       e.code === 'ArrowUp' ||

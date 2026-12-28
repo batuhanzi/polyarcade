@@ -617,7 +617,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
     activeDraftChoices = choices;
     draftPaused = true;
-    clearInputState();
+    // Keep heldKeys: a key still down after the pick should keep steering
+    pointerDown = false;
     renderDraftCards();
     draftOverlay.hidden = false;
     syncLoop();
@@ -3008,7 +3009,8 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    if (!canSimulate()) return;
+    // Also track movement keys during a draft, so one pressed there works once it closes
+    if (!canSimulate() && (!draftPaused || shellPaused)) return;
 
     if (
       e.code === 'KeyW' ||

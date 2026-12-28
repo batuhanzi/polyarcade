@@ -101,7 +101,7 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Prism Breaker',
     genre: 'Arcade',
     tagline: 'Shatter multi-HP geometric prism waves with multi-ball, piercing, and laser capsules.',
-    controls: 'Mouse or A/D / Arrows to steer paddle · Click or Space to launch · Catch power-ups',
+    controls: 'Mouse or A/D / Arrows to steer paddle · Drag to aim, release to launch (or Space) · Catch power-ups',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#f472b6',

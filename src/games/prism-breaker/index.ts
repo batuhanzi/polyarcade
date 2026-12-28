@@ -7,7 +7,6 @@ import {
   ARENA_WIDTH,
   INITIAL_LIVES,
   PADDLE_KEY_SPEED,
-  clamp,
   createInitialState,
   fireLaserPulse,
   getWaveTitle,
@@ -77,7 +76,10 @@ export function createGame(ctx: GameContext): GameInstance {
   let keyRight = false;
   let pointerDown = false;
   let spaceHeld = false;
-  let lastPointerArenaX: number | null = null;
+  /** Arena x where an aiming press began; the paddle holds still until release launches */
+  let aimAnchorX: number | null = null;
+  /** Steering by keyboard sets the angle, so stop the idle sweep until the next launch */
+  let keyboardAimed = false;
 
   let view: ViewportTransform = { scale: 1, offsetX: 0, offsetY: SAFE_TOP };
 
@@ -435,6 +437,8 @@ export function createGame(ctx: GameContext): GameInstance {
     keyLeft = false;
     keyRight = false;
     pointerDown = false;
+    aimAnchorX = null;
+    keyboardAimed = false;
     spaceHeld = false;
     overlayEl.hidden = true;
     fx.clear();
@@ -450,20 +454,18 @@ export function createGame(ctx: GameContext): GameInstance {
     return (pos.x - view.offsetX) / view.scale;
   };
 
-  const updateAimFromPointer = (arenaX: number): void => {
-    const hasStuck = state.balls.some((b) => b.stuckToPaddle);
-    if (!hasStuck) return;
-    const dx = arenaX - state.paddle.x;
-    const angle = clamp(dx / 150, -0.85, 0.85);
-    setLaunchAngle(state, angle);
-  };
+  const hasStuckBall = (): boolean => state.balls.some((b) => b.stuckToPaddle);
 
   const onPointerMove = (e: PointerEvent): void => {
     if (destroyed || shellPaused || state.gameOver) return;
     const ax = clientToArenaX(e);
-    lastPointerArenaX = ax;
+    if (aimAnchorX !== null) {
+      const dx = ax - aimAnchorX;
+      // Ignore the jitter of a plain click, which launches at the angle already shown
+      if (Math.abs(dx) > 6) setLaunchAngle(state, dx / 130);
+      return;
+    }
     movePaddleTo(state, ax);
-    updateAimFromPointer(ax);
   };
 
   const triggerPrimaryAction = (): void => {
@@ -482,15 +484,31 @@ export function createGame(ctx: GameContext): GameInstance {
   const onPointerDown = (e: PointerEvent): void => {
     if (destroyed || shellPaused || state.gameOver) return;
     if (e.button !== 0) return;
-    pointerDown = true;
     const ax = clientToArenaX(e);
-    lastPointerArenaX = ax;
     movePaddleTo(state, ax);
+    if (hasStuckBall()) {
+      aimAnchorX = ax;
+      try {
+        surface.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Aiming still works while the pointer stays over the canvas
+      }
+      return;
+    }
+    pointerDown = true;
     triggerPrimaryAction();
   };
 
   const onPointerUp = (): void => {
     pointerDown = false;
+    if (aimAnchorX === null) return;
+    aimAnchorX = null;
+    if (hasStuckBall()) triggerPrimaryAction();
+  };
+
+  const onPointerCancel = (): void => {
+    pointerDown = false;
+    aimAnchorX = null;
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -537,6 +555,7 @@ export function createGame(ctx: GameContext): GameInstance {
   surface.canvas.addEventListener('pointermove', onPointerMove);
   surface.canvas.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   retryBtn.addEventListener('click', onRetryClick);
@@ -919,7 +938,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (hintAlpha > 0.01 && !state.gameOver) {
       drawLabel(
         c,
-        'Move Mouse or A / D to steer · Click or Space to launch',
+        'Move Mouse or A / D to steer · Drag to aim · Click or Space to launch',
         ARENA_WIDTH / 2,
         ARENA_HEIGHT * 0.72,
         {
@@ -956,16 +975,15 @@ export function createGame(ctx: GameContext): GameInstance {
     if (!state.gameOver) {
       // Keyboard paddle steering
       const dir = (keyRight ? 1 : 0) - (keyLeft ? 1 : 0);
+      if (!hasStuckBall()) keyboardAimed = false;
       if (dir !== 0) {
         movePaddleTo(state, state.paddle.x + dir * PADDLE_KEY_SPEED * simDt);
         // Subtle aim tilt when steering with keyboard before launch
-        if (state.balls.some((b) => b.stuckToPaddle)) {
+        if (hasStuckBall()) {
+          keyboardAimed = true;
           setLaunchAngle(state, state.launchAngle + dir * 1.15 * simDt);
         }
-      } else if (
-        lastPointerArenaX === null &&
-        state.balls.some((b) => b.stuckToPaddle)
-      ) {
+      } else if (aimAnchorX === null && !keyboardAimed && hasStuckBall()) {
         // Gentle idle aim sweep until player aims
         setLaunchAngle(state, Math.sin(animClock * 1.45) * 0.52);
       }
@@ -999,6 +1017,7 @@ export function createGame(ctx: GameContext): GameInstance {
       keyLeft = false;
       keyRight = false;
       pointerDown = false;
+      aimAnchorX = null;
       spaceHeld = false;
       loop.stop();
     },
@@ -1027,6 +1046,7 @@ export function createGame(ctx: GameContext): GameInstance {
       surface.canvas.removeEventListener('pointermove', onPointerMove);
       surface.canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       retryBtn.removeEventListener('click', onRetryClick);
