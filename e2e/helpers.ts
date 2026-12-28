@@ -1,0 +1,16 @@
+import type { Page } from '@playwright/test';
+
+export async function unlock(page: Page): Promise<void> {
+  await page.keyboard.type('1337');
+  await page.keyboard.press('Enter');
+  await page.locator('#arcade-layer:not(.is-stealth-locked)').waitFor();
+}
+
+export async function openGame(page: Page, title: string): Promise<void> {
+  await page.goto('/');
+  await unlock(page);
+  await page.getByRole('button', { name: `Play ${title}`, exact: true }).click();
+  await page.locator('.stage-loading-overlay').waitFor({ state: 'hidden' });
+}
+
+export const pauseOverlay = (page: Page) => page.locator('.stage-pause-overlay');
