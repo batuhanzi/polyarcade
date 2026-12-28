@@ -13,8 +13,10 @@ if (!appRoot) {
   throw new Error('Missing #app root element');
 }
 
+const COVER_TITLE = 'CalcDesk — Online Calculator & Unit Tools';
+
 // Keep tab title and address bar strictly neutral
-document.title = 'Calculator';
+document.title = COVER_TITLE;
 try {
   if (window.location.hash) {
     window.history.replaceState(
@@ -67,7 +69,7 @@ function navigate(next: Route): void {
 
 function renderRoute(): void {
   teardownCurrentView();
-  document.title = 'Calculator';
+  document.title = COVER_TITLE;
 
   if (currentRoute.view === 'play') {
     const meta = getGameById(currentRoute.id);
@@ -110,7 +112,7 @@ function lock(): void {
 
   audio.setStealthSuppressed(true);
   activeStageHandle?.freezeForStealth();
-  document.title = 'Calculator';
+  document.title = COVER_TITLE;
 }
 
 function unlock(): void {
@@ -132,7 +134,7 @@ function unlock(): void {
   arcadeLayer.setAttribute('aria-hidden', 'false');
 
   audio.setStealthSuppressed(false);
-  document.title = 'Calculator';
+  document.title = COVER_TITLE;
 
   if (!arcadeMounted) {
     arcadeMounted = true;

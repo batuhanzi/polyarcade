@@ -60,8 +60,8 @@ export class ThemeManager {
 
   constructor(store: StorageManager = storage) {
     this.store = store;
-    const saved = this.store.getPref<string>('theme', 'dark');
-    this.mode = saved === 'light' ? 'light' : 'dark';
+    const saved = this.store.getPref<ThemeMode>('theme', 'light');
+    this.mode = saved === 'dark' ? 'dark' : 'light';
     this.applyDom();
   }
 
