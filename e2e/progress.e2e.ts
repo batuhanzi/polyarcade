@@ -95,3 +95,20 @@ test('Grid Duel: leaving keeps the match and the score', async ({ page }) => {
     (best as number).toLocaleString('en-US')
   );
 });
+
+test('Orbit Swarm and Prism Breaker: leaving mid-run keeps the score', async ({ page }) => {
+  await page.clock.install();
+  await openGame(page, 'Orbit Swarm');
+  await page.keyboard.down('d');
+  await page.clock.runFor(5000);
+  await page.keyboard.up('d');
+  await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
+  expect(await stored(page, 'best:orbit-swarm')).toBeGreaterThan(0);
+
+  await page.getByRole('button', { name: 'Play Prism Breaker', exact: true }).click();
+  await page.locator('.stage-loading-overlay').waitFor({ state: 'hidden' });
+  await page.keyboard.press('Space');
+  await page.clock.runFor(2500);
+  await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
+  expect(await stored(page, 'best:prism-breaker')).toBeGreaterThan(0);
+});

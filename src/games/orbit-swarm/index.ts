@@ -355,6 +355,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let currentWave = 1;
   let endlessMode = false;
   let victoryReached = false;
+  let runIsBest = false;
   let nextBossTime = 120;
   let bossSpawnCount = 0;
 
@@ -612,6 +613,10 @@ export function createGame(ctx: GameContext): GameInstance {
       });
       syncScoreHud();
       syncDomHud();
+      // The previous pick may have been the last upgrade: close its draft instead of freezing
+      draftPaused = false;
+      draftOverlay.hidden = true;
+      syncLoop();
       return;
     }
 
@@ -685,6 +690,12 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
+  /** Safe to call repeatedly: remembers whether this run has beaten the stored best. */
+  const submitRun = (): boolean => {
+    if (score > 0 && ctx.submitScore(score)) runIsBest = true;
+    return runIsBest;
+  };
+
   const openVictoryModal = (): void => {
     victoryReached = true;
     victoryPaused = true;
@@ -692,7 +703,7 @@ export function createGame(ctx: GameContext): GameInstance {
     clearInputState();
     ctx.audio.playWin();
     syncScoreHud(true);
-    const isBest = ctx.submitScore(score);
+    const isBest = submitRun();
 
     resultBadge.hidden = !isBest;
     resultHeading.textContent = '5:00 Sector Cleared!';
@@ -745,7 +756,7 @@ export function createGame(ctx: GameContext): GameInstance {
     clearInputState();
     ctx.audio.playFail();
     syncScoreHud(true);
-    const isBest = ctx.submitScore(score);
+    const isBest = submitRun();
 
     resultBadge.hidden = !isBest;
     resultHeading.textContent = 'Core Shattered';
@@ -1330,6 +1341,8 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const resetRun = (): void => {
+    submitRun(); // An abandoned run still counts
+    runIsBest = false;
     shellPaused = false;
     draftPaused = false;
     victoryPaused = false;
@@ -3089,6 +3102,7 @@ export function createGame(ctx: GameContext): GameInstance {
   return {
     pause() {
       shellPaused = true;
+      submitRun();
       clearInputState();
       syncLoop();
     },
@@ -3113,6 +3127,7 @@ export function createGame(ctx: GameContext): GameInstance {
       render();
     },
     destroy() {
+      submitRun();
       destroyed = true;
       loop.stop();
       clearInputState();

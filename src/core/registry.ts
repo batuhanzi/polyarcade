@@ -135,7 +135,7 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Vector Putt',
     genre: 'Physics',
     tagline: '9-hole geometric mini-golf with bumpers, sand traps, and warp portals.',
-    controls: 'Drag anywhere to aim & shoot · Drag back or right-click to cancel · R to reset hole',
+    controls: 'Drag anywhere to aim & shoot · Drag back or right-click to cancel · R to restart the round',
     scoreLabel: 'Strokes',
     lowerIsBetter: true,
     formatScore: (s) => String(Math.round(s)),
@@ -191,7 +191,7 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Gravity Flip',
     genre: 'Physics',
     tagline: 'Invert gravity through 12 precision chambers and race your personal-best ghost.',
-    controls: 'A/D or Arrows to run · Space / W / Click to invert gravity · R to retry chamber',
+    controls: 'A/D or Arrows to run · Space / W / Click to invert gravity · R to restart the run',
     scoreLabel: 'Time',
     lowerIsBetter: true,
     formatScore: (s) => `${s.toFixed(1)}s`,
@@ -200,7 +200,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'A D / ← →', action: 'Run along floor or ceiling' },
       { keys: 'Space / W / Click', action: 'Invert gravity (or use flip orbs)' },
-      { keys: 'R', action: 'Instant chamber restart' },
+      { keys: 'R', action: 'Restart run from chamber 1' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">

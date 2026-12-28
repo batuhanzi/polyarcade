@@ -699,7 +699,7 @@ export function createGame(ctx: GameContext): GameInstance {
       }
 
       // Check if ball has come to rest
-      if (phase === 'rolling' && !isBallMoving(ball)) {
+      if (phase === 'rolling' && !isBallMoving(ball, hole)) {
         trail.length = 0;
         const maxStrokes = hole.par + STROKE_CAP_OVER_PAR;
         if (holeStrokes >= maxStrokes) {

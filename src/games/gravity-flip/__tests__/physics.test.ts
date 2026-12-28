@@ -252,11 +252,11 @@ describe('Gravity Flip physics', () => {
 });
 
 describe('Ghost replay recording and interpolation', () => {
-  it('records 10 Hz compact integer tuples capped at 1,200 samples (< 12 KB)', () => {
+  it('records 10 Hz compact integer tuples up to the sample cap', () => {
     const recorder = createGhostRecorder();
 
-    // Simulate 150 seconds at 50ms ticks (would be 1500 samples uncapped)
-    for (let i = 0; i < 3000; i++) {
+    // Two ticks per sample, running well past the cap
+    for (let i = 0; i < GHOST_MAX_SAMPLES * 2 + 600; i++) {
       recordGhostTick(recorder, 0.05, Math.min(11, Math.floor(i / 250)), 100.4 + i * 0.2, 200.6);
     }
 
@@ -267,9 +267,9 @@ describe('Ghost replay recording and interpolation', () => {
       expect(Number.isInteger(sample[2])).toBe(true);
     }
 
-    // Verify compact JSON payload stays comfortably under 12 KB (actually ~16KB max for 3-digit coords, wait check actual)
+    // About 47 KB at the 6-minute cap, small against the ~5 MB storage quota
     const serialized = JSON.stringify(recorder.samples);
-    expect(serialized.length).toBeLessThan(18000);
+    expect(serialized.length).toBeLessThan(50_000);
   });
 
   it('linearly interpolates within a chamber and respects chamber boundaries', () => {

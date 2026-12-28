@@ -428,7 +428,13 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   // Reset / Restart
   // =========================================================================
+  /** Keeps the score of a run that is paused, restarted or left before the next wave clear. */
+  const submitRun = (): void => {
+    if (!state.gameOver && state.score > 0 && ctx.submitScore(state.score)) isNewBest = true;
+  };
+
   const resetGame = (): void => {
+    submitRun();
     state = createInitialState(1);
     isNewBest = false;
     hintAlpha = 1;
@@ -1014,6 +1020,7 @@ export function createGame(ctx: GameContext): GameInstance {
     pause() {
       if (shellPaused) return;
       shellPaused = true;
+      submitRun();
       keyLeft = false;
       keyRight = false;
       pointerDown = false;
@@ -1041,6 +1048,7 @@ export function createGame(ctx: GameContext): GameInstance {
     },
     destroy() {
       if (destroyed) return;
+      submitRun();
       destroyed = true;
       loop.stop();
       surface.canvas.removeEventListener('pointermove', onPointerMove);

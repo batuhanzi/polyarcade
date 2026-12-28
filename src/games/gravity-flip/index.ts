@@ -582,6 +582,8 @@ export function createGame(ctx: GameContext): GameInstance {
         respawnTimer = 0;
         respawnInChamber();
       }
+      // The run timer keeps going, so the ghost must too or it drifts ahead after each death
+      recordGhostTick(recorder, simDt, chamberIdx, player.x, player.y);
       return;
     }
 
