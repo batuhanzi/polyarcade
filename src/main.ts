@@ -1,59 +1,180 @@
 import './styles/main.css';
+import { audio } from './core/audio';
 import { getGameById } from './core/registry';
+import './core/theme';
+import { mountCalculator } from './ui/calculator';
 import { renderPortal } from './ui/portal';
-import { mountStage } from './ui/stage';
+import { mountStage, type StageHandle } from './ui/stage';
+
+type Route = { view: 'portal' } | { view: 'play'; id: string };
 
 const appRoot = document.getElementById('app');
 if (!appRoot) {
   throw new Error('Missing #app root element');
 }
 
-let teardownCurrent: (() => void) | null = null;
+// Keep tab title and address bar strictly neutral
+document.title = 'Calculator';
+try {
+  if (window.location.hash) {
+    window.history.replaceState(
+      null,
+      '',
+      window.location.pathname + window.location.search
+    );
+  }
+} catch {
+  // Ignore history restrictions in sandboxed environments
+}
 
-function navigate(hash: string): void {
-  if (window.location.hash !== hash) {
-    window.location.hash = hash;
-  } else {
+// Two sibling layers: Arcade stays lazy-mounted & visibility:hidden while locked
+const arcadeLayer = document.createElement('div');
+arcadeLayer.id = 'arcade-layer';
+arcadeLayer.className = 'arcade-layer is-stealth-locked';
+arcadeLayer.inert = true;
+arcadeLayer.setAttribute('aria-hidden', 'true');
+
+const calcLayer = document.createElement('div');
+calcLayer.id = 'calc-layer';
+calcLayer.className = 'calc-overlay';
+calcLayer.setAttribute('aria-hidden', 'false');
+
+appRoot.replaceChildren(arcadeLayer, calcLayer);
+
+let locked = true;
+let arcadeMounted = false;
+let currentRoute: Route = { view: 'portal' };
+let teardownPortal: (() => void) | null = null;
+let activeStageHandle: StageHandle | null = null;
+
+function teardownCurrentView(): void {
+  if (teardownPortal) {
+    teardownPortal();
+    teardownPortal = null;
+  }
+  if (activeStageHandle) {
+    activeStageHandle.teardown();
+    activeStageHandle = null;
+  }
+}
+
+function navigate(next: Route): void {
+  currentRoute = next;
+  if (arcadeMounted) {
     renderRoute();
   }
 }
 
-function parseRoute(hash: string): { view: 'portal' } | { view: 'play'; id: string } {
-  const cleaned = hash.replace(/^#/, '');
-  const match = cleaned.match(/^\/play\/([a-z0-9-]+)$/i);
-  if (match) {
-    return { view: 'play', id: match[1] };
-  }
-  return { view: 'portal' };
-}
-
 function renderRoute(): void {
-  if (teardownCurrent) {
-    teardownCurrent();
-    teardownCurrent = null;
-  }
+  teardownCurrentView();
+  document.title = 'Calculator';
 
-  const route = parseRoute(window.location.hash);
-
-  if (route.view === 'play') {
-    const meta = getGameById(route.id);
+  if (currentRoute.view === 'play') {
+    const meta = getGameById(currentRoute.id);
     if (meta) {
-      document.title = `${meta.title} · PolyArcade`;
-      teardownCurrent = mountStage(appRoot!, meta, {
-        onBack: () => navigate('#/'),
-        onSelectGame: (gameId) => navigate(`#/play/${gameId}`),
+      activeStageHandle = mountStage(arcadeLayer, meta, {
+        onBack: () => navigate({ view: 'portal' }),
+        onSelectGame: (gameId) => navigate({ view: 'play', id: gameId }),
+        onLock: lock,
+        isLocked: () => locked,
       });
       return;
     }
-    navigate('#/');
-    return;
+    currentRoute = { view: 'portal' };
   }
 
-  document.title = 'PolyArcade — Minimalist Geometric Arcade';
-  teardownCurrent = renderPortal(appRoot!, {
-    onPlay: (gameId) => navigate(`#/play/${gameId}`),
+  teardownPortal = renderPortal(arcadeLayer, {
+    onPlay: (gameId) => navigate({ view: 'play', id: gameId }),
+    onLock: lock,
+    isLocked: () => locked,
   });
 }
 
-window.addEventListener('hashchange', renderRoute);
-renderRoute();
+function lock(): void {
+  if (locked) return;
+  locked = true;
+
+  const activeEl = document.activeElement;
+  if (activeEl instanceof HTMLElement) {
+    activeEl.blur();
+  }
+
+  calcHandle.reset();
+  calcLayer.hidden = false;
+  calcLayer.inert = false;
+  calcLayer.setAttribute('aria-hidden', 'false');
+
+  arcadeLayer.classList.add('is-stealth-locked');
+  arcadeLayer.inert = true;
+  arcadeLayer.setAttribute('aria-hidden', 'true');
+
+  audio.setStealthSuppressed(true);
+  activeStageHandle?.freezeForStealth();
+  document.title = 'Calculator';
+}
+
+function unlock(): void {
+  if (!locked) return;
+  locked = false;
+
+  const activeEl = document.activeElement;
+  if (activeEl instanceof HTMLElement) {
+    activeEl.blur();
+  }
+
+  calcHandle.reset();
+  calcLayer.hidden = true;
+  calcLayer.inert = true;
+  calcLayer.setAttribute('aria-hidden', 'true');
+
+  arcadeLayer.classList.remove('is-stealth-locked');
+  arcadeLayer.inert = false;
+  arcadeLayer.setAttribute('aria-hidden', 'false');
+
+  audio.setStealthSuppressed(false);
+  document.title = 'Calculator';
+
+  if (!arcadeMounted) {
+    arcadeMounted = true;
+    renderRoute();
+  } else {
+    activeStageHandle?.syncViewport();
+  }
+}
+
+const calcHandle = mountCalculator(calcLayer, {
+  isLocked: () => locked,
+  onUnlock: unlock,
+});
+
+// Auto-lock triggers (0ms instant cut)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    lock();
+  }
+});
+
+window.addEventListener('blur', () => {
+  lock();
+});
+
+// Capture-phase Alt+C shortcut (guarded against AltGr / modifiers / key repeat)
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (
+      !locked &&
+      e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.shiftKey &&
+      !e.repeat &&
+      e.code === 'KeyC'
+    ) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      lock();
+    }
+  },
+  true
+);

@@ -19,11 +19,51 @@ interface AudioBus {
 export class AudioSynth implements AudioSynthInterface {
   private bus: AudioBus | null = null;
   private muted = true;
+  private stealthSuppressed = false;
   private readonly lastPlayed = new Map<string, number>();
   private readonly listeners = new Set<(muted: boolean) => void>();
 
   isMuted(): boolean {
     return this.muted;
+  }
+
+  isStealthSuppressed(): boolean {
+    return this.stealthSuppressed;
+  }
+
+  setStealthSuppressed(suppressed: boolean): void {
+    if (this.stealthSuppressed === suppressed) return;
+    this.stealthSuppressed = suppressed;
+
+    if (suppressed) {
+      if (this.bus) {
+        try {
+          const { ctx, masterGain } = this.bus;
+          const now = ctx.currentTime;
+          masterGain.gain.cancelScheduledValues(now);
+          masterGain.gain.setValueAtTime(0, now);
+          void ctx.suspend().catch(() => {});
+        } catch {
+          // Ignore audio suspension errors on VDI/restricted environments
+        }
+      }
+      return;
+    }
+
+    if (!this.muted && this.bus) {
+      try {
+        const { ctx, masterGain } = this.bus;
+        const now = ctx.currentTime;
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setValueAtTime(0, now);
+        masterGain.gain.linearRampToValueAtTime(MASTER_VOLUME, now + 0.015);
+        if (ctx.state === 'suspended') {
+          void ctx.resume().catch(() => {});
+        }
+      } catch {
+        // Ignore audio resume errors
+      }
+    }
   }
 
   setMuted(muted: boolean): void {
@@ -42,7 +82,7 @@ export class AudioSynth implements AudioSynthInterface {
           // Ignore audio teardown errors on VDI/restricted environments
         }
       }
-    } else {
+    } else if (!this.stealthSuppressed) {
       const bus = this.ensureBus();
       if (bus) {
         try {
@@ -74,7 +114,7 @@ export class AudioSynth implements AudioSynthInterface {
   }
 
   private ensureBus(): AudioBus | null {
-    if (this.muted) return null;
+    if (this.muted || this.stealthSuppressed) return null;
     try {
       if (!this.bus) {
         const AudioCtx =
@@ -109,7 +149,7 @@ export class AudioSynth implements AudioSynthInterface {
   }
 
   private canPlay(key: string): boolean {
-    if (this.muted) return false;
+    if (this.muted || this.stealthSuppressed) return false;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const prev = this.lastPlayed.get(key) ?? -Infinity;
     if (now - prev < RATE_LIMIT_MS) return false;

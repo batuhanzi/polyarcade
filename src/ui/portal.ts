@@ -6,6 +6,8 @@ import type { GameGenre, GameMeta } from '../core/types';
 
 export interface PortalOptions {
   onPlay: (gameId: string) => void;
+  onLock?: () => void;
+  isLocked?: () => boolean;
 }
 
 type ViewMode = 'grid' | 'genre';
@@ -51,6 +53,19 @@ const SURPRISE_SVG = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stro
 const SEARCH_SVG = `<svg class="portal-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <circle cx="11" cy="11" r="7"/>
   <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+</svg>`;
+
+const CALC_SVG = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <rect x="4" y="2" width="16" height="20" rx="2"/>
+  <line x1="8" y1="6" x2="16" y2="6"/>
+  <line x1="8" y1="11" x2="8.01" y2="11"/>
+  <line x1="12" y1="11" x2="12.01" y2="11"/>
+  <line x1="16" y1="11" x2="16.01" y2="11"/>
+  <line x1="8" y1="15" x2="8.01" y2="15"/>
+  <line x1="12" y1="15" x2="12.01" y2="15"/>
+  <line x1="16" y1="15" x2="16.01" y2="15"/>
+  <line x1="8" y1="19" x2="12" y2="19"/>
+  <line x1="16" y1="19" x2="16.01" y2="19"/>
 </svg>`;
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -160,7 +175,21 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   });
 
   syncControlLabels();
-  controls.append(muteBtn, themeBtn);
+  if (opts.onLock) {
+    const lockBtn = document.createElement('button');
+    lockBtn.type = 'button';
+    lockBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
+    lockBtn.innerHTML = CALC_SVG;
+    lockBtn.setAttribute('aria-label', 'Switch to Calculator');
+    lockBtn.title = 'Calculator (Alt+C)';
+    lockBtn.addEventListener('click', () => {
+      lockBtn.blur();
+      opts.onLock?.();
+    });
+    controls.append(muteBtn, themeBtn, lockBtn);
+  } else {
+    controls.append(muteBtn, themeBtn);
+  }
   headerInner.append(brand, controls);
   header.append(headerInner);
 
@@ -548,6 +577,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   });
 
   const onWindowKeyDown = (e: KeyboardEvent): void => {
+    if (opts.isLocked?.()) return;
     if (
       e.key === '/' &&
       !e.ctrlKey &&

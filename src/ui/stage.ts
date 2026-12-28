@@ -12,6 +12,14 @@ import type { GameContext, GameInstance, GameMeta } from '../core/types';
 export interface StageOptions {
   onBack: () => void;
   onSelectGame: (gameId: string) => void;
+  onLock?: () => void;
+  isLocked?: () => boolean;
+}
+
+export interface StageHandle {
+  teardown: () => void;
+  freezeForStealth: () => void;
+  syncViewport: () => void;
 }
 
 type PopoverKind = 'none' | 'switcher' | 'controls';
@@ -28,6 +36,7 @@ const ICON_SOUND_OFF = `<svg class="icon-svg icon-sound" viewBox="0 0 24 24" fil
 const ICON_SOUND_ON = `<svg class="icon-svg icon-sound is-unmuted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path class="sound-wave sound-wave-1" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="sound-wave sound-wave-2" d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>`;
 const ICON_MOON = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
 const ICON_SUN = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;
+const ICON_CALC = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8.01" y2="11"/><line x1="12" y1="11" x2="12.01" y2="11"/><line x1="16" y1="11" x2="16.01" y2="11"/><line x1="8" y1="15" x2="8.01" y2="15"/><line x1="12" y1="15" x2="12.01" y2="15"/><line x1="16" y1="15" x2="16.01" y2="15"/><line x1="8" y1="19" x2="12" y2="19"/><line x1="16" y1="19" x2="16.01" y2="19"/></svg>`;
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -44,7 +53,7 @@ export function mountStage(
   root: HTMLElement,
   meta: GameMeta,
   opts: StageOptions
-): () => void {
+): StageHandle {
   const token = ++activeMountToken;
   let disposed = false;
   let paused = false;
@@ -274,6 +283,19 @@ export function mountStage(
   themeBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
 
   right.append(controlsWrap, restartBtn, pauseBtn, muteBtn, themeBtn);
+  if (opts.onLock) {
+    const lockBtn = document.createElement('button');
+    lockBtn.type = 'button';
+    lockBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
+    lockBtn.innerHTML = ICON_CALC;
+    lockBtn.setAttribute('aria-label', 'Switch to Calculator');
+    lockBtn.title = 'Calculator (Alt+C)';
+    lockBtn.addEventListener('click', () => {
+      lockBtn.blur();
+      opts.onLock?.();
+    });
+    right.append(lockBtn);
+  }
   header.append(left, center, right);
 
   // Transparent click-capture backdrop for popovers (z-index: 45)
@@ -519,7 +541,7 @@ export function mountStage(
 
   // Keyboard hygiene, Switcher arrow cycling & Esc precedence
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (disposed) return;
+    if (disposed || opts.isLocked?.()) return;
     if (isEditableElement(e.target)) return;
 
     // Intercept ArrowDown/ArrowUp/Home/End strictly across switcher menuitems (skipping genre headings)
@@ -633,11 +655,12 @@ export function mountStage(
 
   // ResizeObserver forwarding container size to game
   const resizeObserver = new ResizeObserver((entries) => {
-    if (disposed || !instance?.resize) return;
+    if (disposed || !instance?.resize || opts.isLocked?.()) return;
     const entry = entries[0];
     if (!entry) return;
-    const w = Math.max(1, Math.floor(entry.contentRect.width));
-    const h = Math.max(1, Math.floor(entry.contentRect.height));
+    if (entry.contentRect.width < 1 || entry.contentRect.height < 1) return;
+    const w = Math.floor(entry.contentRect.width);
+    const h = Math.floor(entry.contentRect.height);
     instance.resize(w, h);
   });
   resizeObserver.observe(container);
@@ -709,8 +732,12 @@ export function mountStage(
       if (disposed || token !== activeMountToken) return;
       loadingOverlay.hidden = true;
       instance = mod.createGame(ctx);
+      if (opts.isLocked?.()) {
+        setPaused(true);
+        return;
+      }
       const rect = container.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
+      if (rect.width >= 1 && rect.height >= 1) {
         instance.resize?.(Math.floor(rect.width), Math.floor(rect.height));
       }
       if (activePopover !== 'none') {
@@ -726,8 +753,8 @@ export function mountStage(
       loadingOverlay.innerHTML = `<div class="arcade-modal"><h3>Failed to Load ${meta.title}</h3><p>${msg}</p></div>`;
     });
 
-  // Teardown
-  return () => {
+  // Teardown & Stealth Handle
+  const teardown = (): void => {
     disposed = true;
     if (bestPulseTimer !== null) {
       window.clearTimeout(bestPulseTimer);
@@ -748,5 +775,27 @@ export function mountStage(
       }
       instance = null;
     }
+  };
+
+  return {
+    teardown,
+    freezeForStealth() {
+      if (disposed) return;
+      if (activePopover !== 'none') {
+        closePopover(false);
+      }
+      if (instance) {
+        setPaused(true);
+      }
+    },
+    syncViewport() {
+      if (disposed || !instance?.resize || opts.isLocked?.()) return;
+      const rect = container.getBoundingClientRect();
+      const w = Math.floor(rect.width);
+      const h = Math.floor(rect.height);
+      if (w >= 1 && h >= 1) {
+        instance.resize(w, h);
+      }
+    },
   };
 }
