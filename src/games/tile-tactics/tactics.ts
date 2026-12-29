@@ -982,10 +982,10 @@ const WAVE_TEMPLATES: readonly WaveTemplate[] = [
       { archetype: 'sniper', x: 3, y: 0 },
     ],
   },
-  // Wave 5: Crossfire corridor — 4 enemies
+  // Wave 5: Crossfire corridor — 4 enemies (the open top row links both side pockets)
   {
     map: [
-      '..O..',
+      '.....',
       '.#.#.',
       'O...O',
       '.....',
@@ -1079,6 +1079,25 @@ function createEnemy(archetype: EnemyArchetype, seq: number, x: number, y: numbe
   };
 }
 
+/** Floor connected to the wardens. Anything outside can neither be reached nor walk out. */
+export function getConnectedFloor(state: Pick<TacticsState, 'grid' | 'units'>): Set<string> {
+  const queue: GridPos[] = state.units
+    .filter((u) => u.team === 'warden')
+    .map((u) => ({ x: u.x, y: u.y }));
+  const seen = new Set(queue.map((p) => `${p.x},${p.y}`));
+  for (let i = 0; i < queue.length; i++) {
+    for (const dir of ORTHO_DIRS) {
+      const x = queue[i].x + dir.dx;
+      const y = queue[i].y + dir.dy;
+      const key = `${x},${y}`;
+      if (!inBounds(x, y) || state.grid[y][x] !== 'floor' || seen.has(key)) continue;
+      seen.add(key);
+      queue.push({ x, y });
+    }
+  }
+  return seen;
+}
+
 export function createWaveState(
   wave: number,
   coreHp = MAX_CORE_HP,
@@ -1105,10 +1124,11 @@ export function createWaveState(
     units.push(createEnemy(arch, nextEnemySeq++, e.x, e.y));
   }
 
-  // On Endless Wave 7+, add an extra enemy on any open top-row floor tile
+  // On Endless Wave 7+, add an extra enemy on the first free, connected top-row tile
   if (escalation >= 1) {
+    const connected = getConnectedFloor({ grid, units });
     for (let x = 0; x < GRID_SIZE; x++) {
-      if (grid[0][x] === 'floor' && !units.some((u) => u.x === x && u.y === 0)) {
+      if (connected.has(`${x},0`) && !units.some((u) => u.x === x && u.y === 0)) {
         units.push(createEnemy(escalation >= 2 ? 'brute' : 'sniper', nextEnemySeq++, x, 0));
         break;
       }

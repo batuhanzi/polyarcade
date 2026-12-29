@@ -11,6 +11,8 @@ import {
   computeTrajectoryPreview,
   createBall,
   distancePointToSegment,
+  isBallMoving,
+  isPointInBoostPad,
   isPointInHoleBounds,
   isPointInSand,
   resolveSegmentCollisions,
@@ -466,5 +468,27 @@ describe('Vector Putt — 9-Hole Course Structural Validation', () => {
     expect(warped).toBe(true);
     expect(b6.x).toBeGreaterThan(505);
     expect(isPointInHoleBounds(b6.x, b6.y, h6)).toBe(true);
+  });
+});
+
+describe('Vector Putt — Boost pads', () => {
+  it('never lets a ball come to rest on a pad when shot against it', () => {
+    for (const hole of HOLES) {
+      for (const pad of hole.boostPads) {
+        for (let speed = 200; speed <= 1000; speed += 40) {
+          const reach = pad.width / 2 + 12;
+          const ball = createBall(pad.x + pad.dirX * reach, pad.y + pad.dirY * reach);
+          ball.vx = -pad.dirX * speed;
+          ball.vy = -pad.dirY * speed;
+          let ticks = 0;
+          while (isBallMoving(ball, hole) && ticks < 60 * 40) {
+            stepBallPhysics(ball, hole, 1 / 60);
+            ticks++;
+          }
+          expect(ticks).toBeLessThan(60 * 40);
+          expect(!ball.inCup && isPointInBoostPad(ball.x, ball.y, pad)).toBe(false);
+        }
+      }
+    }
   });
 });

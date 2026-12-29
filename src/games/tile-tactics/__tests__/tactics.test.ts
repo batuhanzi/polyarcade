@@ -8,8 +8,10 @@ import {
   computeTelegraphTiles,
   createInitialGame,
   createSnapshot,
+  createWaveState,
   executeAbility,
   getAbilityTargets,
+  getConnectedFloor,
   getLivingUnits,
   getReachableTiles,
   getUnitAt,
@@ -360,6 +362,21 @@ describe('Tile Tactics — Wave Clear, Core HP & Reachability', () => {
     for (const tile of reachable) {
       expect(state.grid[tile.y][tile.x]).toBe('floor');
       expect(getUnitAt(state, tile.x, tile.y)).toBeUndefined();
+    }
+  });
+});
+
+describe('Tile Tactics — wave layouts', () => {
+  it('never starts an enemy in a pocket the wardens cannot reach', () => {
+    for (let wave = 1; wave <= 30; wave++) {
+      const state = createWaveState(wave);
+      const connected = getConnectedFloor(state);
+      const sealed = getLivingUnits(state, 'enemy').filter((e) => !connected.has(`${e.x},${e.y}`));
+      expect(sealed.map((e) => `wave ${wave}: ${e.name} ${e.x},${e.y}`)).toEqual([]);
+      if (wave > 6) {
+        const base = getLivingUnits(createWaveState(((wave - 1) % 6) + 1), 'enemy').length;
+        expect(getLivingUnits(state, 'enemy')).toHaveLength(base + 1);
+      }
     }
   });
 });

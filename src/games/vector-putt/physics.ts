@@ -147,8 +147,13 @@ export function createBall(x: number, y: number, radius = BALL_RADIUS): BallStat
   };
 }
 
-export function isBallMoving(ball: BallState): boolean {
-  return !ball.inCup && Math.hypot(ball.vx, ball.vy) >= MIN_STOP_SPEED;
+/** A ball on a boost pad is never at rest: it may be turning around, and the pad pushes it on. */
+export function isBallMoving(ball: BallState, hole: Pick<HoleDef, 'boostPads'>): boolean {
+  if (ball.inCup) return false;
+  return (
+    Math.hypot(ball.vx, ball.vy) >= MIN_STOP_SPEED ||
+    hole.boostPads.some((pad) => isPointInBoostPad(ball.x, ball.y, pad))
+  );
 }
 
 /** Returns the 4 world-space vertices of a diamond bumper. */

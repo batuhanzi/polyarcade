@@ -30,9 +30,9 @@ export const SPIKE_TIP_INSET = 0.28;
 export const SPIKE_SIDE_INSET_RATIO = 0.14;
 export const SPIKE_SIDE_INSET_MAX = 5;
 
-/** Ghost replay constants (10 Hz compact integer tuples, capped at 1200 samples < 12 KB) */
+/** Ghost replay constants (10 Hz compact integer tuples, capped at 6 minutes, about 45 KB) */
 export const GHOST_SAMPLE_INTERVAL = 0.1;
-export const GHOST_MAX_SAMPLES = 1200;
+export const GHOST_MAX_SAMPLES = 3600;
 
 export type GhostSample = readonly [chamberIdx: number, x: number, y: number];
 
@@ -460,7 +460,7 @@ export function createGhostRecorder(): GhostRecorder {
 
 /**
  * Records compact integer tuples [chamberIdx, Math.round(x), Math.round(y)]
- * at 10 Hz (0.1s), strictly capped at GHOST_MAX_SAMPLES (1,200).
+ * at 10 Hz (0.1s), strictly capped at GHOST_MAX_SAMPLES.
  */
 export function recordGhostTick(
   recorder: GhostRecorder,
