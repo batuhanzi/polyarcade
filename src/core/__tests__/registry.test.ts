@@ -8,16 +8,16 @@ import {
   getGameById,
 } from '../registry';
 
-describe('Game Registry Metadata & Formatting (18-Game Catalog)', () => {
-  it('registers 18 unique games, 3 per genre', () => {
-    expect(GAMES).toHaveLength(18);
+describe('Game Registry Metadata & Formatting (19-Game Catalog)', () => {
+  it('registers 19 unique games: 3 per genre, and 1 quiz', () => {
+    expect(GAMES).toHaveLength(19);
 
     const ids = new Set(GAMES.map((g) => g.id));
-    expect(ids.size).toBe(18);
+    expect(ids.size).toBe(19);
 
     for (const genre of CANONICAL_GENRES) {
       const inGenre = GAMES.filter((g) => g.genre === genre);
-      expect(inGenre).toHaveLength(3);
+      expect(inGenre).toHaveLength(genre === 'Quiz' ? 1 : 3);
     }
 
     for (const meta of GAMES) {

@@ -1,4 +1,4 @@
-export type GameGenre = 'Arcade' | 'Puzzle' | 'Physics' | 'Card' | 'Board' | 'Idle';
+export type GameGenre = 'Arcade' | 'Puzzle' | 'Physics' | 'Card' | 'Board' | 'Quiz' | 'Idle';
 
 export type ThemeMode = 'dark' | 'light';
 

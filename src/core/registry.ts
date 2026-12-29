@@ -6,6 +6,7 @@ export const CANONICAL_GENRES: readonly GameGenre[] = [
   'Puzzle',
   'Card',
   'Board',
+  'Quiz',
   'Idle',
 ];
 
@@ -509,6 +510,44 @@ export const GAMES: readonly GameMeta[] = [
     load: () => import('../games/four-drop/index'),
   },
   // =========================================================================
+  // QUIZ (1)
+  // =========================================================================
+  {
+    id: 'flag-guess',
+    title: 'Flag Guess',
+    genre: 'Quiz',
+    tagline: 'Name the flags of 195 countries, from the famous ones to the really tricky ones.',
+    controls: 'Tap an answer, or press 1–4 · Three lives · Classic and Reverse modes',
+    scoreLabel: 'Flags',
+    formatScore: formatInteger,
+    accentColor: '#34d399',
+    sessionLength: '2–10 min',
+    controlHints: [
+      { keys: 'Tap / 1–4', action: 'Choose an answer' },
+      { keys: 'Enter / Space', action: 'Next flag' },
+      { keys: 'R', action: 'New game: Classic or Reverse' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <g stroke-width="2" stroke-linejoin="round">
+        <path d="M30 28h16v36H30z" fill="#34d399" fill-opacity="0.4"/>
+        <path d="M46 28h16v36H46z" fill="currentColor" fill-opacity="0.08"/>
+        <path d="M62 28h16v36H62z" fill="#fb7185" fill-opacity="0.4"/>
+        <rect x="30" y="28" width="48" height="36" rx="3" stroke="currentColor" stroke-opacity="0.35"/>
+        <path d="M102 28h48v12h-48z" fill="#38bdf8" fill-opacity="0.4"/>
+        <path d="M102 40h48v12h-48z" fill="#fbbf24" fill-opacity="0.4"/>
+        <path d="M102 52h48v12h-48z" fill="#a78bfa" fill-opacity="0.4"/>
+        <rect x="102" y="28" width="48" height="36" rx="3" stroke="currentColor" stroke-opacity="0.35"/>
+        <rect x="30" y="74" width="48" height="10" rx="5" stroke="currentColor" stroke-opacity="0.25"/>
+        <rect class="thumb-anim-pulse" x="102" y="74" width="48" height="10" rx="5" fill="#34d399" fill-opacity="0.3" stroke="#34d399"/>
+      </g>
+      <path d="M121 79l4 3 7-6" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M85 41q0-6 5-6t5 5q0 4-5 7v3" stroke="currentColor" stroke-opacity="0.5" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="90" cy="56" r="1.8" fill="currentColor" fill-opacity="0.5"/>
+    </svg>`,
+    load: () => import('../games/flag-guess/index'),
+  },
+  // =========================================================================
   // IDLE (3)
   // =========================================================================
   {
@@ -613,6 +652,10 @@ export function formatBestWithUnit(meta: GameMeta, score: number | null): string
   if (meta.id === 'vector-putt') {
     const n = Math.round(score);
     return `${n} ${n === 1 ? 'stroke' : 'strokes'}`;
+  }
+  if (meta.id === 'flag-guess') {
+    const n = Math.round(score);
+    return `${n} ${n === 1 ? 'flag' : 'flags'}`;
   }
   if (meta.id === 'tile-tactics') {
     const n = Math.round(score);

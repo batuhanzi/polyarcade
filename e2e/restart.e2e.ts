@@ -66,6 +66,10 @@ const PROBES: Record<string, Probe> = {
     await page.getByRole('button', { name: 'Start Game', exact: true }).click();
     await changes('.bd-moves', (p) => p.locator('[data-col="3"]').first().click())(page);
   },
+  'Flag Guess': async (page) => {
+    await page.getByRole('button', { name: /Classic/ }).click();
+    await changes('.fg-status', (p) => p.locator('.fg-choice').first().click())(page);
+  },
   'Node Flow': async (page) => {
     await dismissModal(page);
     await framesAdvance(page);

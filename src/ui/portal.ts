@@ -251,7 +251,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
   row1.append(statsPill, searchWrap, surpriseBtn);
 
-  // Row 2: 6 Genre Pills + Grid | By Genre Segmented Toggle
+  // Row 2: Genre Pills + Grid | By Genre Segmented Toggle
   const row2 = document.createElement('div');
   row2.className = 'portal-toolbar-row';
 
