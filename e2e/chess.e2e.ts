@@ -161,7 +161,7 @@ for (const [width, height] of [[360, 640], [740, 360]]) {
     await page.setViewportSize({ width, height });
     await openGame(page, 'Chess');
     const start = page.getByRole('button', { name: 'Start Game', exact: true });
-    if (height > width) await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(start).toBeInViewport({ ratio: 1 });
     await page.getByRole('button', { name: 'White', exact: true }).click();
     await start.click();
     const stage = (await page.locator('.stage-container').boundingBox())!;
