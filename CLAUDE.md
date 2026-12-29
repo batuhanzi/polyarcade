@@ -1,6 +1,6 @@
 # PolyArcade / CalcDesk
 
-An 18-game browser arcade (6 genres × 3) behind **CalcDesk**, a working calculator site. Vite, strict TypeScript, vanilla DOM / Canvas 2D, Vitest, Playwright. `matter-js` is the only runtime dependency and is used only by `geo-merge`.
+A 19-game browser arcade (7 genres; Quiz has one game, the others three) behind **CalcDesk**, a working calculator site. Vite, strict TypeScript, vanilla DOM / Canvas 2D, Vitest, Playwright. `matter-js` is the only runtime dependency and is used only by `geo-merge`.
 
 ## Commands
 
@@ -26,6 +26,7 @@ Every push to `main` deploys to GitHub Pages (`deploy.yml`). Pull requests run `
 | `src/core/` | Types, game registry, storage, audio, theme, loop, fx, canvas |
 | `src/core/board/` | Shared by the Board games: layout and move list, New Game card, Web Worker runner |
 | `src/games/<id>/` | `index.ts` (UI/input), pure rules modules, scoped `style.css`, `__tests__/` |
+| `src/games/flag-guess/flags/` | Flag images from flag-icons, unchanged; keep its licence in `public/licenses/` |
 | `e2e/` | Browser tests |
 
 ## Game contract (`src/core/types.ts`)

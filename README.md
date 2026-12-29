@@ -1,6 +1,6 @@
 # PolyArcade
 
-A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Portal** featuring **18 playable games** (6 categories × 3 games) built with **Vite + TypeScript + Vanilla DOM / HTML5 Canvas 2D**, wrapped behind a working **CalcDesk — Online Calculator & Unit Tools** website cover.
+A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Portal** featuring **19 playable games** in 7 categories built with **Vite + TypeScript + Vanilla DOM / HTML5 Canvas 2D**, wrapped behind a working **CalcDesk — Online Calculator & Unit Tools** website cover.
 
 **Live Site:** https://batuhanzi.github.io/polyarcade/
 
@@ -19,7 +19,7 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 
 ---
 
-## All 18 Games (6 Categories × 3 Games)
+## All 19 Games
 
 ### Arcade
 | Game | Description |
@@ -55,6 +55,11 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 | **Chess** | Classic chess against a built-in computer player with 5 levels, full rules, a move list, and step-back review. |
 | **Reversi** | Trap-and-flip disc battle on an 8×8 board against 5 computer levels, with move list and review. |
 | **Four Drop** | Quick four-in-a-row disc dropper on a 7×6 board against 5 computer levels, with move list and review. |
+
+### Quiz
+| Game | Description |
+| --- | --- |
+| **Flag Guess** | Name the flags of 195 countries, or find the flag for a name; three lives, harder flags and trickier choices as you go. Flag images from [flag-icons](https://github.com/lipis/flag-icons) (MIT). |
 
 ### Idle
 | Game | Description |
