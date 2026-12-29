@@ -1,0 +1,175 @@
+.rv-root {
+  --rv-white: var(--ink);
+  --rv-white-line: var(--bg);
+  --rv-black: var(--canvas-bg);
+  --rv-black-line: var(--ink-muted);
+  --rv-board: color-mix(in srgb, var(--success) 34%, var(--surface-alt));
+  --rv-line: color-mix(in srgb, var(--success) 14%, var(--bg));
+  --rv-coord: color-mix(in srgb, var(--ink) 70%, var(--rv-board));
+}
+
+[data-theme='light'] .rv-root {
+  --rv-white: var(--canvas-bg);
+  --rv-white-line: var(--ink-muted);
+  --rv-black: var(--ink);
+  --rv-black-line: var(--ink);
+  --rv-board: color-mix(in srgb, var(--success) 46%, var(--border));
+  --rv-line: color-mix(in srgb, var(--success) 60%, var(--ink-muted));
+  --rv-coord: var(--ink);
+}
+
+.rv-root .bd-board {
+  background: var(--rv-board);
+}
+
+.rv-sq {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 0 0 0.75px var(--rv-line);
+  color: var(--rv-coord);
+  font: inherit;
+  cursor: default;
+}
+
+.rv-sq.is-legal {
+  cursor: pointer;
+}
+
+.rv-sq.is-last {
+  background: color-mix(in srgb, var(--bd-mark) 50%, transparent);
+}
+
+.rv-sq.is-legal::after {
+  content: '';
+  position: absolute;
+  inset: 34%;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  opacity: 0.75;
+}
+
+.rv-sq.is-legal:hover {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.rv-sq:focus-visible {
+  outline: 3px solid var(--bd-mark);
+  outline-offset: -3px;
+}
+
+.rv-file,
+.rv-rank {
+  position: absolute;
+  font-size: clamp(8px, 1.6cqmin, 12px);
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.rv-file {
+  right: 3px;
+  bottom: 3px;
+}
+
+.rv-rank {
+  left: 3px;
+  top: 3px;
+}
+
+/* ---- Discs ---- */
+.rv-disc {
+  flex: none;
+  border-radius: 50%;
+}
+
+.rv-sq .rv-disc {
+  position: absolute;
+  inset: 9%;
+}
+
+.rv-disc.is-black {
+  --rv-face: var(--rv-black);
+  --rv-back: var(--rv-white);
+  --rv-rim: var(--rv-black-line);
+  --rv-back-rim: var(--rv-white-line);
+}
+
+.rv-disc.is-white {
+  --rv-face: var(--rv-white);
+  --rv-back: var(--rv-black);
+  --rv-rim: var(--rv-white-line);
+  --rv-back-rim: var(--rv-black-line);
+}
+
+.rv-disc.is-black,
+.rv-disc.is-white {
+  background: var(--rv-face);
+  border: 1.5px solid var(--rv-rim);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rv-disc.is-placed {
+    animation: rv-place 140ms ease-out;
+  }
+
+  /* Discs further from the new one turn a little later */
+  .rv-disc.is-flipped {
+    animation: rv-flip 260ms ease-in-out both;
+    animation-delay: calc(var(--rv-steps) * 45ms);
+  }
+}
+
+@keyframes rv-place {
+  from {
+    transform: scale(0.6);
+  }
+}
+
+@keyframes rv-flip {
+  0% {
+    background: var(--rv-back);
+    border-color: var(--rv-back-rim);
+  }
+
+  49.9% {
+    transform: scaleX(0);
+    background: var(--rv-back);
+    border-color: var(--rv-back-rim);
+  }
+
+  50% {
+    transform: scaleX(0);
+    background: var(--rv-face);
+    border-color: var(--rv-rim);
+  }
+}
+
+/* ---- Players and setup ---- */
+.rv-root .bd-side .rv-disc {
+  width: 18px;
+  height: 18px;
+}
+
+.rv-count {
+  margin-left: auto;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rv-root .bd-color-icon {
+  align-items: center;
+}
+
+.bd-color-icon .rv-disc {
+  width: 26px;
+  height: 26px;
+}
+
+.bd-color-icon .rv-disc + .rv-disc {
+  margin-left: -8px;
+}
