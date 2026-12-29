@@ -235,3 +235,68 @@ test('Gravity Flip: R asks after chamber 1, and the timer waits', async ({ page 
     first: 'CH 01/12',
   });
 });
+
+test('Esc closes an open prompt before it pauses', async ({ page }) => {
+  await openGame(page, 'Micro Ledger');
+  const prompt = page.getByRole('heading', { name: 'Reset Micro Ledger?' });
+  await page.keyboard.press('r');
+  await expect(prompt).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(prompt).toBeHidden();
+  await expect(pauseOverlay(page)).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(pauseOverlay(page)).toBeVisible();
+});
+
+test('Micro Ledger: Space pulses after clicking Core, and a held Enter pulses once', async ({
+  page,
+}) => {
+  await openGame(page, 'Micro Ledger');
+  const core = page.locator('.ml-core-btn');
+  const energy = async () => Number((await page.locator('.ml-energy-val').textContent())!.replace(/,/g, ''));
+  await core.click();
+  const afterClick = await energy();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Space');
+  await expect.poll(energy).toBe(afterClick + 3);
+
+  await core.focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect.poll(energy).toBe(afterClick + 4);
+});
+
+for (const title of ['Hex Shift', 'Tile Tactics', 'Micro Ledger', 'Orbit Miner']) {
+  test(`${title}: stops drawing while paused`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __frames: number };
+      w.__frames = 0;
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) => {
+        w.__frames++;
+        return raf(cb);
+      };
+    });
+    const frames = () => page.evaluate(() => (window as unknown as { __frames: number }).__frames);
+    await openGame(page, title);
+    await page.keyboard.press('p');
+    await expect(pauseOverlay(page)).toBeVisible();
+    await page.waitForTimeout(300);
+    const paused = await frames();
+    await page.waitForTimeout(500);
+    expect(await frames()).toBeLessThan(paused + 5);
+    await page.keyboard.press('p');
+    await expect.poll(frames).toBeGreaterThan(paused + 10);
+  });
+}
+
+test('the controls card stays on screen on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  await openGame(page, 'Circuit Pulse');
+  await page.getByRole('button', { name: 'Show controls' }).click();
+  const card = page.getByRole('dialog', { name: 'Circuit Pulse controls' });
+  await expect(card).toBeVisible();
+  const box = (await card.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(360);
+  expect(box.y + box.height).toBeLessThanOrEqual(700);
+});

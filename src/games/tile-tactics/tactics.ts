@@ -546,10 +546,12 @@ export function executeAbility(
       badge = 'DOUBLE KO!';
     } else if (pushRes?.targetKo) {
       badge = pushRes.outcome === 'moved' ? 'HIT -1 KO!' : 'CRASH KO!';
+    } else if (pushRes?.bumpedKo) {
+      badge = 'BUMP KO!';
     } else if (pushRes?.outcome === 'wall-crash') {
       badge = isEnemy ? 'HIT -1 · CRASH -1' : 'CRASH -1';
     } else if (pushRes?.outcome === 'unit-crash') {
-      badge = isEnemy ? 'CRASH -1 BOTH' : 'CRASH -1';
+      badge = isEnemy ? 'HIT -2 · BUMP -1' : 'CRASH -1 BOTH';
     } else if (isEnemy) {
       badge = 'PUSH · HIT -1';
     }
@@ -588,6 +590,9 @@ export function executeAbility(
     let badge = 'SHOVE + SHIELD';
     if (pushRes?.outcome === 'pit-ko') badge = 'PIT KO! + SHIELD';
     else if (pushRes?.outcome === 'wall-crash') badge = pushRes.targetKo ? 'CRASH KO!' : 'CRASH -1 + SHIELD';
+    else if (pushRes?.targetKo && pushRes.bumpedKo) badge = 'DOUBLE KO!';
+    else if (pushRes?.targetKo) badge = 'CRASH KO!';
+    else if (pushRes?.bumpedKo) badge = 'BUMP KO!';
     else if (pushRes?.outcome === 'unit-crash') badge = 'CRASH -1 BOTH';
 
     return {
@@ -652,7 +657,9 @@ export function canUndoTurn(state: TacticsState): boolean {
   return (
     state.phase === 'player-turn' &&
     state.undoRemaining > 0 &&
-    state.turnStartSnapshot !== null
+    state.turnStartSnapshot !== null &&
+    // Undoing an untouched turn would only waste the undo
+    JSON.stringify(createSnapshot(state)) !== JSON.stringify(state.turnStartSnapshot)
   );
 }
 

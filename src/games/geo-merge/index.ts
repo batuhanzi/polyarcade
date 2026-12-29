@@ -160,6 +160,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let keyLeft = false;
   let keyRight = false;
   let activeTouchId: number | null = null;
+  let gameOverFxTime = 0;
 
   // Layout cache
   let layout: LayoutMetrics = {
@@ -490,7 +491,8 @@ export function createGame(ctx: GameContext): GameInstance {
     keyLeft = false;
     keyRight = false;
     activeTouchId = null;
-    loop.stop();
+    // The loop keeps drawing until the screen shake has played, then tick() stops it
+    gameOverFxTime = 0.4;
 
     ctx.audio.playFail();
     fx.shakeScreen(6, 0.22);
@@ -761,7 +763,14 @@ export function createGame(ctx: GameContext): GameInstance {
 
   // Simulation tick (invoked inside createGameLoop with dt <= 0.05)
   const tick = (dt: number): void => {
-    if (shellPaused || gameOver || destroyed) return;
+    if (shellPaused || destroyed) return;
+    if (gameOver) {
+      gameOverFxTime -= dt;
+      if (gameOverFxTime <= 0) loop.stop();
+      fx.update(dt);
+      render();
+      return;
+    }
 
     // Keyboard aim movement (always responsive even during brief HitStop)
     const dir = (keyRight ? 1 : 0) - (keyLeft ? 1 : 0);
@@ -1251,6 +1260,11 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
+  // The system took the touch over: do not drop the shape
+  const onPointerCancel = (e: PointerEvent): void => {
+    if (activeTouchId === e.pointerId) activeTouchId = null;
+  };
+
   const onKeyDown = (e: KeyboardEvent): void => {
     if (shellPaused || destroyed) return;
 
@@ -1294,7 +1308,7 @@ export function createGame(ctx: GameContext): GameInstance {
   surface.canvas.addEventListener('pointermove', onPointerMove);
   surface.canvas.addEventListener('pointerdown', onPointerDown);
   surface.canvas.addEventListener('pointerup', onPointerUp);
-  surface.canvas.addEventListener('pointercancel', onPointerUp);
+  surface.canvas.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onWindowBlur);
@@ -1377,7 +1391,7 @@ export function createGame(ctx: GameContext): GameInstance {
     resume() {
       if (!shellPaused || destroyed) return;
       shellPaused = false;
-      if (!gameOver) {
+      if (!gameOver || gameOverFxTime > 0) {
         loop.start();
       }
     },
@@ -1406,7 +1420,7 @@ export function createGame(ctx: GameContext): GameInstance {
       surface.canvas.removeEventListener('pointermove', onPointerMove);
       surface.canvas.removeEventListener('pointerdown', onPointerDown);
       surface.canvas.removeEventListener('pointerup', onPointerUp);
-      surface.canvas.removeEventListener('pointercancel', onPointerUp);
+      surface.canvas.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onWindowBlur);

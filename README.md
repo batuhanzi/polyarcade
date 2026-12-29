@@ -26,7 +26,7 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 | --- | --- |
 | **Orbit Swarm** | Geometric bullet-heaven survivor with 4 auto-weapons, mini-bosses, and 3-card upgrade drafts. |
 | **Ricochet Dash** | 60-second slingshot vector dash with capped slow-motion aiming, wall ricochets, and chain combos. |
-| **Prism Breaker** | Geometric brick-breaker roguelite with multi-HP prism waves and `M`/`W`/`P`/`L` power-up capsules. |
+| **Prism Breaker** | Geometric brick-breaker with multi-HP prism waves and `M`/`W`/`P`/`L` power-up capsules. |
 
 ### Physics
 | Game | Description |

@@ -14,6 +14,7 @@ import {
   formatCompactNumber,
   formatCompactRateLocal,
   formatElapsedDuration,
+  formatMultiplier,
   getBeamPower,
   getCargoCapacity,
   getCometSpawnInterval,
@@ -484,7 +485,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function refreshHudDom(): void {
     sectorTagEl.textContent = `Sector ${state.sector}`;
-    multBadgeEl.textContent = `×${getSectorMultiplier(state.sector).toFixed(1)}`;
+    multBadgeEl.textContent = `×${formatMultiplier(getSectorMultiplier(state.sector), 1)}`;
     if (metrics.fleetTier > 1) {
       tierBadgeEl.textContent = `Fleet T${metrics.fleetTier} (×${metrics.fleetTierMultiplier.toFixed(2)})`;
       tierBadgeEl.style.display = '';
@@ -515,7 +516,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const preview = getSectorJumpPreview(state);
     jumpLvEl.textContent = `S${preview.nextSector}`;
     jumpProgressEl.style.width = `${Math.round(preview.progress * 100)}%`;
-    jumpEffEl.textContent = `×${preview.nextMultiplier.toFixed(1)}`;
+    jumpEffEl.textContent = `×${formatMultiplier(preview.nextMultiplier, 1)}`;
     if (preview.canJump) {
       jumpCostEl.textContent = 'WARP READY';
     } else {
@@ -670,11 +671,11 @@ export function createGame(ctx: GameContext): GameInstance {
     stats.innerHTML = `
       <div class="om-modal-stat">
         <span class="om-modal-stat-k">Current Multiplier</span>
-        <span class="om-modal-stat-v">×${preview.currentMultiplier.toFixed(2)}</span>
+        <span class="om-modal-stat-v">×${formatMultiplier(preview.currentMultiplier, 2)}</span>
       </div>
       <div class="om-modal-stat">
         <span class="om-modal-stat-k">Next Sector</span>
-        <span class="om-modal-stat-v is-accent">×${preview.nextMultiplier.toFixed(2)}</span>
+        <span class="om-modal-stat-v is-accent">×${formatMultiplier(preview.nextMultiplier, 2)}</span>
       </div>
     `;
 
@@ -711,7 +712,7 @@ export function createGame(ctx: GameContext): GameInstance {
           life: 0.7,
           shape: 'triangle',
         });
-        showToast(`Warped to Sector ${state.sector} (×${getSectorMultiplier(state.sector).toFixed(1)} yield)`);
+        showToast(`Warped to Sector ${state.sector} (×${formatMultiplier(getSectorMultiplier(state.sector), 1)} yield)`);
       }
     });
 
@@ -843,6 +844,7 @@ export function createGame(ctx: GameContext): GameInstance {
         state.sectorCrystalsEarned += reward;
         state.totalCrystalsEarned += reward;
         state.cometsCaught += 1;
+        persistState();
         dismissHint();
 
         fx.shockwave(comet.x, comet.y, theme.warning, {
@@ -877,13 +879,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (destroyed || shellPaused) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-    if (activeModal) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeModal();
-      }
-      return;
-    }
+    if (activeModal) return;
 
     const hotkeyMap: Record<string, UpgradeKey> = {
       '1': 'drones',
@@ -1535,6 +1531,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (reason === 'away' && awaySinceMs === null) awaySinceMs = Date.now();
       if (shellPaused) return;
       shellPaused = true;
+      loop.stop();
       persistState();
     },
     resume() {
@@ -1545,9 +1542,15 @@ export function createGame(ctx: GameContext): GameInstance {
         awaySinceMs = null;
         creditAwayTime(since);
       }
+      loop.start();
     },
     restart() {
       openRestartModal();
+    },
+    onEscape() {
+      if (!activeModal) return false;
+      closeModal();
+      return true;
     },
     resize(w, h) {
       surface.resize(w, h);

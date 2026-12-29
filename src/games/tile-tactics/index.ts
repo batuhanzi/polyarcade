@@ -701,6 +701,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (internalModal !== 'none') {
       if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
+        if (e.repeat) return;
         if (internalModal === 'wave-clear') proceedToNextWave();
         else if (internalModal === 'game-over') restartGame();
       }
@@ -709,10 +710,10 @@ export function createGame(ctx: GameContext): GameInstance {
 
     if (e.code === 'Space') {
       e.preventDefault();
-      startEnemyTurn();
+      if (!e.repeat) startEnemyTurn();
     } else if (e.code === 'KeyZ') {
       e.preventDefault();
-      handleUndo();
+      if (!e.repeat) handleUndo();
     } else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
       const role = roles[Number(e.code.slice(-1)) - 1];
       const unit = getUnitById(state, `warden-${role}`);
@@ -1315,11 +1316,6 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
 
   const loop = createGameLoop((dt) => {
-    if (shellPaused) {
-      render();
-      return;
-    }
-
     const simDt = fx.update(dt);
     elapsed += simDt;
 
@@ -1382,12 +1378,13 @@ export function createGame(ctx: GameContext): GameInstance {
   return {
     pause() {
       shellPaused = true;
+      loop.stop();
     },
     resume() {
       shellPaused = false;
+      loop.start();
     },
     restart() {
-      shellPaused = false;
       restartGame();
     },
     resize(w, h) {

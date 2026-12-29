@@ -112,3 +112,31 @@ test('Orbit Swarm and Prism Breaker: leaving mid-run keeps the score', async ({ 
   await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
   expect(await stored(page, 'best:prism-breaker')).toBeGreaterThan(0);
 });
+
+test('Hex Shift: continuing past 2048 on a locked board ends the game', async ({ page }) => {
+  // No two neighbours match except the 1024 pair, so merging it wins and locks the board at once
+  await page.addInitScript(() => {
+    const board: number[] = [];
+    for (let q = -2; q <= 2; q++) {
+      for (let r = -2; r <= 2; r++) {
+        if (Math.abs(q + r) <= 2) board.push([16, 32, 64][(q - r + 6) % 3]);
+      }
+    }
+    board[0] = 1024;
+    board[1] = 1024;
+    board[2] = 8; // Shifts up a cell in the merge, so it must differ from every neighbour
+    const data = { version: 1, board, score: 500, moves: 9, reached2048: false, undoSnapshot: null };
+    localStorage.setItem('polyarcade:v1:state:hex-shift', JSON.stringify({ v: 1, data }));
+  });
+  await openGame(page, 'Hex Shift');
+  const carryOn = page.getByRole('button', { name: /continue/i });
+  for (const key of 'qweasd') {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(250);
+    if (await carryOn.isVisible()) break;
+  }
+  await carryOn.click();
+  await expect(page.getByRole('heading', { name: 'No Moves Left' })).toBeVisible();
+  await expect(page.getByText('New Personal Best')).toBeVisible();
+  await expect(carryOn).toBeHidden();
+});

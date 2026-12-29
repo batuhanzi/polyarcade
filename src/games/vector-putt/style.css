@@ -321,6 +321,20 @@
   }
 }
 
+@media (max-width: 600px) {
+  /* The stage header already shows par */
+  .vp-hud-par {
+    display: none;
+  }
+
+  .vp-drag-hint {
+    width: max-content;
+    white-space: normal;
+    text-align: center;
+    border-radius: 14px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vp-hud-dot,
   .vp-drag-hint {

@@ -348,7 +348,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
     if (actor === 'player') {
       state.hasMadeFirstMove = true;
-      if (result.triggeredEqual || result.triggeredPlus) {
+      // Equal or Plus only pays when it actually flips a card
+      if (result.flips.some((flip) => flip.reason === 'equal' || flip.reason === 'plus')) {
         state.playerSpecialTriggers += 1;
       }
       state.playerComboFlips += result.comboCount;
@@ -476,7 +477,8 @@ export function createGame(ctx: GameContext): GameInstance {
       state.calloutRemaining = Math.max(0, state.calloutRemaining - dt);
       if (state.calloutRemaining === 0 && state.calloutText !== null) {
         state.calloutText = null;
-        needsRender = true;
+        // A full render here could replace a cell between mouse down and up and lose the click
+        root.querySelector('.gd-callout-bar')?.remove();
       }
     }
 
@@ -928,6 +930,12 @@ export function createGame(ctx: GameContext): GameInstance {
     },
     restart() {
       requestRestart();
+    },
+    onEscape() {
+      if (!confirmingRestart) return false;
+      confirmingRestart = false;
+      render();
+      return true;
     },
     onThemeChange(_palette: ThemePalette) {
       // Theme variables update automatically via CSS custom properties

@@ -2102,6 +2102,11 @@ export function createGame(ctx: GameContext): GameInstance {
       if (destroyed) return;
       openRestartModal();
     },
+    onEscape() {
+      if (!activeModal) return false;
+      closeModal();
+      return true;
+    },
     resize() {
       if (destroyed) return;
       surface.resize();

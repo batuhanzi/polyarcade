@@ -380,3 +380,28 @@ describe('Tile Tactics — wave layouts', () => {
     }
   });
 });
+
+describe('Tile Tactics — undo and hit badges', () => {
+  it('does not offer undo on an untouched turn', () => {
+    const state = createInitialGame();
+    expect(canUndoTurn(state)).toBe(false);
+    expect(undoTurn(state)).toBe(false);
+    expect(state.undoRemaining).toBe(1);
+  });
+
+  it('reports the damage actually dealt in a unit crash', () => {
+    const crash = (targetHp: number, bumpedHp: number) => {
+      const target = makeEnemy('e1', 2, 2, targetHp);
+      const bumped = makeEnemy('e2', 3, 2, bumpedHp);
+      const state = makeCustomState(
+        [makeWarden('striker', 1, 2), target, bumped, makeEnemy('e3', 0, 0)],
+        makeEmptyGrid()
+      );
+      const badge = executeAbility(state, 'warden-striker', 2, 2)?.summaryBadge;
+      return { badge, dealt: [targetHp - target.hp, bumpedHp - bumped.hp] };
+    };
+    expect(crash(3, 3)).toEqual({ badge: 'HIT -2 · BUMP -1', dealt: [2, 1] });
+    expect(crash(3, 1).badge).toBe('BUMP KO!');
+    expect(crash(1, 1).badge).toBe('DOUBLE KO!');
+  });
+});

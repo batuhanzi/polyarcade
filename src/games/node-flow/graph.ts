@@ -618,6 +618,7 @@ export function sanitizeSaveState(
     if (!validTypes.has(item.type)) continue;
     const gx = Math.round(Number(item.gx));
     const gy = Math.round(Number(item.gy));
+    if (!Number.isFinite(gx) || !Number.isFinite(gy)) continue;
     if (gx < 0 || gx >= GRID_COLS || gy < 0 || gy >= GRID_ROWS) continue;
     const cellKey = `${gx},${gy}`;
     if (usedCells.has(cellKey)) continue;
@@ -669,11 +670,29 @@ export function sanitizeSaveState(
   };
 }
 
+const LARGE_TIERS: readonly [number, string][] = [
+  [1e18, 'Qi'],
+  [1e15, 'Qa'],
+  [1e12, 'T'],
+  [1e9, 'B'],
+  [1e6, 'M'],
+];
+
+/** Compacts values of a million and up; returns null below that. */
+function formatLarge(value: number): string | null {
+  const abs = Math.abs(value);
+  if (abs >= 1e21) return value.toExponential(1).replace('+', '');
+  for (const [threshold, suffix] of LARGE_TIERS) {
+    if (abs >= threshold) return `${(value / threshold).toFixed(2)}${suffix}`;
+  }
+  return null;
+}
+
 export function formatCompactNumber(value: number): string {
   if (!Number.isFinite(value)) return '0';
   const abs = Math.abs(value);
-  if (abs >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)}B`;
-  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
+  const large = formatLarge(value);
+  if (large !== null) return large;
   if (abs >= 10_000) return `${(value / 1_000).toFixed(1)}K`;
   if (abs >= 1_000) return `${(value / 1_000).toFixed(2)}K`;
   if (abs >= 100) return Math.floor(value).toString();
@@ -683,7 +702,8 @@ export function formatCompactNumber(value: number): string {
 
 export function formatRate(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '0/s';
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M/s`;
+  const large = formatLarge(value);
+  if (large !== null) return `${large}/s`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K/s`;
   return `${value % 1 === 0 ? value.toFixed(0) : value.toFixed(1)}/s`;
 }

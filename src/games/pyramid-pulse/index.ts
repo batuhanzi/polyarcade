@@ -173,7 +173,7 @@ export function createGame(ctx: GameContext): GameInstance {
       <div class="pp-top-group">
         <span class="pp-deal-badge" data-el="deal">Deal 1</span>
         <span class="pp-stat">Left <strong data-el="remaining">28</strong>/${PYRAMID_CARD_COUNT}</span>
-        <span class="pp-stat">Moves <strong data-el="pairs">0</strong></span>
+        <span class="pp-stat">Playable <strong data-el="pairs">0</strong></span>
         <span class="pp-streak-badge" data-el="streak" hidden>×2 Streak!</span>
       </div>
       <div class="pp-onboard-hint" data-el="onboard">
@@ -534,6 +534,7 @@ export function createGame(ctx: GameContext): GameInstance {
       selectedRef = null;
       const res = clearSoloTen(state, ref);
       if (res.ok) {
+        hintIndex = 0;
         handlePostClear(ref, res.pointsAwarded, res.dealCleared, res.deadlocked);
       }
       render();
@@ -560,6 +561,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const prevRef = selectedRef;
     const res = clearPair(state, prevRef, ref);
     if (res.ok) {
+      hintIndex = 0;
       selectedRef = null;
       handlePostClear(ref, res.pointsAwarded, res.dealCleared, res.deadlocked);
       render();
@@ -591,6 +593,7 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
 
+    hintIndex = 0;
     if (res.recycled) {
       ctx.audio.playPulse(1.0);
     } else {
@@ -644,6 +647,7 @@ export function createGame(ctx: GameContext): GameInstance {
     clearShake();
 
     if (undoMove(state)) {
+      hintIndex = 0;
       ctx.audio.playClick();
       notifyHudScore();
       render();
@@ -732,11 +736,8 @@ export function createGame(ctx: GameContext): GameInstance {
     } else if ((e.code === 'Space' || e.code === 'KeyD') && !e.ctrlKey && !e.metaKey) {
       if (state.status === 'playing') {
         e.preventDefault();
-        handleStockClick();
+        if (!e.repeat) handleStockClick();
       }
-    } else if (e.code === 'Escape' && selectedRef) {
-      selectedRef = null;
-      render();
     }
   };
 
@@ -757,6 +758,12 @@ export function createGame(ctx: GameContext): GameInstance {
     },
     restart() {
       startNewRun();
+    },
+    onEscape() {
+      if (!selectedRef) return false;
+      selectedRef = null;
+      render();
+      return true;
     },
     resize(width, height) {
       applyLayout(width, height);
