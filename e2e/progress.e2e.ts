@@ -76,7 +76,7 @@ test('Grid Duel: leaving keeps the match and the score', async ({ page }) => {
 
   // Leave mid-match: same cards on the board and in hand when we return
   await place();
-  await expect(page.locator('.gd-cell-occupied')).toHaveCount(2);
+  await expect(page.locator('.gd-cell-occupied')).toHaveCount(3);
   await expect(page.locator('.gd-turn-player')).toBeVisible();
   const before = await board();
   await reopen(page, 'Grid Duel');
@@ -85,7 +85,7 @@ test('Grid Duel: leaving keeps the match and the score', async ({ page }) => {
 
   // Finish match 1, then leave: score counts and match 2 is next
   const next = page.getByRole('button', { name: 'Next Match' });
-  for (let i = 0; i < 4; i++) await place();
+  for (let i = 0; i < 3; i++) await place();
   await expect(next).toBeVisible();
   const best = await stored(page, 'best:grid-duel');
   expect(best).toBeGreaterThan(0);

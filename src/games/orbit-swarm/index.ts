@@ -184,6 +184,13 @@ function buildCracklePath(nodes: TrailPoint[], level: number): TrailPoint[] {
   return out;
 }
 
+/** Game units shown on every screen, whatever its shape */
+const VIEW_AREA = 500_000;
+/** Just outside the corners of the widest usual view */
+const SPAWN_DISTANCE = 540;
+/** Enemies left further behind than this come back in from the edge */
+const RELOCATE_DISTANCE = 1300;
+
 export function createGame(ctx: GameContext): GameInstance {
   let theme: ThemePalette = ctx.getTheme();
 
@@ -380,6 +387,20 @@ export function createGame(ctx: GameContext): GameInstance {
   let playerRingAngle = 0;
   let playerTrailTimer = 0;
   const playerTrail: TrailPoint[] = [];
+
+  /**
+   * Every screen shows the same amount of space, drawn larger or smaller, so the game is equally
+   * hard everywhere. viewW and viewH are the size of the view in game units.
+   */
+  let zoom = 1;
+  let viewW = 1;
+  let viewH = 1;
+  const updateView = (): void => {
+    zoom = Math.sqrt((surface.width * surface.height) / VIEW_AREA);
+    viewW = surface.width / zoom;
+    viewH = surface.height / zoom;
+  };
+  updateView();
 
   let camX = 0;
   let camY = 0;
@@ -892,25 +913,10 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const getSpawnPosOutsideView = (extraMargin = 64): TrailPoint => {
-    const halfW = surface.width * 0.5 + extraMargin;
-    const halfH = surface.height * 0.5 + extraMargin;
-    const side = Math.floor(Math.random() * 4);
-    let ox = 0;
-    let oy = 0;
-    if (side === 0) {
-      ox = (Math.random() * 2 - 1) * halfW;
-      oy = -halfH;
-    } else if (side === 1) {
-      ox = (Math.random() * 2 - 1) * halfW;
-      oy = halfH;
-    } else if (side === 2) {
-      ox = -halfW;
-      oy = (Math.random() * 2 - 1) * halfH;
-    } else {
-      ox = halfW;
-      oy = (Math.random() * 2 - 1) * halfH;
-    }
-    return { x: camX + ox, y: camY + oy };
+    // The same distance in every direction and on every screen
+    const angle = Math.random() * Math.PI * 2;
+    const dist = SPAWN_DISTANCE + extraMargin;
+    return { x: camX + Math.cos(angle) * dist, y: camY + Math.sin(angle) * dist };
   };
 
   const pickWaveEnemyKind = (wave: number): EnemyKind => {
@@ -1339,7 +1345,7 @@ export function createGame(ctx: GameContext): GameInstance {
     started = true;
     for (let i = 0; i < 5; i++) {
       const a = (Math.PI * 2 * i) / 5 + Math.random() * 0.35;
-      const dist = Math.min(surface.width, surface.height) * 0.44 + 80;
+      const dist = 360;
       spawnEnemyAt('chaser', playerX + Math.cos(a) * dist, playerY + Math.sin(a) * dist, 1);
     }
     showBanner('WAVE 1 · SURVIVE 5:00', false, 2.2);
@@ -1458,8 +1464,8 @@ export function createGame(ctx: GameContext): GameInstance {
       moveY /= inputMag;
       if (!started) activateRun();
     } else if ((pointerDown || mouseFollowEnabled) && hasPointerPos) {
-      const worldPtrX = pointerScreenX - surface.width * 0.5 + camX;
-      const worldPtrY = pointerScreenY - surface.height * 0.5 + camY;
+      const worldPtrX = pointerScreenX - viewW * 0.5 + camX;
+      const worldPtrY = pointerScreenY - viewH * 0.5 + camY;
       const dx = worldPtrX - playerX;
       const dy = worldPtrY - playerY;
       const dist = Math.hypot(dx, dy);
@@ -1736,8 +1742,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const dirX = dx / dist;
       const dirY = dy / dist;
 
-      const maxRelocateDist = Math.max(surface.width, surface.height) * 0.95 + 260;
-      if (dist > maxRelocateDist && e.kind !== 'boss') {
+      if (dist > RELOCATE_DISTANCE && e.kind !== 'boss') {
         const pos = getSpawnPosOutsideView(48);
         e.x = pos.x;
         e.y = pos.y;
@@ -1749,7 +1754,15 @@ export function createGame(ctx: GameContext): GameInstance {
       let desiredVy = dirY * e.speed;
       let blend = 8;
 
-      if (e.kind === 'splitter') {
+      if (e.kind === 'chaser' && e.id % 5 === 0) {
+        // Every fifth chaser cuts the player off, so circling around the crowd is not safe
+        const lead = Math.min(1, dist / (e.speed * 2));
+        const tx = playerX + playerVx * lead - e.x;
+        const ty = playerY + playerVy * lead - e.y;
+        const td = Math.hypot(tx, ty) || 1;
+        desiredVx = (tx / td) * e.speed;
+        desiredVy = (ty / td) * e.speed;
+      } else if (e.kind === 'splitter') {
         e.angle += dt * 1.9;
       } else if (e.kind === 'orbiter') {
         const preferred = 200;
@@ -2805,10 +2818,11 @@ export function createGame(ctx: GameContext): GameInstance {
    * Mini-Bosses (prominent danger chevron + distance) and nearby Charger elites.
    */
   const renderOffscreenIndicators = (c: CanvasRenderingContext2D, w: number, h: number): void => {
-    const safeLeft = 28;
-    const safeRight = w - 28;
-    const safeTop = 78;
-    const safeBottom = h - 76;
+    // Clear of the HUD, whose size is in screen pixels
+    const safeLeft = 28 / zoom;
+    const safeRight = w - 28 / zoom;
+    const safeTop = 78 / zoom;
+    const safeBottom = h - 76 / zoom;
     if (safeRight <= safeLeft || safeBottom <= safeTop) return;
 
     const cx = w * 0.5;
@@ -2907,7 +2921,7 @@ export function createGame(ctx: GameContext): GameInstance {
         const labelY = py - Math.sin(angle) * 22;
         drawLabel(c, `BOSS ${distUnits}m`, labelX, labelY, {
           color: theme.danger,
-          fontSize: 10.5,
+          fontSize: 10.5 / zoom,
           fontWeight: 800,
           align: 'center',
           baseline: 'middle',
@@ -2940,9 +2954,13 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const render = (): void => {
-    const { ctx: c, width: w, height: h } = surface;
+    const { ctx: c } = surface;
     c.fillStyle = theme.canvasBg;
-    c.fillRect(0, 0, w, h);
+    c.fillRect(0, 0, surface.width, surface.height);
+    c.save();
+    c.scale(zoom, zoom);
+    const w = viewW;
+    const h = viewH;
 
     renderGrid(c, w, h);
 
@@ -2986,7 +3004,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (whisperAlpha > 0.01) {
       drawLabel(c, isTouch() ? 'Hold and drag to move' : 'WASD / Arrows or Hold Mouse to move', w * 0.5, h * 0.5 + 52, {
         color: theme.inkMuted,
-        fontSize: 13.5,
+        fontSize: 13.5 / zoom,
         fontWeight: 600,
         align: 'center',
         baseline: 'middle',
@@ -2995,6 +3013,7 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     renderDamageVignette(c, w, h);
+    c.restore();
   };
 
   // --- Event Listeners ---
@@ -3055,8 +3074,8 @@ export function createGame(ctx: GameContext): GameInstance {
   const onPointerDown = (e: PointerEvent): void => {
     if (e.button !== 0 || !canSimulate()) return;
     const pos = getPointerPos(surface.canvas, e);
-    pointerScreenX = pos.x;
-    pointerScreenY = pos.y;
+    pointerScreenX = pos.x / zoom;
+    pointerScreenY = pos.y / zoom;
     hasPointerPos = true;
     pointerDown = true;
     try {
@@ -3069,8 +3088,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const onPointerMove = (e: PointerEvent): void => {
     const pos = getPointerPos(surface.canvas, e);
-    pointerScreenX = pos.x;
-    pointerScreenY = pos.y;
+    pointerScreenX = pos.x / zoom;
+    pointerScreenY = pos.y / zoom;
     hasPointerPos = true;
   };
 
@@ -3122,6 +3141,7 @@ export function createGame(ctx: GameContext): GameInstance {
     losesRun: () => score > 0 && !gameOver,
     resize(w, h) {
       surface.resize(w, h);
+      updateView();
       render();
     },
     onThemeChange(next) {

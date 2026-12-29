@@ -1,5 +1,5 @@
 import { audio } from '../core/audio';
-import { openConfirm } from '../core/confirm';
+import { openConfirm, openRules } from '../core/confirm';
 import {
   CANONICAL_GENRES,
   formatBestWithUnit,
@@ -264,7 +264,18 @@ export function mountStage(
     row.append(action);
     controlsList.append(row);
   }
-  controlsPopover.append(controlsHeader, controlsList);
+  controlsPopover.append(controlsHeader);
+  if (meta.rules) {
+    const rulesList = document.createElement('ul');
+    rulesList.className = 'arcade-rules';
+    for (const rule of meta.rules) {
+      const item = document.createElement('li');
+      item.textContent = rule;
+      rulesList.append(item);
+    }
+    controlsPopover.append(rulesList);
+  }
+  controlsPopover.append(controlsList);
 
   const restartBtn = document.createElement('button');
   restartBtn.type = 'button';
@@ -507,6 +518,22 @@ export function mountStage(
     cancelAsk = () => {
       closePrompt();
       restoreGame();
+    };
+  };
+
+  /** Explains the game the first time it is opened. Uses the same slot as the prompts above. */
+  const showRulesOnce = (): void => {
+    if (!meta.rules || !instance || paused || storage.hasSeenRules(meta.id)) return;
+    instance.pause();
+    const close = openRules(viewport, meta.title, meta.rules, 'stage-ask-overlay', () => {
+      audio.playClick();
+      cancelAsk?.();
+    });
+    cancelAsk = () => {
+      close();
+      cancelAsk = null;
+      storage.setRulesSeen(meta.id);
+      if (!paused && !disposed) instance?.resume();
     };
   };
 
@@ -843,6 +870,8 @@ export function mountStage(
         instance.pause();
       } else if (document.hidden && !meta.allowBackgroundProgress) {
         setPaused(true);
+      } else {
+        showRulesOnce();
       }
     })
     .catch((err) => {

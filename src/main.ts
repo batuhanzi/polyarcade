@@ -151,6 +151,8 @@ function unlock(): void {
     arcadeMounted = true;
     // The idle games were rebalanced in December 2026; older progress and bests do not fit
     storage.resetGamesOnce('idle-balance-2', ['node-flow', 'micro-ledger', 'orbit-miner']);
+    // Every screen now shows the same arena; scores from before cannot be compared
+    storage.resetGamesOnce('same-arena', ['ricochet-dash', 'orbit-swarm']);
     renderRoute();
   } else {
     activeStageHandle?.syncViewport();

@@ -401,3 +401,82 @@
     min-height: 40px;
   }
 }
+
+/* Upgrades after a cleared wave */
+.tt-perks {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  text-align: left;
+}
+
+.tt-perk {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tt-perk .arcade-kbd {
+  grid-row: 1 / span 2;
+}
+
+.tt-perk strong,
+.tt-perk span {
+  grid-column: 2;
+}
+
+.tt-perk span {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.tt-perk:hover,
+.tt-perk:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.arcade-modal p.tt-perks-owned {
+  margin: 12px 0 0;
+  font-size: 0.8rem;
+}
+
+@media (pointer: coarse) {
+  .tt-perk {
+    display: block;
+  }
+
+  .tt-perk .arcade-kbd {
+    display: none;
+  }
+
+  .tt-perk span {
+    display: block;
+  }
+}
+
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .tt-perks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 8px;
+  }
+
+  .tt-root .arcade-modal:has(.tt-perks) {
+    max-width: 640px;
+  }
+
+  .tt-root .arcade-modal:has(.tt-perks) .tt-modal-stats {
+    display: none;
+  }
+}

@@ -1,6 +1,7 @@
 import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   computeSlingshotVector,
@@ -60,6 +61,12 @@ interface WallImpactArc {
   maxLife: number;
 }
 
+/** The arena is the same size on every screen and only drawn larger or smaller, so scores compare */
+const ARENA_LONG = 800;
+const ARENA_SHORT = 500;
+/** Room above the arena for the timer, in screen pixels */
+const TIMER_SPACE = 46;
+
 const RUN_DURATION = 60.0;
 const SLOW_MO_SCALE = 0.2;
 const SLOW_MO_MAX = 1.5;
@@ -69,8 +76,8 @@ const SLOW_MO_SLICE_REFILL = 0.25;
 const PLAYER_RADIUS = 13;
 const MIN_PULL = 14;
 const MAX_PULL = 168;
-const MIN_DASH_SPEED = 720;
-const MAX_DASH_SPEED = 1620;
+const MIN_DASH_SPEED = 640;
+const MAX_DASH_SPEED = 1440;
 const PLAYER_DRAG = 1.55;
 const WALL_RESTITUTION = 0.94;
 const STOP_SPEED = 22;
@@ -316,13 +323,33 @@ export function createGame(ctx: GameContext): GameInstance {
   // Helpers
   // =========================================================================
   const computeArenaBounds = (w: number, h: number): ArenaBounds => {
-    const minDim = Math.min(w, h);
-    const padX = clamp(Math.round(minDim * 0.032), 14, 28);
-    const padTop = clamp(Math.round(minDim * 0.032), 14, 28);
-    const padBottom = clamp(Math.round(minDim * 0.032), 14, 28);
-    const right = Math.max(padX + 120, w - padX);
-    const bottom = Math.max(padTop + 120, h - padBottom);
-    return { left: padX, top: padTop, right, bottom };
+    const upright = h > w;
+    return {
+      left: 0,
+      top: 0,
+      right: upright ? ARENA_SHORT : ARENA_LONG,
+      bottom: upright ? ARENA_LONG : ARENA_SHORT,
+    };
+  };
+
+  /** Where the arena is drawn on the screen */
+  let view = { scale: 1, x: 0, y: 0 };
+  const updateView = (): void => {
+    const pad = 8;
+    const top = isSidewaysPhone() ? pad : TIMER_SPACE;
+    const w = arena.right - arena.left;
+    const h = arena.bottom - arena.top;
+    const freeH = surface.height - top - pad;
+    const scale = Math.max(0.1, Math.min((surface.width - pad * 2) / w, freeH / h));
+    view = {
+      scale,
+      x: (surface.width - w * scale) / 2,
+      y: top + (freeH - h * scale) / 2,
+    };
+  };
+  const toArena = (e: PointerEvent): { x: number; y: number } => {
+    const pos = getPointerPos(surface.canvas, e);
+    return { x: (pos.x - view.x) / view.scale, y: (pos.y - view.y) / view.scale };
   };
 
   const syncTimerDom = (force = false): void => {
@@ -378,7 +405,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const margin = radius + 18;
     const minX = arena.left + margin;
     const maxX = Math.max(minX, arena.right - margin);
-    const minY = arena.top + margin + 36; // Keep clear of floating top timer pill
+    const minY = arena.top + margin;
     const maxY = Math.max(minY, arena.bottom - margin);
 
     let bestPos = { x: (minX + maxX) * 0.5, y: (minY + maxY) * 0.5 };
@@ -481,17 +508,11 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const getDesiredTargetCount = (): number => {
-    const area = (arena.right - arena.left) * (arena.bottom - arena.top);
-    const base = area < 220_000 ? 7 : 8;
-    const ramp = runElapsed >= 40 ? 2 : runElapsed >= 20 ? 1 : 0;
-    return clamp(base + ramp, 6, 10);
+    return runElapsed >= 40 ? 10 : runElapsed >= 20 ? 9 : 8;
   };
 
   const getDesiredHazardCount = (): number => {
-    const area = (arena.right - arena.left) * (arena.bottom - arena.top);
-    const maxCap = area < 200_000 ? 3 : 5;
-    const desired = runElapsed >= 38 ? 5 : runElapsed >= 18 ? 4 : 3;
-    return Math.min(desired, maxCap);
+    return runElapsed >= 38 ? 5 : runElapsed >= 18 ? 4 : 3;
   };
 
   const maintainEntities = (): void => {
@@ -543,8 +564,6 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const updateSlingshot = (): void => {
-    const minDim = Math.min(arena.right - arena.left, arena.bottom - arena.top);
-    const speedScale = clamp(minDim / 560, 0.85, 1.18);
     slingshot = computeSlingshotVector(
       aimAnchor.x,
       aimAnchor.y,
@@ -552,8 +571,8 @@ export function createGame(ctx: GameContext): GameInstance {
       aimCurrent.y,
       MIN_PULL,
       MAX_PULL,
-      MIN_DASH_SPEED * speedScale,
-      MAX_DASH_SPEED * speedScale
+      MIN_DASH_SPEED,
+      MAX_DASH_SPEED
     );
     if (slingshot.valid) {
       player.angle = Math.atan2(slingshot.dy, slingshot.dx);
@@ -619,6 +638,7 @@ export function createGame(ctx: GameContext): GameInstance {
     fx.clear();
 
     arena = computeArenaBounds(surface.width, surface.height);
+    updateView();
     hasStarted = false;
     ended = false;
     timeLeft = RUN_DURATION;
@@ -1095,6 +1115,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // Apply screen shake inside world transform
     fx.shake.apply(c);
+    c.translate(view.x, view.y);
+    c.scale(view.scale, view.scale);
 
     const arenaW = arena.right - arena.left;
     const arenaH = arena.bottom - arena.top;
@@ -1681,12 +1703,14 @@ export function createGame(ctx: GameContext): GameInstance {
       const whisperY = Math.min(arena.bottom - 26, player.y + 52);
       drawLabel(
         c,
-        'Hold & drag anywhere to aim — release to dash',
+        isTouch()
+          ? 'Hold and drag to aim — let go to dash'
+          : 'Hold & drag anywhere to aim — release to dash',
         arenaCx,
         whisperY,
         {
           color: theme.inkMuted,
-          fontSize: 13,
+          fontSize: Math.min(22, 13 / view.scale),
           fontWeight: 600,
           align: 'center',
           baseline: 'middle',
@@ -1714,7 +1738,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (activePointerId !== null) return;
 
-    const pos = getPointerPos(surface.canvas, e);
+    const pos = toArena(e);
     activePointerId = e.pointerId;
     isAiming = true;
     aimAnchor = pos;
@@ -1730,13 +1754,13 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const onPointerMove = (e: PointerEvent): void => {
     if (!isAiming || e.pointerId !== activePointerId) return;
-    aimCurrent = getPointerPos(surface.canvas, e);
+    aimCurrent = toArena(e);
     updateSlingshot();
   };
 
   const onPointerUp = (e: PointerEvent): void => {
     if (!isAiming || e.pointerId !== activePointerId) return;
-    aimCurrent = getPointerPos(surface.canvas, e);
+    aimCurrent = toArena(e);
     updateSlingshot();
     const shouldLaunch = slingshot.valid && !shellPaused && !ended;
     const launchSnapshot = { ...slingshot };
@@ -1827,6 +1851,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
       surface.resize(w, h);
       arena = computeArenaBounds(surface.width, surface.height);
+      updateView();
       const nextW = Math.max(1, arena.right - arena.left);
       const nextH = Math.max(1, arena.bottom - arena.top);
 

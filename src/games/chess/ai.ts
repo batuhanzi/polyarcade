@@ -30,10 +30,10 @@ export interface LevelDef {
 }
 
 export const LEVELS: readonly LevelDef[] = [
-  { name: 'Beginner', description: 'Makes plenty of mistakes', depth: 1, timeMs: 500, noise: 180, blunder: 0.25, grab: 0 },
-  { name: 'Casual', description: 'Takes free pieces, misses tactics', depth: 2, timeMs: 800, noise: 90, blunder: 0.06, grab: 150 },
-  { name: 'Steady', description: 'Punishes simple blunders', depth: 3, timeMs: 1200, noise: 35, blunder: 0, grab: 60 },
-  { name: 'Skilled', description: 'Plans a few moves ahead', depth: 5, timeMs: 1500, noise: 8, blunder: 0, grab: 15 },
+  { name: 'Beginner', description: 'Makes plenty of mistakes', depth: 1, timeMs: 500, noise: 160, blunder: 0.2, grab: 0 },
+  { name: 'Casual', description: 'Takes free pieces, misses tactics', depth: 2, timeMs: 800, noise: 110, blunder: 0.12, grab: 130 },
+  { name: 'Steady', description: 'Punishes simple blunders', depth: 3, timeMs: 1200, noise: 60, blunder: 0.06, grab: 60 },
+  { name: 'Skilled', description: 'Plans a few moves ahead', depth: 4, timeMs: 1500, noise: 35, blunder: 0.04, grab: 30 },
   { name: 'Expert', description: 'Plays its best every move', depth: 40, timeMs: 2000, noise: 0, blunder: 0, grab: 0 },
 ];
 

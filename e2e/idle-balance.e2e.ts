@@ -27,6 +27,22 @@ test('old idle progress and bests are cleared once; other games keep theirs', as
   await expect(page.locator('.om-upg-btn').first()).toContainText('2');
 });
 
+test('bests from before the fixed arenas are cleared once', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    for (const id of ['ricochet-dash', 'orbit-swarm', 'prism-breaker']) {
+      localStorage.setItem(`polyarcade:v1:best:${id}`, JSON.stringify({ v: 1, data: 7777 }));
+    }
+  });
+  await unlock(page);
+  await expect(page.locator('#arcade-layer')).toContainText('7,777');
+  const best = (id: string) =>
+    page.evaluate((k) => localStorage.getItem(k), stored(`best:${id}`));
+  expect(await best('ricochet-dash')).toBeNull();
+  expect(await best('orbit-swarm')).toBeNull();
+  expect(await best('prism-breaker')).toContain('7777');
+});
+
 test('Node Flow: an Amplifier placed on a wire joins it', async ({ page }) => {
   await openGame(page, 'Node Flow');
   const flow = page.locator('.stage-hud-pill').first();

@@ -20,9 +20,9 @@ interface LevelDef {
 
 export const LEVELS: readonly LevelDef[] = [
   { name: 'Beginner', description: 'Grabs discs and gives corners away', depth: 1, solveAt: 0, timeMs: 300, blunder: 0.3, noise: 300, greedy: true },
-  { name: 'Casual', description: 'Likes corners, thinks one move ahead', depth: 1, solveAt: 0, timeMs: 300, blunder: 0.05, noise: 300, cornerBonus: 1000 },
-  { name: 'Steady', description: 'Rarely gives a corner away', depth: 3, solveAt: 6, timeMs: 600, blunder: 0, noise: 350, cornerBonus: 500 },
-  { name: 'Skilled', description: 'Plans ahead and plays a sharp ending', depth: 5, solveAt: 10, timeMs: 1000, blunder: 0, noise: 0 },
+  { name: 'Casual', description: 'Likes corners, thinks one move ahead', depth: 1, solveAt: 0, timeMs: 300, blunder: 0.14, noise: 450, cornerBonus: 700 },
+  { name: 'Steady', description: 'Rarely gives a corner away', depth: 2, solveAt: 6, timeMs: 600, blunder: 0.05, noise: 400, cornerBonus: 500 },
+  { name: 'Skilled', description: 'Plans ahead and plays a sharp ending', depth: 3, solveAt: 8, timeMs: 1000, blunder: 0, noise: 200, cornerBonus: 300 },
   { name: 'Expert', description: 'Thinks up to 1.5 seconds a move', depth: 60, solveAt: 16, timeMs: 1500, blunder: 0, noise: 0 },
 ];
 

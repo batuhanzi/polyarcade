@@ -1,11 +1,31 @@
-import { expect, test } from '@playwright/test';
-import { openGame } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { toSave } from '../src/games/tile-tactics/save';
+import { createWaveState, offerPerks, type TacticsState } from '../src/games/tile-tactics/tactics';
+import { openGame, unlock } from './helpers';
+
+/** Boards are random, so a test that needs to know one starts from a save */
+const saveTactics = async (page: Page, state: TacticsState): Promise<void> => {
+  await page.goto('/');
+  await page.evaluate(
+    (data) => localStorage.setItem('polyarcade:v1:state:tile-tactics', JSON.stringify({ v: 1, data })),
+    toSave(state)
+  );
+};
 
 test('Tile Tactics: clicking an ally selects it; clicking again targets it', async ({ page }) => {
+  const start = createWaveState(1);
+  start.grid = start.grid.map((row) => row.map((tile) => (tile === 'core' ? tile : 'floor')));
+  start.units = start.units.filter((u) => u.team === 'enemy').slice(0, 1).concat(
+    start.units.filter((u) => u.team === 'warden')
+  );
+  Object.assign(start.units[0], { x: 4, y: 0 });
+  const spots = { striker: 1, aegis: 2, shifter: 4 };
+  for (const u of start.units) if (u.role) Object.assign(u, { x: spots[u.role], y: 3 });
+  await saveTactics(page, start);
   await openGame(page, 'Tile Tactics');
   const box = (await page.locator('.tt-canvas-host').boundingBox())!;
-  // Same geometry as getBoardMetrics(); wave 1 has Striker at (1,3) beside Aegis at (2,3)
-  const tile = Math.floor(Math.min(box.width - 36, box.height - 64 - 84) / 5);
+  // Same geometry as getBoardMetrics(); the save has Striker at (1,3) beside Aegis at (2,3)
+  const tile = Math.floor(Math.min(box.width - 36, box.height - 64 - 102) / 5);
   const x0 = box.x + (box.width - tile * 5) / 2;
   const clickAegis = () => page.mouse.click(x0 + 2.5 * tile, box.y + 64 + 3.5 * tile);
 
@@ -20,6 +40,63 @@ test('Tile Tactics: clicking an ally selects it; clicking again targets it', asy
 
   await clickAegis();
   await expect(strikerAbilityUsed).toHaveCount(1);
+});
+
+test('Tile Tactics: an upgrade is picked after a wave and the run survives leaving', async ({ page }) => {
+  const cleared = createWaveState(3, 2, 3);
+  cleared.units = cleared.units.filter((u) => u.team === 'warden');
+  cleared.phase = 'wave-clear';
+  offerPerks(cleared);
+  await saveTactics(page, cleared);
+  await openGame(page, 'Tile Tactics');
+
+  await expect(page.locator('.tt-perk')).toHaveCount(3);
+  // Space is what ends a turn, so it must not pick an upgrade by accident
+  await page.keyboard.press('Space');
+  await expect(page.locator('.tt-perk')).toHaveCount(3);
+  await page.keyboard.press('2');
+  await expect(page.locator('.tt-perk')).toHaveCount(0);
+  await expect(page.locator('.stage-hud-sub')).toContainText('Wave 4');
+
+  await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
+  await page.getByRole('button', { name: 'Play Tile Tactics', exact: true }).click();
+  await expect(page.locator('.stage-hud-sub')).toContainText('Wave 4');
+  await expect(page.locator('.stage-hud-value').first()).toHaveText('3');
+});
+
+test('the rules show once, before the first game', async ({ page }) => {
+  await page.goto('/');
+  await unlock(page);
+  const play = page.getByRole('button', { name: 'Play Grid Duel', exact: true });
+  const rules = page.getByRole('heading', { name: 'How to play Grid Duel' });
+  await play.click();
+  await expect(rules).toBeVisible();
+  // The opponent opens match 1, but waits until the rules are closed
+  await page.waitForTimeout(2000);
+  await expect(page.locator('.gd-cell-occupied')).toHaveCount(0);
+  await page.keyboard.press('r');
+  await expect(rules).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(rules).toHaveCount(0);
+  await expect(page.locator('.stage-pause-overlay')).toBeHidden();
+  await expect(page.locator('.gd-cell-occupied')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
+  await play.click();
+  await expect(page.locator('.gd-cell-occupied')).toHaveCount(1);
+  await expect(rules).toHaveCount(0);
+});
+
+test('locking with the rules open keeps the game paused', async ({ page }) => {
+  await page.goto('/');
+  await unlock(page);
+  await page.getByRole('button', { name: 'Play Grid Duel', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'How to play Grid Duel' })).toBeVisible();
+  await page.keyboard.press('Alt+c');
+  await unlock(page);
+  await expect(page.locator('.stage-pause-overlay')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.gd-cell-occupied')).toHaveCount(0);
 });
 
 const PHONE_GAMES = [

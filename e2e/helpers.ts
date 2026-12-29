@@ -8,6 +8,13 @@ export async function unlock(page: Page): Promise<void> {
 
 export async function openGame(page: Page, title: string): Promise<void> {
   await page.goto('/');
+  // As if every rules card had been read; phone.e2e.ts checks the first visit
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'polyarcade:v1:pref:rulesSeen',
+      JSON.stringify({ v: 1, data: ['tile-tactics', 'grid-duel'] })
+    )
+  );
   await unlock(page);
   await page.getByRole('button', { name: `Play ${title}`, exact: true }).click();
   await page.locator('.stage-loading-overlay').waitFor({ state: 'hidden' });

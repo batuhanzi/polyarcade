@@ -108,6 +108,18 @@ test.describe('upright', () => {
     expect(Number(await strokes.innerText())).toBeLessThanOrEqual(3);
   });
 
+  test('Grid Duel: the first tap shows the result, the second places the card', async ({ page }) => {
+    await openGame(page, 'Grid Duel');
+    await expect(page.locator('.gd-turn-player')).toBeVisible();
+    const hand = page.locator('.gd-hand-player .gd-card-btn');
+    const cells = page.locator('.gd-cell-playable');
+    await cells.nth(0).tap();
+    await cells.nth(3).tap();
+    await expect(hand).toHaveCount(5);
+    await cells.nth(3).tap();
+    await expect(hand).toHaveCount(4);
+  });
+
   test('Micro Ledger: the pulse button stays in view above the shop', async ({ page }) => {
     await openGame(page, 'Micro Ledger');
     await page.locator('.ml-dashboard').evaluate((el) => (el.scrollTop = 500));

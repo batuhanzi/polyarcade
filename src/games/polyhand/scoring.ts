@@ -456,8 +456,9 @@ export function scoreHand(
   };
 }
 
+/** Out of reach from round 4 or 5 on without modifiers; good shopping wins about 3 runs in 4 */
 export const ROUND_TARGETS: readonly number[] = [
-  120, 260, 480, 850, 1400, 2200, 3400, 5000,
+  120, 260, 480, 950, 1850, 3400, 5800, 9500,
 ] as const;
 
 export const VICTORY_ROUND = ROUND_TARGETS.length;
@@ -469,7 +470,7 @@ export function getRoundTarget(round: number): number {
     return ROUND_TARGETS[r - 1];
   }
   const endlessStep = r - ROUND_TARGETS.length;
-  const raw = 5000 * Math.pow(1.48, endlessStep);
+  const raw = ROUND_TARGETS[ROUND_TARGETS.length - 1] * Math.pow(1.48, endlessStep);
   return Math.round(raw / 50) * 50;
 }
 

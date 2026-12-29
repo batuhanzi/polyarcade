@@ -93,6 +93,8 @@ export interface GameMeta {
   controls: string;
   /** The same for a finger, without keys or hover: short parts joined with ' · ' */
   touchControls: string;
+  /** Rules a new player can't guess. Shown once before the first game, then in the controls card. */
+  rules?: readonly string[];
   scoreLabel: string;
   lowerIsBetter?: boolean;
   /** Idle games: time spent locked ('away') is credited on resume, up to the 8h offline cap */

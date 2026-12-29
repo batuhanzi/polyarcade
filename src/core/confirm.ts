@@ -48,3 +48,45 @@ export function openConfirm(container: HTMLElement, opts: ConfirmOptions): () =>
   container.appendChild(overlay);
   return close;
 }
+
+/** Shows a game's rules with a single button to start playing. Returns a function that closes it. */
+export function openRules(
+  container: HTMLElement,
+  title: string,
+  rules: readonly string[],
+  className: string,
+  onStart: () => void
+): () => void {
+  const overlay = document.createElement('div');
+  overlay.className = `arcade-overlay ${className}`;
+  overlay.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+  const heading = document.createElement('h2');
+  heading.textContent = `How to play ${title}`;
+  const list = document.createElement('ul');
+  list.className = 'arcade-rules';
+  for (const rule of rules) {
+    const item = document.createElement('li');
+    item.textContent = rule;
+    list.append(item);
+  }
+
+  const start = document.createElement('button');
+  start.type = 'button';
+  start.className = 'arcade-btn arcade-btn-primary';
+  start.textContent = 'Got It';
+  start.addEventListener('click', () => {
+    start.blur();
+    onStart();
+  });
+  const actions = document.createElement('div');
+  actions.className = 'arcade-modal-actions';
+  actions.append(start);
+
+  const modal = document.createElement('div');
+  modal.className = 'arcade-modal';
+  modal.append(heading, list, actions);
+  overlay.append(modal);
+  container.append(overlay);
+  return () => overlay.remove();
+}

@@ -243,8 +243,37 @@ button {
   margin-top: 18px;
 }
 
+.arcade-rules {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding-left: 18px;
+  text-align: left;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.arcade-controls-popover .arcade-rules {
+  gap: 5px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
 /* Phone on its side */
 @media (max-height: 480px) {
+  .arcade-modal:has(.arcade-rules) {
+    max-width: 600px;
+  }
+
+  .arcade-rules {
+    gap: 3px;
+    margin-bottom: 8px;
+    font-size: 0.8rem;
+    line-height: 1.35;
+  }
+
   .arcade-overlay {
     padding: 8px;
   }
@@ -1331,7 +1360,10 @@ button {
   top: calc(100% + 8px);
   right: 0;
   z-index: 60;
-  width: 320px;
+  width: 340px;
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  touch-action: pan-y;
   max-width: calc(100vw - 24px);
   padding: 14px 16px;
   border-radius: 14px;

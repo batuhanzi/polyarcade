@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyBoard, dealMatchHands } from '../duel-engine';
-import { getTurn, parseGauntlet, serializeGauntlet, type GauntletProgress } from '../save';
+import { getTurn, parseGauntlet, serializeGauntlet, upgradeSave, type GauntletProgress } from '../save';
 
 /** A match in progress with `placed` cards down, each side playing in turn. */
 function progress(matchNumber: number, placed: number): GauntletProgress {
@@ -66,5 +66,16 @@ describe('Grid Duel gauntlet save', () => {
       { ...good, playerHand: ['m2-p-0-not-a-card', ...hand.slice(1)] },
     ];
     for (const raw of bad) expect(parseGauntlet(raw)).toBeNull();
+  });
+
+  it('carries the score of an older gauntlet over and deals its match again', () => {
+    const saved = throughStorage(progress(3, 4)) as Record<string, unknown>;
+    const old = { ...saved, v: 1, gauntletScore: 700, matchesWon: 2 };
+    expect(parseGauntlet(old)).toBeNull();
+    expect(upgradeSave(old)).toEqual({ matchNumber: 3, gauntletScore: 700, matchesWon: 2 });
+    expect(upgradeSave({ ...old, matchDone: true })?.matchNumber).toBe(4);
+    for (const raw of [null, {}, { ...old, v: 2 }, { ...old, matchNumber: 9 }, { ...old, matchesWon: 5 }]) {
+      expect(upgradeSave(raw)).toBeNull();
+    }
   });
 });
