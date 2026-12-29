@@ -65,6 +65,9 @@ Their `__tests__/pacing.test.ts` plays the economy and checks that the first res
 - Support phones from 360px wide: every button must be reachable. A scrollable area needs `touch-action: pan-y`, because `.stage-container` sets `none`.
 - On a phone held sideways (`@media (max-height: 480px) and (min-aspect-ratio: 3/2)`, or `isSidewaysPhone()` from `src/core/viewport.ts`; keep the two in step) panels stand left and right of the board, never above and below it.
 - `touchControls` in the registry, and hints chosen with `isTouch()`, must not mention keys, clicks or hover.
+- `rules` in the registry (optional) shows once before the first game and in the controls card.
+- A game with one best score must be equally hard on every screen: use a fixed world and scale the drawing (`updateView` in Ricochet Dash and Orbit Swarm), never the canvas size, for speeds, counts or spawn distances.
+- Where a mouse gets a hover preview, the first touch tap previews and the second acts (Tile Tactics, Grid Duel).
 - Micro Ledger fits without scrolling on desktop.
 
 ## Adding a game

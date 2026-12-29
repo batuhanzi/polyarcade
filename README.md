@@ -40,7 +40,7 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 | --- | --- |
 | **Circuit Pulse** | Laser & mirror routing puzzles (15 handcrafted + reverse-constructed infinite procedural levels). |
 | **Hex Shift** | Flat-top 19-cell hexagonal 2048 slide-merge (`Q W E / A S D` + clickable outer chevrons + drag-swipe). |
-| **Tile Tactics** | 5×5 turn-based tactical puzzle with live relative enemy telegraphs, Void Pits, and 3 distinct Wardens. |
+| **Tile Tactics** | 5×5 turn-based tactical puzzle with random waves, visible enemy attacks, Void Pits, 3 distinct Wardens, and an upgrade to pick after every wave. |
 
 ### Card
 | Game | Description |

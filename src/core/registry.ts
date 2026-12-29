@@ -305,7 +305,14 @@ export const GAMES: readonly GameMeta[] = [
     tagline: 'Outsmart telegraphed enemy strikes on a 5×5 grid by pushing foes into pits and each other.',
     controls: 'Select a Warden · Click blue tiles to move or amber tiles to push/swap · End Turn',
     touchControls:
-      'Tap a Warden to select it · Tap a blue tile to move · Tap an amber tile to push or swap · End Turn when done',
+      'Tap a Warden to select it · Tap a blue tile to move · Tap an amber tile to see the result, again to do it · End Turn when done',
+    rules: [
+      'Protect the cores in the bottom row. Arrows show where each enemy will hit next.',
+      'Every turn, each Warden can move once and use its ability once.',
+      'Striker pushes an enemy and hits it. Aegis shoves an enemy, or shields a friend. Shifter swaps places with anyone in a straight line.',
+      'Pushing into a pit defeats an enemy at once. Pushing into a wall or another enemy hurts it.',
+      'Moving an enemy also moves its arrow, so you can make enemies hit each other.',
+    ],
     scoreLabel: 'Waves',
     formatScore: formatInteger,
     accentColor: '#a78bfa',
@@ -313,6 +320,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Click Warden', action: 'Select Striker, Aegis, or Shifter' },
       { keys: 'Click Highlight', action: 'Move, push into pit, or swap tiles' },
+      { keys: '1 / 2 / 3', action: 'Pick a Warden, or an upgrade' },
       { keys: 'Z / Space', action: 'Undo turn / End turn' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
@@ -378,7 +386,14 @@ export const GAMES: readonly GameMeta[] = [
     tagline: '3×3 directional card battler with Equal/Plus combo flips across a 5-match Gauntlet.',
     controls: 'Click a card in hand · Hover board cells to preview flips · Click to place',
     touchControls:
-      'Tap a card in your hand · Tap an open cell to place it · Higher touching numbers capture cards',
+      'Tap a card in your hand · Tap an open cell to see the result, again to place it · Higher touching numbers capture cards',
+    rules: [
+      'Each card has four numbers. When you place one, its numbers meet those of the cards beside it.',
+      'A higher number captures the enemy card it touches.',
+      'Equal: match the numbers of two or more neighbours to capture them.',
+      'Plus: touch two or more neighbours with the same sum to capture them.',
+      'Cards captured by Equal or Plus go on to capture others: a Combo. The most cards at the end wins.',
+    ],
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#38bdf8',

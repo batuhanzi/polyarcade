@@ -6,6 +6,7 @@ import {
   applyPush,
   canUndoTurn,
   computeTelegraphTiles,
+  countThreatenedCoreHits,
   createInitialGame,
   createSnapshot,
   createWaveState,
@@ -44,6 +45,8 @@ function makeCustomState(units: Unit[], grid = makeEmptyGrid()): TacticsState {
     undoRemaining: 1,
     turnStartSnapshot: null,
     nextEnemySeq: 10,
+    perks: {},
+    offers: [],
   };
   state.turnStartSnapshot = createSnapshot(state);
   return state;
@@ -367,16 +370,44 @@ describe('Tile Tactics — Wave Clear, Core HP & Reachability', () => {
 });
 
 describe('Tile Tactics — wave layouts', () => {
+  it('makes a fair board every time', () => {
+    for (let wave = 1; wave <= 30; wave++) {
+      const start = createWaveState(wave);
+      expect(countThreatenedCoreHits(start), `wave ${wave}`).toBeLessThanOrEqual(2);
+      expect(start.grid[4].filter((t) => t === 'core')).toHaveLength(3);
+      expect(start.grid.flat().filter((t) => t === 'pit').length).toBeGreaterThanOrEqual(2);
+      const spots = start.units.map((u) => `${u.x},${u.y}`);
+      expect(new Set(spots).size).toBe(spots.length);
+      for (const u of start.units) expect(start.grid[u.y][u.x]).toBe('floor');
+    }
+  });
+
+  it('differs from run to run and gets harder', () => {
+    const boards = new Set(
+      Array.from({ length: 20 }, () => {
+        const { grid, units } = createInitialGame();
+        return JSON.stringify([grid, units.map((u) => [u.id, u.x, u.y])]);
+      })
+    );
+    expect(boards.size).toBeGreaterThan(15);
+
+    const strength = (wave: number): number => {
+      let hp = 0;
+      for (let i = 0; i < 20; i++) {
+        hp += getLivingUnits(createWaveState(wave), 'enemy').reduce((sum, e) => sum + e.hp, 0);
+      }
+      return hp;
+    };
+    const waves = [1, 4, 8, 13, 20, 30].map(strength);
+    for (let i = 1; i < waves.length; i++) expect(waves[i]).toBeGreaterThan(waves[i - 1]);
+  });
+
   it('never starts an enemy in a pocket the wardens cannot reach', () => {
     for (let wave = 1; wave <= 30; wave++) {
       const state = createWaveState(wave);
       const connected = getConnectedFloor(state);
       const sealed = getLivingUnits(state, 'enemy').filter((e) => !connected.has(`${e.x},${e.y}`));
       expect(sealed.map((e) => `wave ${wave}: ${e.name} ${e.x},${e.y}`)).toEqual([]);
-      if (wave > 6) {
-        const base = getLivingUnits(createWaveState(((wave - 1) % 6) + 1), 'enemy').length;
-        expect(getLivingUnits(state, 'enemy')).toHaveLength(base + 1);
-      }
     }
   });
 });

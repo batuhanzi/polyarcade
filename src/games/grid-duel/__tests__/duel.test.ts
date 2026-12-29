@@ -192,9 +192,10 @@ describe('Grid Duel — Board Tally & Gauntlet Scoring', () => {
     expect(winScore.total).toBe(490);
   });
 
-  it('configures 5 escalating Gauntlet matches with player going first in Match 1 and balanced tier budgets', () => {
+  it('configures 5 escalating Gauntlet matches with the easiest opening first and balanced tier budgets', () => {
     expect(GAUNTLET_MATCHES).toHaveLength(TOTAL_GAUNTLET_MATCHES);
-    expect(GAUNTLET_MATCHES[0].firstTurn).toBe('player');
+    // Answering the opponent is easier than opening
+    expect(GAUNTLET_MATCHES[0].firstTurn).toBe('ai');
 
     const { playerHand, aiHand } = dealMatchHands(1, () => 0.42);
     expect(playerHand).toHaveLength(HAND_SIZE);

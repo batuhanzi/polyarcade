@@ -1,3 +1,6 @@
+import { rollPerks, type PerkId, type PerkLevels } from './perks';
+import { createLayout, type WaveLayout } from './waves';
+
 export const GRID_SIZE = 5;
 export const MAX_CORE_HP = 3;
 
@@ -110,6 +113,9 @@ export interface TacticsState {
   undoRemaining: number;
   turnStartSnapshot: TacticsSnapshot | null;
   nextEnemySeq: number;
+  perks: PerkLevels;
+  /** Upgrades to choose from once the wave is cleared */
+  offers: PerkId[];
 }
 
 export interface TacticsSnapshot {
@@ -163,6 +169,8 @@ export function createSnapshot(state: TacticsState): TacticsSnapshot {
 export function cloneState(state: TacticsState): TacticsState {
   return {
     ...state,
+    perks: { ...state.perks },
+    offers: [...state.offers],
     grid: cloneGrid(state.grid),
     units: state.units.map(cloneUnit),
     turnStartSnapshot: state.turnStartSnapshot
@@ -375,6 +383,7 @@ function dealDamageToUnit(unit: Unit, amount: number): { dealt: number; ko: bool
  * - Void Pit -> instant KO (bypasses shield)
  * - Wall / Core / Grid Edge -> +1 crash damage & target stays put
  * - Another Unit -> +1 crash damage to BOTH, neither moves
+ * Spiked Walls adds to the crash damage enemies take.
  */
 export function applyPush(
   state: TacticsState,
@@ -389,13 +398,16 @@ export function applyPush(
   const stepY = Math.sign(dy);
   if (stepX === 0 && stepY === 0) return null;
 
+  const crashDamage = (unit: Unit): number =>
+    1 + (unit.team === 'enemy' ? (state.perks['spiked-walls'] ?? 0) : 0);
+
   const from: GridPos = { x: target.x, y: target.y };
   const nx = target.x + stepX;
   const ny = target.y + stepY;
 
   // 1. Grid edge -> wall crash
   if (!inBounds(nx, ny)) {
-    const res = dealDamageToUnit(target, 1);
+    const res = dealDamageToUnit(target, crashDamage(target));
     pruneDeadUnits(state);
     return {
       outcome: 'wall-crash',
@@ -433,7 +445,7 @@ export function applyPush(
 
   // 3. Wall or Core -> +1 crash damage & stay put
   if (destTile === 'wall' || destTile === 'core') {
-    const res = dealDamageToUnit(target, 1);
+    const res = dealDamageToUnit(target, crashDamage(target));
     pruneDeadUnits(state);
     return {
       outcome: 'wall-crash',
@@ -451,8 +463,8 @@ export function applyPush(
   // 4. Another Unit -> +1 crash damage to both, neither moves
   const other = getUnitAt(state, nx, ny);
   if (other && other.id !== target.id) {
-    const rTarget = dealDamageToUnit(target, 1);
-    const rOther = dealDamageToUnit(other, 1);
+    const rTarget = dealDamageToUnit(target, crashDamage(target));
+    const rOther = dealDamageToUnit(other, crashDamage(other));
     pruneDeadUnits(state);
     return {
       outcome: 'unit-crash',
@@ -527,7 +539,7 @@ export function executeAbility(
     if (isEnemy && pushRes && !pushRes.targetKo) {
       const surviving = getUnitById(state, target.id);
       if (surviving) {
-        const hit = dealDamageToUnit(surviving, 1);
+        const hit = dealDamageToUnit(surviving, 1 + (state.perks['heavy-strike'] ?? 0));
         strikeDamage = hit.dealt;
         if (hit.ko) {
           pushRes.targetKo = true;
@@ -545,15 +557,19 @@ export function executeAbility(
     } else if (pushRes?.targetKo && pushRes?.bumpedKo) {
       badge = 'DOUBLE KO!';
     } else if (pushRes?.targetKo) {
-      badge = pushRes.outcome === 'moved' ? 'HIT -1 KO!' : 'CRASH KO!';
+      badge = pushRes.outcome === 'moved' ? `HIT -${strikeDamage} KO!` : 'CRASH KO!';
     } else if (pushRes?.bumpedKo) {
       badge = 'BUMP KO!';
     } else if (pushRes?.outcome === 'wall-crash') {
-      badge = isEnemy ? 'HIT -1 · CRASH -1' : 'CRASH -1';
+      badge = isEnemy
+        ? `HIT -${strikeDamage} · CRASH -${pushRes.targetDamage}`
+        : 'CRASH -1';
     } else if (pushRes?.outcome === 'unit-crash') {
-      badge = isEnemy ? 'HIT -2 · BUMP -1' : 'CRASH -1 BOTH';
+      badge = isEnemy
+        ? `HIT -${strikeDamage + pushRes.targetDamage} · BUMP -${pushRes.bumpedDamage}`
+        : 'CRASH -1 BOTH';
     } else if (isEnemy) {
-      badge = 'PUSH · HIT -1';
+      badge = `PUSH · HIT -${strikeDamage}`;
     }
 
     return {
@@ -589,7 +605,7 @@ export function executeAbility(
 
     let badge = 'SHOVE + SHIELD';
     if (pushRes?.outcome === 'pit-ko') badge = 'PIT KO! + SHIELD';
-    else if (pushRes?.outcome === 'wall-crash') badge = pushRes.targetKo ? 'CRASH KO!' : 'CRASH -1 + SHIELD';
+    else if (pushRes?.outcome === 'wall-crash') badge = pushRes.targetKo ? 'CRASH KO!' : `CRASH -${pushRes.targetDamage} + SHIELD`;
     else if (pushRes?.targetKo && pushRes.bumpedKo) badge = 'DOUBLE KO!';
     else if (pushRes?.targetKo) badge = 'CRASH KO!';
     else if (pushRes?.bumpedKo) badge = 'BUMP KO!';
@@ -614,13 +630,18 @@ export function executeAbility(
     target.y = from.y;
     warden.acted = true;
 
+    const blades = state.perks['blade-swap'] ?? 0;
+    const hit = blades > 0 && target.team === 'enemy' ? dealDamageToUnit(target, blades) : null;
+    pruneDeadUnits(state);
+    checkImmediateWaveClear(state);
+
     return {
       kind: 'swap',
       actorId: warden.id,
       targetId: target.id,
       swapFrom: from,
       swapTo: to,
-      summaryBadge: 'SWAP!',
+      summaryBadge: hit ? (hit.ko ? 'SWAP KO!' : `SWAP · HIT -${hit.dealt}`) : 'SWAP!',
     };
   }
 
@@ -863,11 +884,7 @@ export function finishEnemyTurn(state: TacticsState): TurnPhase {
     return state.phase;
   }
 
-  if (getLivingUnits(state, 'enemy').length === 0) {
-    state.wavesCleared += 1;
-    state.phase = 'wave-clear';
-    return state.phase;
-  }
+  if (checkImmediateWaveClear(state)) return state.phase;
 
   moveAndTelegraphEnemies(state);
 
@@ -901,148 +918,6 @@ export function resolveEnemyTurn(state: TacticsState): EnemyActionEvent[] {
 // ============================================================================
 // Wave Layouts & Initialization
 // ============================================================================
-
-interface WaveTemplate {
-  /** 5 strings of 5 chars: '.' floor, '#' wall, 'O' pit, 'C' core */
-  map: readonly [string, string, string, string, string];
-  wardens: readonly [GridPos, GridPos, GridPos];
-  enemies: readonly { archetype: EnemyArchetype; x: number; y: number }[];
-}
-
-const WAVE_TEMPLATES: readonly WaveTemplate[] = [
-  // Wave 1: Crisp onboarding — 2 Darts, 2 Void Pits right next to action
-  {
-    map: [
-      '..O..',
-      '.#...',
-      '....O',
-      '...#.',
-      'C.C.C',
-    ],
-    wardens: [
-      { x: 1, y: 3 },
-      { x: 2, y: 3 },
-      { x: 4, y: 3 },
-    ],
-    enemies: [
-      { archetype: 'dart', x: 2, y: 1 },
-      { archetype: 'dart', x: 3, y: 2 },
-    ],
-  },
-  // Wave 2: Introduces Lancer (2-tile beam) + central Void Pit
-  {
-    map: [
-      '....O',
-      '.#..#',
-      '..O..',
-      '.....',
-      'C.C.C',
-    ],
-    wardens: [
-      { x: 0, y: 3 },
-      { x: 2, y: 3 },
-      { x: 4, y: 3 },
-    ],
-    enemies: [
-      { archetype: 'lancer', x: 2, y: 0 },
-      { archetype: 'dart', x: 1, y: 2 },
-      { archetype: 'dart', x: 3, y: 2 },
-    ],
-  },
-  // Wave 3: Introduces Sniper (4-tile rail) + twin pits
-  {
-    map: [
-      '.....',
-      '.O.#.',
-      '...O.',
-      '.#...',
-      'C.C.C',
-    ],
-    wardens: [
-      { x: 0, y: 3 },
-      { x: 2, y: 3 },
-      { x: 4, y: 3 },
-    ],
-    enemies: [
-      { archetype: 'sniper', x: 0, y: 0 },
-      { archetype: 'lancer', x: 4, y: 1 },
-      { archetype: 'dart', x: 2, y: 1 },
-    ],
-  },
-  // Wave 4: Introduces Brute (3 HP, 2 dmg) + flanking pits
-  {
-    map: [
-      'O...O',
-      '..#..',
-      '.O...',
-      '...#.',
-      'C.C.C',
-    ],
-    wardens: [
-      { x: 1, y: 3 },
-      { x: 2, y: 3 },
-      { x: 4, y: 3 },
-    ],
-    enemies: [
-      { archetype: 'brute', x: 2, y: 2 },
-      { archetype: 'lancer', x: 1, y: 0 },
-      { archetype: 'sniper', x: 3, y: 0 },
-    ],
-  },
-  // Wave 5: Crossfire corridor — 4 enemies (the open top row links both side pockets)
-  {
-    map: [
-      '.....',
-      '.#.#.',
-      'O...O',
-      '.....',
-      'C.C.C',
-    ],
-    wardens: [
-      { x: 1, y: 3 },
-      { x: 2, y: 3 },
-      { x: 3, y: 3 },
-    ],
-    enemies: [
-      { archetype: 'brute', x: 2, y: 1 },
-      { archetype: 'lancer', x: 0, y: 1 },
-      { archetype: 'lancer', x: 4, y: 1 },
-      { archetype: 'sniper', x: 4, y: 0 },
-    ],
-  },
-  // Wave 6: Gauntlet — 4 heavy foes
-  {
-    map: [
-      '.O.O.',
-      '#....',
-      '..O.#',
-      '.....',
-      'C.C.C',
-    ],
-    wardens: [
-      { x: 0, y: 3 },
-      { x: 2, y: 3 },
-      { x: 4, y: 3 },
-    ],
-    enemies: [
-      { archetype: 'brute', x: 1, y: 1 },
-      { archetype: 'brute', x: 3, y: 2 },
-      { archetype: 'sniper', x: 2, y: 0 },
-      { archetype: 'lancer', x: 4, y: 1 },
-    ],
-  },
-];
-
-function parseGrid(map: readonly [string, string, string, string, string]): TileKind[][] {
-  return map.map((row) =>
-    row.split('').map((ch): TileKind => {
-      if (ch === '#') return 'wall';
-      if (ch === 'O') return 'pit';
-      if (ch === 'C') return 'core';
-      return 'floor';
-    }),
-  );
-}
 
 function createWarden(role: WardenRole, pos: GridPos): Unit {
   const names: Record<WardenRole, string> = {
@@ -1105,70 +980,80 @@ export function getConnectedFloor(state: Pick<TacticsState, 'grid' | 'units'>): 
   return seen;
 }
 
+/** At most this many cores may be aimed at when a wave starts */
+const maxStartThreats = (wave: number): number => (wave <= 3 ? 1 : 2);
+
 export function createWaveState(
   wave: number,
   coreHp = MAX_CORE_HP,
   wavesCleared = 0,
+  perks: PerkLevels = {},
+  rng: () => number = Math.random
 ): TacticsState {
-  const idx = (wave - 1) % WAVE_TEMPLATES.length;
-  const tpl = WAVE_TEMPLATES[idx];
-  const grid = parseGrid(tpl.map);
-
-  const units: Unit[] = [
-    createWarden('striker', tpl.wardens[0]),
-    createWarden('aegis', tpl.wardens[1]),
-    createWarden('shifter', tpl.wardens[2]),
-  ];
-
-  let nextEnemySeq = 1;
-  const escalation = Math.floor((wave - 1) / WAVE_TEMPLATES.length);
-
-  for (const e of tpl.enemies) {
-    // Escalate enemy types in Endless loops (Wave 7+)
-    let arch = e.archetype;
-    if (escalation >= 1 && arch === 'dart') arch = 'lancer';
-    if (escalation >= 2 && arch === 'lancer') arch = 'brute';
-    units.push(createEnemy(arch, nextEnemySeq++, e.x, e.y));
-  }
-
-  // On Endless Wave 7+, add an extra enemy on the first free, connected top-row tile
-  if (escalation >= 1) {
-    const connected = getConnectedFloor({ grid, units });
-    for (let x = 0; x < GRID_SIZE; x++) {
-      if (connected.has(`${x},0`) && !units.some((u) => u.x === x && u.y === 0)) {
-        units.push(createEnemy(escalation >= 2 ? 'brute' : 'sniper', nextEnemySeq++, x, 0));
-        break;
-      }
+  const maxCoreHp = MAX_CORE_HP + (perks['core-plating'] ?? 0);
+  const build = ({ grid, wardens, enemies }: WaveLayout): TacticsState => {
+    const roles: WardenRole[] = ['striker', 'aegis', 'shifter'];
+    const units = roles.map((role, i) => {
+      const unit = createWarden(role, wardens[i]);
+      unit.maxHp += perks.toughness ?? 0;
+      unit.hp = unit.maxHp;
+      unit.moveRange += perks['long-stride'] ?? 0;
+      unit.shielded = (perks['opening-guard'] ?? 0) > 0;
+      return unit;
+    });
+    enemies.forEach((e, i) => {
+      const unit = createEnemy(e.archetype, i + 1, e.x, e.y);
+      unit.maxHp += e.extraHp;
+      unit.hp = unit.maxHp;
+      units.push(unit);
+    });
+    const state: TacticsState = {
+      wave,
+      wavesCleared,
+      turn: 1,
+      phase: 'player-turn',
+      coreHp: Math.max(1, Math.min(maxCoreHp, coreHp)),
+      maxCoreHp,
+      grid,
+      units,
+      undoRemaining: 1 + (perks['second-thoughts'] ?? 0),
+      turnStartSnapshot: null,
+      nextEnemySeq: enemies.length + 1,
+      perks,
+      offers: [],
+    };
+    // Turn 1 starts with the threats already visible
+    for (const enemy of getLivingUnits(state, 'enemy')) {
+      enemy.telegraph = chooseEnemyTelegraph(state, enemy);
     }
-  }
-
-  const state: TacticsState = {
-    wave,
-    wavesCleared,
-    turn: 1,
-    phase: 'player-turn',
-    coreHp: Math.max(1, Math.min(MAX_CORE_HP, coreHp)),
-    maxCoreHp: MAX_CORE_HP,
-    grid,
-    units,
-    undoRemaining: 1,
-    turnStartSnapshot: null,
-    nextEnemySeq,
+    return state;
   };
 
-  // Assign initial relative telegraphs to all enemies so Turn 1 starts live with readable threats
-  for (const enemy of getLivingUnits(state, 'enemy')) {
-    enemy.telegraph = chooseEnemyTelegraph(state, enemy);
-  }
-
+  const state = build(
+    createLayout(wave, rng, (l) => countThreatenedCoreHits(build(l)) <= maxStartThreats(wave))
+  );
   state.turnStartSnapshot = createSnapshot(state);
   return state;
 }
 
-export function createInitialGame(): TacticsState {
-  return createWaveState(1, MAX_CORE_HP, 0);
+export function createInitialGame(rng: () => number = Math.random): TacticsState {
+  return createWaveState(1, MAX_CORE_HP, 0, {}, rng);
 }
 
-export function advanceToNextWave(state: TacticsState): TacticsState {
-  return createWaveState(state.wave + 1, state.coreHp, state.wavesCleared);
+/** Rolls the upgrades to choose from after a cleared wave */
+export function offerPerks(state: TacticsState, rng: () => number = Math.random): void {
+  state.offers = rollPerks(state.perks, state.coreHp < state.maxCoreHp, rng);
+}
+
+/** Starts the next wave with the chosen upgrade, if there was one to choose */
+export function advanceToNextWave(
+  state: TacticsState,
+  perk: PerkId | null = null,
+  rng: () => number = Math.random
+): TacticsState {
+  const perks = { ...state.perks };
+  // A repair is used up at once
+  if (perk && perk !== 'core-repair') perks[perk] = (perks[perk] ?? 0) + 1;
+  const healed = perk === 'core-repair' || perk === 'core-plating' ? 1 : 0;
+  return createWaveState(state.wave + 1, state.coreHp + healed, state.wavesCleared, perks, rng);
 }

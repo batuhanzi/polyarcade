@@ -9,7 +9,8 @@ import {
   type Owner,
 } from './duel-engine';
 
-const SAVE_VERSION = 1;
+/** Version 1 matches had other hands and opening moves */
+const SAVE_VERSION = 2;
 
 /** The settled state of a gauntlet: never mid-flip, and `turn` is derived, not stored. */
 export interface GauntletProgress {
@@ -56,6 +57,18 @@ export function getTurn(matchNumber: number, board: readonly (BoardCell | null)[
   const placed = board.filter((cell) => cell !== null).length;
   if (placed % 2 === 0) return first;
   return first === 'player' ? 'ai' : 'player';
+}
+
+/** Keeps the score of a version 1 gauntlet, and deals the match it stopped in again. */
+export function upgradeSave(raw: unknown): { matchNumber: number; gauntletScore: number; matchesWon: number } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { v, matchNumber, matchDone, gauntletScore, matchesWon } = raw as Partial<SavedGauntlet>;
+  const next = Number(matchNumber) + (matchDone === true ? 1 : 0);
+  const isCount = (n: unknown, max: number): n is number =>
+    Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= max;
+  if (v !== 1 || !isCount(next, TOTAL_GAUNTLET_MATCHES) || next < 1) return null;
+  if (!isCount(gauntletScore, 1e9) || !isCount(matchesWon, next - 1)) return null;
+  return { matchNumber: next, gauntletScore, matchesWon };
 }
 
 /** Returns null for anything that could not have come from a real gauntlet. */

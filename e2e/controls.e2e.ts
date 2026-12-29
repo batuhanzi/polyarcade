@@ -6,23 +6,26 @@ test('Grid Duel: R asks before restarting the gauntlet', async ({ page }) => {
   const prompt = page.getByRole('heading', { name: 'Restart the Gauntlet?' });
   const occupied = page.locator('.gd-cell-occupied');
 
+  // The opponent opens; nothing to lose before our own first card
+  await expect(page.locator('.gd-turn-player')).toBeVisible();
   await page.keyboard.press('r');
   await expect(prompt).toBeHidden();
+  await expect(page.locator('.gd-turn-player')).toBeVisible();
 
   await page.locator('.gd-cell-playable').first().click();
-  await expect(occupied).toHaveCount(2);
+  await expect(occupied).toHaveCount(3);
   await expect(page.locator('.gd-turn-player')).toBeVisible();
   await page.keyboard.press('r');
   await page.keyboard.press('r');
   await expect(prompt).toBeVisible();
   await page.getByRole('button', { name: 'Keep Playing' }).click();
   await expect(prompt).toBeHidden();
-  await expect(occupied).toHaveCount(2);
+  await expect(occupied).toHaveCount(3);
 
   await page.keyboard.press('r');
   await page.getByRole('button', { name: 'Restart Gauntlet' }).click();
   await expect(prompt).toBeHidden();
-  await expect(occupied).toHaveCount(0);
+  await expect(page.locator('.gd-hand-player .gd-card-btn')).toHaveCount(5);
 });
 
 test('calculator keys can be pressed with the keyboard', async ({ page }) => {

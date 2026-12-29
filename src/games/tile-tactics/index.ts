@@ -4,10 +4,13 @@ import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
+import { perkOf, type PerkId } from './perks';
+import { readSave, toSave } from './save';
 import {
   GRID_SIZE,
   advanceToNextWave,
   canUndoTurn,
+  cloneState,
   computeAllTelegraphs,
   createInitialGame,
   executeAbility,
@@ -18,7 +21,9 @@ import {
   getUnitAt,
   getUnitById,
   moveWarden,
+  offerPerks,
   previewAbility,
+  resolveEnemyTurn,
   resolveSingleEnemyAttack,
   undoTurn,
   type AbilityPreview,
@@ -51,14 +56,14 @@ interface AttackFlash {
 }
 
 const SAFE_TOP = 64;
-const SAFE_BOTTOM = 84;
+const SAFE_BOTTOM = 102;
 const ENEMY_STEP_DELAY = 0.32;
 
 const WARDEN_META: Record<WardenRole, { key: string; label: string; ability: string; svg: string }> = {
   striker: {
     key: '1',
     label: 'Striker',
-    ability: 'Push +1',
+    ability: 'Push + hit',
     svg: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none"><polygon points="10,2 18,17 2,17" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   },
   aegis: {
@@ -70,22 +75,25 @@ const WARDEN_META: Record<WardenRole, { key: string; label: string; ability: str
   shifter: {
     key: '3',
     label: 'Shifter',
-    ability: 'LOS Swap',
+    ability: 'Swap in line',
     svg: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none"><polygon points="10,2 18,10 10,18 2,10" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   },
 };
 
 export function createGame(ctx: GameContext): GameInstance {
   let theme: ThemePalette = ctx.getTheme();
-  let state: TacticsState = createInitialGame();
+  const saved = readSave(ctx.loadState<unknown>(null));
+  let state: TacticsState = saved ?? createInitialGame();
   let shellPaused = false;
   let internalModal: 'none' | 'wave-clear' | 'game-over' = 'none';
-  let hasInteracted = false;
+  let hasInteracted = saved !== null;
   let selectedWardenId: string | null = 'warden-striker';
   /** Ally just clicked while actorId could target it; a second click on it confirms the ability */
   let allyIntent: { actorId: string; targetId: string } | null = null;
   let hoverTile: GridPos | null = null;
   let activePreview: AbilityPreview | null = null;
+  /** Touch: the target whose preview is showing; a second tap on it uses the ability */
+  let tappedTarget: GridPos | null = null;
   let elapsed = 0;
 
   // Enemy sequential resolution queue driven by createGameLoop (respects shellPaused)
@@ -134,7 +142,8 @@ export function createGame(ctx: GameContext): GameInstance {
   const undoBtn = document.createElement('button');
   undoBtn.type = 'button';
   undoBtn.className = 'arcade-btn arcade-btn-sm tt-action-btn';
-  undoBtn.innerHTML = 'Undo Turn <kbd class="arcade-kbd">Z</kbd>';
+  undoBtn.innerHTML =
+    'Undo <span data-tt="undos"></span> <kbd class="arcade-kbd">Z</kbd>';
 
   const endTurnBtn = document.createElement('button');
   endTurnBtn.type = 'button';
@@ -246,7 +255,7 @@ export function createGame(ctx: GameContext): GameInstance {
   function getWardenColor(role?: WardenRole): string {
     if (role === 'striker') return theme.shapes[0];
     if (role === 'aegis') return theme.shapes[2];
-    return theme.shapes[4];
+    return theme.shapes[1]; // Violet: slot 4 is the enemies' red
   }
 
   function getEnemyColor(archetype?: Unit['archetype']): string {
@@ -288,7 +297,7 @@ export function createGame(ctx: GameContext): GameInstance {
       phaseTagEl.textContent = 'Wave Clear!';
       phaseTagEl.classList.remove('is-enemy');
     } else if (state.phase === 'game-over') {
-      phaseTagEl.textContent = 'Core Breached';
+      phaseTagEl.textContent = 'Game Over';
       phaseTagEl.classList.add('is-enemy');
     } else {
       phaseTagEl.textContent = `Turn ${state.turn}`;
@@ -296,6 +305,7 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     undoBtn.disabled = !canUndoTurn(state);
+    undoBtn.querySelector('[data-tt="undos"]')!.textContent = `(${state.undoRemaining})`;
     endTurnBtn.disabled = state.phase !== 'player-turn';
 
     if (hasInteracted) {
@@ -330,6 +340,13 @@ export function createGame(ctx: GameContext): GameInstance {
     updateScoreHud();
   }
 
+  function describePerks(): string {
+    const taken = Object.entries(state.perks).filter(([, n]) => n > 0);
+    if (taken.length === 0) return '';
+    const names = taken.map(([id, n]) => perkOf(id as PerkId).name + (n > 1 ? ` ×${n}` : ''));
+    return `<p class="tt-perks-owned">Your upgrades: ${names.join(', ')}</p>`;
+  }
+
   function showModal(kind: 'wave-clear' | 'game-over', isNewBest = false): void {
     internalModal = kind;
     modalOverlay.hidden = false;
@@ -338,7 +355,7 @@ export function createGame(ctx: GameContext): GameInstance {
       modalOverlay.innerHTML = `
         <div class="arcade-modal">
           <h2>Wave ${state.wave} Cleared</h2>
-          <p>All geometric threats neutralized. Wardens repaired for the next wave.</p>
+          <p>${state.offers.length > 0 ? 'Pick an upgrade for the rest of this run.' : 'Every upgrade is yours.'} Your Wardens are fully healed.</p>
           ${isNewBest ? '<div class="arcade-badge-best">New Personal Best!</div>' : ''}
           <div class="tt-modal-stats">
             <div class="tt-modal-stat">
@@ -350,24 +367,41 @@ export function createGame(ctx: GameContext): GameInstance {
               <span class="tt-modal-stat-val">${state.coreHp}/${state.maxCoreHp}</span>
             </div>
           </div>
-          <div class="arcade-modal-actions">
-            <button type="button" class="arcade-btn arcade-btn-primary" data-tt-modal="next">
-              Deploy Wave ${state.wave + 1} <kbd class="arcade-kbd">Space</kbd>
-            </button>
-          </div>
+          ${
+            state.offers.length > 0
+              ? `<div class="tt-perks">${state.offers
+                  .map((id, i) => {
+                    const { name, text } = perkOf(id);
+                    return `<button type="button" class="tt-perk" data-perk="${id}">
+                      <kbd class="arcade-kbd">${i + 1}</kbd>
+                      <strong>${name}</strong>
+                      <span>${text}</span>
+                    </button>`;
+                  })
+                  .join('')}</div>`
+              : `<div class="arcade-modal-actions">
+                  <button type="button" class="arcade-btn arcade-btn-primary" data-perk="">
+                    Start Wave ${state.wave + 1} <kbd class="arcade-kbd">Space</kbd>
+                  </button>
+                </div>`
+          }
+          ${describePerks()}
         </div>
       `;
-      const nextBtn = modalOverlay.querySelector<HTMLButtonElement>('[data-tt-modal="next"]');
-      nextBtn?.addEventListener('click', () => {
-        nextBtn.blur();
-        proceedToNextWave();
-      });
+      for (const btn of modalOverlay.querySelectorAll<HTMLButtonElement>('[data-perk]')) {
+        btn.addEventListener('click', () => {
+          btn.blur();
+          proceedToNextWave((btn.dataset.perk || null) as PerkId | null);
+        });
+      }
     } else {
-      const reason =
-        state.coreHp <= 0 ? 'All Core Nodes were destroyed.' : 'All Wardens fell in combat.';
+      const [title, reason] =
+        state.coreHp <= 0
+          ? ['Core Destroyed', 'The core ran out of health.']
+          : ['Wardens Defeated', 'All three Wardens fell.'];
       modalOverlay.innerHTML = `
         <div class="arcade-modal">
-          <h2>Core Breached</h2>
+          <h2>${title}</h2>
           <p>${reason}</p>
           ${isNewBest ? '<div class="arcade-badge-best">New Personal Best!</div>' : ''}
           <div class="tt-modal-stats">
@@ -385,6 +419,7 @@ export function createGame(ctx: GameContext): GameInstance {
               Play Again <kbd class="arcade-kbd">Space</kbd>
             </button>
           </div>
+          ${describePerks()}
         </div>
       `;
       const restartBtn = modalOverlay.querySelector<HTMLButtonElement>('[data-tt-modal="restart"]');
@@ -429,20 +464,31 @@ export function createGame(ctx: GameContext): GameInstance {
   function triggerWaveClear(): void {
     ctx.audio.playLevelUp();
     const isBest = ctx.submitScore(state.wavesCleared);
+    offerPerks(state);
+    save();
     updateHudDom();
     showModal('wave-clear', isBest);
   }
 
+  /** A finished run is dropped, so the next visit starts fresh. */
+  function save(): void {
+    if (state.phase === 'game-over') ctx.clearState();
+    else ctx.saveState(toSave(state));
+  }
+
   function triggerGameOver(): void {
     ctx.audio.playFail();
-    const isBest = ctx.submitScore(state.wavesCleared);
+    const isBest = state.wavesCleared > 0 && ctx.submitScore(state.wavesCleared);
+    save();
     updateHudDom();
     showModal('game-over', isBest);
   }
 
-  function proceedToNextWave(): void {
+  function proceedToNextWave(perk: PerkId | null): void {
     hideModal();
-    state = advanceToNextWave(state);
+    state = advanceToNextWave(state, perk);
+    tappedTarget = null;
+    save();
     enemyQueue = [];
     attackFlashes.length = 0;
     fx.clear();
@@ -457,6 +503,8 @@ export function createGame(ctx: GameContext): GameInstance {
   function restartGame(): void {
     hideModal();
     state = createInitialGame();
+    tappedTarget = null;
+    save();
     enemyQueue = [];
     enemyStepTimer = 0;
     attackFlashes.length = 0;
@@ -474,6 +522,13 @@ export function createGame(ctx: GameContext): GameInstance {
     hasInteracted = true;
     allyIntent = null;
     activePreview = null;
+    tappedTarget = null;
+    // Saved as already played out, so leaving during the enemy turn can't take the turn back
+    const played = cloneState(state);
+    resolveEnemyTurn(played);
+    if (played.phase === 'wave-clear') offerPerks(played);
+    if (played.phase === 'game-over') ctx.clearState();
+    else ctx.saveState(toSave(played));
     state.phase = 'enemy-turn';
     enemyQueue = getLivingUnits(state, 'enemy').map((e) => e.id);
     enemyStepTimer = 0.12;
@@ -569,8 +624,8 @@ export function createGame(ctx: GameContext): GameInstance {
           const pt = tileCenter(tile.x, tile.y, m);
           if (ev.kind === 'swap') {
             ctx.audio.playMerge(2);
-            fx.shockwave(pt.cx, pt.cy, theme.shapes[4], { maxRadius: m.tileSize * 0.65, life: 0.3 });
-            fx.floatText(pt.cx, pt.cy - 14, 'SWAP!', theme.shapes[4], { size: 14, life: 0.75 });
+            fx.shockwave(pt.cx, pt.cy, getWardenColor('shifter'), { maxRadius: m.tileSize * 0.65, life: 0.3 });
+            fx.floatText(pt.cx, pt.cy - 14, 'SWAP!', getWardenColor('shifter'), { size: 14, life: 0.75 });
           } else if (ev.kind === 'shield') {
             ctx.audio.playMerge(4);
             fx.shockwave(pt.cx, pt.cy, theme.shapes[2], { maxRadius: m.tileSize * 0.65, life: 0.3 });
@@ -601,6 +656,7 @@ export function createGame(ctx: GameContext): GameInstance {
             triggerWaveClear();
             return;
           }
+          save();
           autoSelectNextReadyWarden();
           refreshPreview();
           updateHudDom();
@@ -622,6 +678,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (selected && !selected.moved) {
       if (moveWarden(state, selected.id, tile.x, tile.y)) {
         ctx.audio.playBounce(0.35);
+        save();
         refreshPreview();
         updateHudDom();
         return;
@@ -633,7 +690,9 @@ export function createGame(ctx: GameContext): GameInstance {
     if (!canUndoTurn(state) || shellPaused || internalModal !== 'none') return;
     if (undoTurn(state)) {
       allyIntent = null;
+      tappedTarget = null;
       ctx.audio.playClick();
+      save();
       activePreview = null;
       syncVisualPositionsSnap();
       if (!selectedWardenId || !getUnitById(state, selectedWardenId)) {
@@ -682,7 +741,9 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
-  const onPointerLeave = (): void => {
+  const onPointerLeave = (e: PointerEvent): void => {
+    // Lifting a finger also counts as leaving; the preview it opened must stay
+    if (e.pointerType === 'touch') return;
     hoverTile = null;
     activePreview = null;
   };
@@ -692,10 +753,22 @@ export function createGame(ctx: GameContext): GameInstance {
     if (shellPaused || internalModal !== 'none') return;
     const pos = getPointerPos(surface.canvas, e);
     const tile = screenToTile(pos.x, pos.y, getBoardMetrics());
-    if (tile) {
-      handleTileClick(tile);
-    }
+    if (!tile) return;
+    if (e.pointerType === 'touch' && !confirmsTap(tile)) return;
+    handleTileClick(tile);
   };
+
+  /** A finger has no hover: the first tap on an enemy shows the result, the second does it. */
+  function confirmsTap(tile: GridPos): boolean {
+    const again = tappedTarget?.x === tile.x && tappedTarget.y === tile.y;
+    tappedTarget = null;
+    hoverTile = tile;
+    refreshPreview();
+    if (again || !activePreview || getUnitAt(state, tile.x, tile.y)?.team !== 'enemy') return true;
+    tappedTarget = tile;
+    ctx.audio.playClick();
+    return false;
+  }
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (shellPaused) return;
@@ -705,8 +778,12 @@ export function createGame(ctx: GameContext): GameInstance {
       if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
         if (e.repeat) return;
-        if (internalModal === 'wave-clear') proceedToNextWave();
+        // With upgrades on offer, Space must not pick one by accident
+        if (internalModal === 'wave-clear' && state.offers.length === 0) proceedToNextWave(null);
         else if (internalModal === 'game-over') restartGame();
+      } else if (internalModal === 'wave-clear' && /^Digit[1-3]$/.test(e.code) && !e.repeat) {
+        const perk = state.offers[Number(e.code.slice(-1)) - 1];
+        if (perk) proceedToNextWave(perk);
       }
       return;
     }
@@ -1109,7 +1186,9 @@ export function createGame(ctx: GameContext): GameInstance {
   ): void {
     const pt = tileCenter(tile.x, tile.y, m);
     const savedCore = preview.coreHitsAfter < preview.coreHitsBefore;
-    const text = savedCore ? `${preview.summaryBadge} · CORE SAVED` : preview.summaryBadge;
+    const text =
+      (savedCore ? `${preview.summaryBadge} · CORE SAVED` : preview.summaryBadge) +
+      (tappedTarget ? ' · TAP AGAIN' : '');
 
     c.save();
     c.font = '700 12px system-ui, -apple-system, sans-serif';
@@ -1281,7 +1360,7 @@ export function createGame(ctx: GameContext): GameInstance {
           c.beginPath();
           c.moveTo(a.cx, a.cy);
           c.lineTo(b.cx, b.cy);
-          c.strokeStyle = theme.shapes[4];
+          c.strokeStyle = getWardenColor('shifter');
           c.lineWidth = 2.6;
           c.setLineDash([6, 4]);
           c.stroke();
@@ -1376,6 +1455,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // Boot
   syncVisualPositionsSnap();
   updateHudDom();
+  if (state.phase === 'wave-clear') showModal('wave-clear');
   loop.start();
 
   return {
@@ -1390,7 +1470,8 @@ export function createGame(ctx: GameContext): GameInstance {
     restart() {
       restartGame();
     },
-    losesRun: () =>
+    losesRun: (action) =>
+      action === 'restart' &&
       internalModal !== 'game-over' &&
       (state.wave > 1 ||
         state.turn > 1 ||

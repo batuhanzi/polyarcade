@@ -15,8 +15,8 @@ export interface LevelDef {
 export const LEVELS: readonly LevelDef[] = [
   { name: 'Beginner', description: 'Misses wins and forgets to block', depth: 0, timeMs: 300, noise: 60, blunder: 0.4 },
   { name: 'Casual', description: 'Takes a win, but can miss a block', depth: 1, timeMs: 500, noise: 30, blunder: 0.15 },
-  { name: 'Steady', description: 'Always blocks and sets simple traps', depth: 3, timeMs: 800, noise: 12, blunder: 0 },
-  { name: 'Skilled', description: 'Plans several moves ahead', depth: 6, timeMs: 1200, noise: 6, blunder: 0 },
+  { name: 'Steady', description: 'Always blocks and sets simple traps', depth: 3, timeMs: 800, noise: 12, blunder: 0.08 },
+  { name: 'Skilled', description: 'Plans several moves ahead', depth: 6, timeMs: 1200, noise: 10, blunder: 0.02 },
   { name: 'Expert', description: 'Plays its best every move', depth: CELLS, timeMs: 1600, noise: 0, blunder: 0 },
 ];
 

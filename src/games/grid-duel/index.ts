@@ -5,6 +5,7 @@ import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   BOARD_SIZE,
   GAUNTLET_MATCHES,
+  HAND_SIZE,
   TOTAL_GAUNTLET_MATCHES,
   calculateMatchPoints,
   chooseAiMove,
@@ -25,7 +26,7 @@ import {
   type PlacementResult,
   type ShapeEmblem,
 } from './duel-engine';
-import { getTurn, parseGauntlet, serializeGauntlet } from './save';
+import { getTurn, parseGauntlet, serializeGauntlet, upgradeSave } from './save';
 
 const AI_THINK_DURATION = 0.5; // 500ms AI thinking delay
 const FLIP_WAVE_DURATION = 0.25; // 250ms per flip animation wave
@@ -267,8 +268,14 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const loadGauntlet = (): MatchState => {
-    const saved = parseGauntlet(ctx.loadState<unknown>(null));
-    if (!saved) return createMatchState(1, 0, 0);
+    const raw = ctx.loadState<unknown>(null);
+    const saved = parseGauntlet(raw);
+    if (!saved) {
+      const old = upgradeSave(raw);
+      return old
+        ? createMatchState(old.matchNumber, old.gauntletScore, old.matchesWon)
+        : createMatchState(1, 0, 0);
+    }
     const { gauntletScore, matchesWon, beatBest } = saved;
     if (saved.matchDone) {
       return createMatchState(saved.matchNumber + 1, gauntletScore, matchesWon, beatBest);
@@ -288,6 +295,8 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   let state: MatchState = loadGauntlet();
+  /** Touch: the cell whose preview is showing; a second tap on it places the card */
+  let tappedCell: number | null = null;
 
   const pushHudScore = (): void => {
     ctx.onScoreUpdate(state.gauntletScore, `Match ${state.matchNumber}/${TOTAL_GAUNTLET_MATCHES}`);
@@ -340,6 +349,7 @@ export function createGame(ctx: GameContext): GameInstance {
     hand.splice(cardIdx, 1);
 
     // Place card on board immediately; flips animate wave-by-wave over 250ms steps
+    tappedCell = null;
     state.board[cellIdx] = { card, owner: actor };
     state.lastPlacedCell = cellIdx;
     state.selectedCardIdx = null;
@@ -448,7 +458,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (confirmingRestart) return;
     const finished =
       state.phase === 'match-over' && state.matchNumber >= TOTAL_GAUNTLET_MATCHES;
-    const started = state.matchNumber > 1 || state.board.some((cell) => cell !== null);
+    const started = state.matchNumber > 1 || state.playerHand.length < HAND_SIZE;
     if (started && !finished) {
       confirmingRestart = true;
       render();
@@ -683,12 +693,12 @@ export function createGame(ctx: GameContext): GameInstance {
     // Contextual Footer Hint
     let hintHtml = '';
     if (!state.hasMadeFirstMove && state.phase === 'player-turn') {
-      hintHtml = `<strong>How to play:</strong> ${isTouch() ? 'Select a card, then tap an open cell to place it.' : 'Select a card, hover any open cell to preview flips, then click to place.'}`;
+      hintHtml = `<strong>How to play:</strong> ${isTouch() ? 'Select a card, tap an open cell to see the result, tap again to place it.' : 'Select a card, hover any open cell to preview flips, then click to place.'}`;
     } else if (state.phase === 'player-turn' && state.selectedCardIdx !== null) {
       const card = state.playerHand[state.selectedCardIdx];
-      hintHtml = `Selected <strong>${card.name}</strong> — ${isTouch() ? 'tap an open cell to place it.' : 'Hover a cell to preview edge ticks, Equal &amp; Plus combos.'}`;
+      hintHtml = `Selected <strong>${card.name}</strong> — ${isTouch() ? 'tap a cell to see the result, again to place it.' : 'Hover a cell to preview edge ticks, Equal &amp; Plus combos.'}`;
     } else if (state.phase === 'player-turn') {
-      hintHtml = `Select a card from your hand to place on the 3×3 grid.`;
+      hintHtml = `Select a card. A higher number captures the enemy card it touches.`;
     } else if (state.phase === 'ai-thinking') {
       hintHtml = `<strong>${state.config.title} AI</strong> is evaluating the board…`;
     } else {
@@ -712,7 +722,9 @@ export function createGame(ctx: GameContext): GameInstance {
       const bd = state.matchBreakdown;
       const isFinal = state.matchNumber >= TOTAL_GAUNTLET_MATCHES;
       const heading = isFinal
-        ? `Gauntlet Complete!`
+        ? state.matchesWon > TOTAL_GAUNTLET_MATCHES / 2
+          ? 'Gauntlet Won!'
+          : 'Gauntlet Lost'
         : bd.outcome === 'win'
           ? `Match ${state.matchNumber} Victory!`
           : bd.outcome === 'draw'
@@ -720,7 +732,7 @@ export function createGame(ctx: GameContext): GameInstance {
             : `Match ${state.matchNumber} Defeat`;
 
       const subtext = isFinal
-        ? `You won ${state.matchesWon} of ${TOTAL_GAUNTLET_MATCHES} Gauntlet matches.`
+        ? `You won ${state.matchesWon} of ${TOTAL_GAUNTLET_MATCHES} matches. Winning the gauntlet takes 3.`
         : `Next opponent: Match ${state.matchNumber + 1}/${TOTAL_GAUNTLET_MATCHES} · ${GAUNTLET_MATCHES[state.matchNumber].title}`;
 
       const bestBadge = isFinal && state.isNewBest
@@ -831,6 +843,8 @@ export function createGame(ctx: GameContext): GameInstance {
       const idx = Number(target.dataset.idx);
       if (Number.isInteger(idx) && idx >= 0 && idx < state.playerHand.length) {
         state.selectedCardIdx = state.selectedCardIdx === idx ? null : idx;
+        tappedCell = null;
+        if (state.selectedCardIdx === null) state.hoveredCellIdx = null;
         ctx.audio.playClick();
         render();
       }
@@ -846,6 +860,15 @@ export function createGame(ctx: GameContext): GameInstance {
         cellIdx < BOARD_SIZE &&
         state.board[cellIdx] === null
       ) {
+        // A finger has no hover: the first tap shows the result, the second places the card
+        const byTouch = (e as PointerEvent).pointerType === 'touch';
+        if (byTouch && tappedCell !== cellIdx) {
+          tappedCell = cellIdx;
+          state.hoveredCellIdx = cellIdx;
+          ctx.audio.playClick();
+          render();
+          return;
+        }
         startPlacement(state.selectedCardIdx, cellIdx, 'player');
       }
       return;
@@ -870,6 +893,7 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const handlePointerOver = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') return;
     if (shellPaused || state.phase !== 'player-turn' || state.selectedCardIdx === null) return;
     const cellEl = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-action="board-cell"]');
     if (!cellEl) return;
@@ -885,7 +909,7 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const handlePointerLeave = (e: PointerEvent): void => {
-    if (state.hoveredCellIdx === null) return;
+    if (e.pointerType === 'touch' || state.hoveredCellIdx === null) return;
     const related = e.relatedTarget as HTMLElement | null;
     if (!related || !related.closest('.gd-board')) {
       state.hoveredCellIdx = null;

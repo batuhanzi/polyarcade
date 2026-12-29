@@ -372,10 +372,10 @@ describe('PolyHand Modifiers & Score Breakdown', () => {
 
   it('computes passive discards, round targets, clear rewards, and non-duplicate shop rolls', () => {
     expect(getBonusDiscards([mustMod('extra-cycle')])).toBe(1);
-    expect(ROUND_TARGETS).toEqual([120, 260, 480, 850, 1400, 2200, 3400, 5000]);
+    expect(ROUND_TARGETS).toEqual([120, 260, 480, 950, 1850, 3400, 5800, 9500]);
     expect(getRoundTarget(1)).toBe(120);
-    expect(getRoundTarget(8)).toBe(5000);
-    expect(getRoundTarget(9)).toBeGreaterThan(5000);
+    expect(getRoundTarget(8)).toBe(9500);
+    expect(getRoundTarget(9)).toBeGreaterThan(9500);
     expect(getRoundTarget(10)).toBeGreaterThan(getRoundTarget(9));
 
     const reward = getRoundClearReward(1, 2, 2);
