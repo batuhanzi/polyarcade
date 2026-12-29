@@ -227,6 +227,7 @@ export function createGame(ctx: GameContext): GameInstance {
         <button type="button" class="arcade-btn" data-act="review">Review Game</button>
         <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">New Game</button>
       </div></div>`);
+    overlay.classList.add('is-result');
     closePrompt = () => overlay.remove();
     overlay.addEventListener('click', (e) => {
       const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;

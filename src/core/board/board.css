@@ -151,6 +151,18 @@
   touch-action: pan-y;
 }
 
+/* Result card: gives time to see the last move. Hidden also means it cannot be pressed yet. */
+.bd-overlay.is-result {
+  animation: bd-result 0.2s 0.8s both;
+}
+
+@keyframes bd-result {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 .bd-setup {
   max-width: 440px;
 }
