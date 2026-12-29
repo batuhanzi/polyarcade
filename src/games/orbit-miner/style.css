@@ -425,4 +425,16 @@
   .om-root .arcade-toast {
     bottom: 160px;
   }
+
+  /* Always three rows of two, whatever the width of the phone's font */
+  .om-dock-bottom {
+    left: 8px;
+    right: 8px;
+  }
+
+  .om-upgrade-dock {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
 }

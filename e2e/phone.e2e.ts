@@ -6,6 +6,17 @@ const SIDEWAYS = { width: 740, height: 360 };
 
 test.use({ hasTouch: true, isMobile: true });
 
+// Phones use their own fonts, some wider than the ones on this machine
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = '.stage-shell, .stage-shell * { letter-spacing: 0.04em !important; }';
+      document.head.append(style);
+    });
+  });
+});
+
 /** True if a tap in the middle of every match would reach it, not something drawn over it */
 const allReachable = (page: Page, selector: string) =>
   page.locator(selector).evaluateAll(

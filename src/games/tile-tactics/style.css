@@ -370,6 +370,13 @@
     align-items: flex-start;
   }
 
+  /* Phone fonts differ in width, so the text wraps rather than reaching the board */
+  .tt-pill {
+    max-width: 200px;
+    flex-wrap: wrap;
+    gap: 4px 7px;
+  }
+
   .tt-hud-bottom {
     left: 8px;
     right: auto;

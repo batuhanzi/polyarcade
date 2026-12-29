@@ -1658,7 +1658,9 @@
   .ph-sort-label,
   .ph-card-key,
   .ph-engine-head > .ph-rank-meta,
-  .ph-toolbar .arcade-kbd {
+  .ph-toolbar .arcade-kbd,
+  /* No room beside a long rank name; the projected score turns green as well */
+  .ph-clear-tag {
     display: none;
   }
 
@@ -1738,6 +1740,17 @@
 
   .ph-toolbar button {
     min-height: 38px;
+    padding: 6px 8px;
+  }
+
+  .ph-sort-group {
+    gap: 4px;
+  }
+
+  .ph-actions {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    gap: 6px;
   }
 
   .ph-hand {
