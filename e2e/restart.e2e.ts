@@ -49,6 +49,13 @@ const PROBES: Record<string, Probe> = {
   'Pyramid Pulse': changes('[data-el="stock-count"]', (page) =>
     page.locator('[data-el="stock"]').click()
   ),
+  Chess: async (page) => {
+    await page.getByRole('button', { name: 'Start Game', exact: true }).click();
+    await changes('.ch-moves', async (p) => {
+      await p.locator('[data-sq="e2"]').click();
+      await p.locator('[data-sq="e4"]').click();
+    })(page);
+  },
   'Node Flow': async (page) => {
     await dismissModal(page);
     await framesAdvance(page);

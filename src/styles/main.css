@@ -188,7 +188,7 @@ button {
 }
 
 /* ============================================================================
-   Shared Arcade Primitives (Available to Stage & All 15 Game Modules)
+   Shared Arcade Primitives (Available to Stage & All Game Modules)
    ============================================================================ */
 
 .arcade-overlay {
@@ -1362,7 +1362,7 @@ button {
   overflow: hidden;
 }
 
-/* Locked contract for all 15 games */
+/* Locked contract for all games */
 .stage-container {
   position: relative;
   width: 100%;
