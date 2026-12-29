@@ -173,6 +173,17 @@ export class StorageManager {
     this.backend.removeItem(this.key('state', gameId));
   }
 
+  /** Forgets the save and best score of these games, once per tag for each browser. */
+  resetGamesOnce(tag: string, gameIds: readonly string[]): void {
+    const prefKey = `reset:${tag}`;
+    if (this.getPref(prefKey, false)) return;
+    for (const id of gameIds) {
+      this.clearState(id);
+      this.backend.removeItem(this.key('best', id));
+    }
+    this.setPref(prefKey, true);
+  }
+
   getPref<T>(prefKey: string, fallback: T): T {
     const res = this.readEnvelope<T>(this.key('pref', prefKey));
     return res.ok ? res.data : fallback;

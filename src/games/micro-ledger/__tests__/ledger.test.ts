@@ -4,7 +4,9 @@ import {
   GENERATOR_MAP,
   MAX_BULK_CAP,
   MAX_OFFLINE_SECONDS,
+  ARTIFACT_BONUS,
   PRESTIGE_THRESHOLD,
+  STATE_VERSION,
   TECH_NODES,
   applyOfflineProgress,
   buyGenerator,
@@ -18,6 +20,7 @@ import {
   computeTotalRate,
   createInitialState,
   formatCompact,
+  getArtifactGoal,
   getBulkCost,
   getMilestoneMultiplier,
   getMilestoneProgress,
@@ -169,29 +172,37 @@ describe('Micro Ledger — Economy Engine', () => {
 
   describe('Prestige artifact formula & reset', () => {
     it('computes pending artifacts and permanent multipliers accurately', () => {
-      expect(computePendingArtifacts(0)).toBe(0);
-      expect(computePendingArtifacts(PRESTIGE_THRESHOLD - 1)).toBe(0);
-      expect(computePendingArtifacts(PRESTIGE_THRESHOLD)).toBe(1);
-      expect(computePendingArtifacts(PRESTIGE_THRESHOLD * 4)).toBe(2);
-      expect(computePendingArtifacts(PRESTIGE_THRESHOLD * 9)).toBe(3);
-      expect(computePendingArtifacts(Number.NaN)).toBe(0);
-      expect(computePendingArtifacts(-100_000)).toBe(0);
+      expect(getArtifactGoal(0)).toBe(PRESTIGE_THRESHOLD);
+      expect(computePendingArtifacts(0, 0)).toBe(0);
+      expect(computePendingArtifacts(PRESTIGE_THRESHOLD - 1, 0)).toBe(0);
+      expect(computePendingArtifacts(PRESTIGE_THRESHOLD, 0)).toBe(1);
+      expect(computePendingArtifacts(getArtifactGoal(1), 0)).toBe(2);
+      expect(computePendingArtifacts(getArtifactGoal(2), 0)).toBe(3);
+      expect(computePendingArtifacts(Number.NaN, 0)).toBe(0);
+      expect(computePendingArtifacts(Number.POSITIVE_INFINITY, 0)).toBe(0);
+      expect(computePendingArtifacts(-100_000, 0)).toBe(0);
+
+      // Artifacts already owned raise the goal
+      expect(computePendingArtifacts(getArtifactGoal(5) - 1, 5)).toBe(0);
+      expect(computePendingArtifacts(getArtifactGoal(5), 5)).toBe(1);
 
       expect(getPrestigeMultiplier(0)).toBe(1);
-      expect(getPrestigeMultiplier(4)).toBe(2);
+      expect(getPrestigeMultiplier(4)).toBeCloseTo(1 + 4 * ARTIFACT_BONUS, 8);
     });
 
     it('resets run state while preserving permanent artifacts & multiplier', () => {
       const state = createInitialState(1_000_000);
       state.energy = 100_000;
-      state.runEnergyEarned = PRESTIGE_THRESHOLD * 4; // 2 artifacts
+      state.runEnergyEarned = getArtifactGoal(1); // 2 artifacts
       state.owned.spark = 12;
       state.researched = ['pulse-amp'];
 
       const preview = getPrestigePreview(state);
       expect(preview.pendingArtifacts).toBe(2);
       expect(preview.currentMultiplier).toBe(1);
-      expect(preview.nextMultiplier).toBe(1.5);
+      expect(preview.nextMultiplier).toBeCloseTo(1 + 2 * ARTIFACT_BONUS, 8);
+      expect(preview.nextArtifactAt).toBe(getArtifactGoal(2));
+      expect(preview.progressToNext).toBe(0);
 
       const gained = performPrestige(state, 2_000_000);
       expect(gained).toBe(2);
@@ -201,8 +212,13 @@ describe('Micro Ledger — Economy Engine', () => {
       expect(state.runEnergyEarned).toBe(0);
       expect(state.owned.spark).toBe(0);
       expect(state.researched).toHaveLength(0);
-      expect(computeClickPower(state)).toBeCloseTo(1.5, 8);
+      expect(computeClickPower(state)).toBeCloseTo(1 + 2 * ARTIFACT_BONUS, 8);
     });
+  });
+
+  it('starts over from a save made before the rebalance', () => {
+    const old = { ...createInitialState(1), version: 1, energy: 1e12, artifacts: 5000 };
+    expect(sanitizeState(old, 5000)).toEqual(createInitialState(5000));
   });
 
   describe('Analytical offline clamping & NaN/clock-skew guards', () => {
@@ -241,6 +257,7 @@ describe('Micro Ledger — Economy Engine', () => {
       // Corrupted state sanitization
       const clean = sanitizeState(
         {
+          version: STATE_VERSION,
           energy: Number.NaN,
           runEnergyEarned: -999,
           owned: { spark: Number.POSITIVE_INFINITY, prism: -4, conduit: 3.9 },

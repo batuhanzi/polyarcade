@@ -26,6 +26,7 @@ import {
   getPrestigePreview,
   getPulseSpeedMultiplier,
   getUpgradeCost,
+  insertIntoWire,
   sanitizeSaveState,
   validateAddEdge,
   wouldExceedHopLimit,
@@ -388,7 +389,7 @@ export function createGame(ctx: GameContext): GameInstance {
   prestigeBtn.className = 'nf-prestige-btn';
   prestigeBtn.addEventListener('click', () => {
     prestigeBtn.blur();
-    const preview = getPrestigePreview(state.runEarned, state.prestigeCount, state.prestigeMult);
+    const preview = getPrestigePreview(state.runEarned, state.prestigeMult);
     if (!preview.canPrestige) return;
     ctx.audio.playClick();
     openPrestigeModal();
@@ -711,7 +712,7 @@ export function createGame(ctx: GameContext): GameInstance {
     currencyValEl.textContent = formatCompactNumber(state.currency);
     multBadgeEl.textContent = `×${state.prestigeMult.toFixed(1)}`;
 
-    const preview = getPrestigePreview(state.runEarned, state.prestigeCount, state.prestigeMult);
+    const preview = getPrestigePreview(state.runEarned, state.prestigeMult);
     prestigeBtn.disabled = !preview.canPrestige;
     prestigeBtn.classList.toggle('is-ready', preview.canPrestige);
     if (preview.canPrestige) {
@@ -772,7 +773,9 @@ export function createGame(ctx: GameContext): GameInstance {
 
     state.currency = Math.max(0, state.currency - cost);
     const node: GraphNode = { id: genId('n'), type, gx, gy };
+    const wire = hitTestEdge(pos, m);
     state.graph.nodes.push(node);
+    if (wire) insertIntoWire(state.graph, node.id, wire.id, genId('e'));
     nodePopAnim.set(node.id, 0);
 
     const color = getNodeColor(type, theme);
@@ -1016,7 +1019,7 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const openPrestigeModal = (): void => {
-    const preview = getPrestigePreview(state.runEarned, state.prestigeCount, state.prestigeMult);
+    const preview = getPrestigePreview(state.runEarned, state.prestigeMult);
     if (!preview.canPrestige) return;
 
     activeModal = 'prestige';

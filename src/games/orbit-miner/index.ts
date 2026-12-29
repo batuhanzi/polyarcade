@@ -517,7 +517,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const refs = upgradeBtns.get(def.key);
       if (!refs) continue;
       const lv = state.upgrades[def.key];
-      const cost = getUpgradeCost(def.key, lv);
+      const cost = getUpgradeCost(def.key, lv, state.sector);
       const canAfford = state.crystals >= cost;
 
       refs.lvEl.textContent = def.key === 'drones' ? `×${lv}` : `Lv.${lv}`;

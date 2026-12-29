@@ -74,11 +74,17 @@ export interface LedgerState {
   savedAtMs: number;
 }
 
-export const STATE_VERSION = 1;
+/** Saves of another version are dropped: version 1 numbers do not fit the current prices */
+export const STATE_VERSION = 2;
 export const MAX_OFFLINE_SECONDS = 28_800; // 8 hours
 export const OFFLINE_TOAST_MIN_SECONDS = 10;
-export const PRESTIGE_THRESHOLD = 25_000;
-export const ARTIFACT_BONUS = 0.25;
+/**
+ * Pacing. The first artifact needs PRESTIGE_THRESHOLD energy in one run, and every further one
+ * ARTIFACT_GROWTH times as much, on top of the multiplier those artifacts give. __tests__/pacing.test.ts holds the timings.
+ */
+export const PRESTIGE_THRESHOLD = 20_000_000;
+export const ARTIFACT_GROWTH = 2.2;
+export const ARTIFACT_BONUS = 0.1;
 export const MAX_BULK_CAP = 10_000;
 
 export const MILESTONE_THRESHOLDS: readonly number[] = [10, 25, 50, 100];
@@ -260,6 +266,7 @@ function safeNonNegInt(value: unknown, fallback = 0): number {
 export function sanitizeState(raw: unknown, nowMs = Date.now()): LedgerState {
   const base = createInitialState(nowMs);
   if (!raw || typeof raw !== 'object') return base;
+  if ((raw as { version?: unknown }).version !== STATE_VERSION) return base;
   const obj = raw as Record<string, unknown>;
 
   const owned = createEmptyOwned();
@@ -558,22 +565,29 @@ export function buyTech(state: LedgerState, techId: TechId): boolean {
   return true;
 }
 
-export function computePendingArtifacts(runEnergyEarned: number): number {
-  if (!Number.isFinite(runEnergyEarned) || runEnergyEarned < PRESTIGE_THRESHOLD) {
-    return 0;
-  }
-  const raw = Math.floor(Math.sqrt(runEnergyEarned / PRESTIGE_THRESHOLD));
-  return Number.isFinite(raw) && raw > 0 ? raw : 0;
+/** Energy one run must earn to go from `artifacts` artifacts to the next */
+export function getArtifactGoal(artifacts: number): number {
+  const owned = safeNonNegInt(artifacts, 0);
+  return PRESTIGE_THRESHOLD * getPrestigeMultiplier(owned) * Math.pow(ARTIFACT_GROWTH, owned);
+}
+
+/** Artifacts this run is worth on top of those already owned */
+export function computePendingArtifacts(runEnergyEarned: number, artifacts: number): number {
+  if (!Number.isFinite(runEnergyEarned)) return 0;
+  const owned = safeNonNegInt(artifacts, 0);
+  let pending = 0;
+  while (runEnergyEarned >= getArtifactGoal(owned + pending)) pending++;
+  return pending;
 }
 
 export function getPrestigePreview(state: LedgerState): PrestigePreview {
-  const pendingArtifacts = computePendingArtifacts(state.runEnergyEarned);
+  const pendingArtifacts = computePendingArtifacts(state.runEnergyEarned, state.artifacts);
   const currentMultiplier = getPrestigeMultiplier(state.artifacts);
   const nextMultiplier = getPrestigeMultiplier(state.artifacts + pendingArtifacts);
 
-  const nextCount = pendingArtifacts + 1;
-  const prevTarget = pendingArtifacts === 0 ? 0 : pendingArtifacts * pendingArtifacts * PRESTIGE_THRESHOLD;
-  const nextArtifactAt = nextCount * nextCount * PRESTIGE_THRESHOLD;
+  const reached = state.artifacts + pendingArtifacts;
+  const prevTarget = pendingArtifacts === 0 ? 0 : getArtifactGoal(reached - 1);
+  const nextArtifactAt = getArtifactGoal(reached);
   const span = Math.max(1, nextArtifactAt - prevTarget);
   const progressToNext = Math.max(
     0,
@@ -590,7 +604,7 @@ export function getPrestigePreview(state: LedgerState): PrestigePreview {
 }
 
 export function performPrestige(state: LedgerState, nowMs = Date.now()): number {
-  const pending = computePendingArtifacts(state.runEnergyEarned);
+  const pending = computePendingArtifacts(state.runEnergyEarned, state.artifacts);
   if (pending <= 0) return 0;
 
   state.artifacts += pending;

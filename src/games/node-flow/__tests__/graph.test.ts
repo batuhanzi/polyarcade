@@ -2,17 +2,26 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_HOP_DEPTH,
   MAX_OFFLINE_SECONDS,
+  STATE_VERSION,
   computeBoardRefund,
   computeOfflineGain,
   computeThroughput,
   createEmptyUpgrades,
+  createInitialSaveState,
   createStarterGraph,
+  getAmplifierMultiplier,
+  getGeneratorBaseOutput,
   getNodeCost,
   getNodeRefund,
   PRESTIGE_MAX_GAIN,
+  PRESTIGE_BASE_THRESHOLD,
+  PRESTIGE_MIN_GAIN,
   getPrestigePreview,
+  getPrestigeThreshold,
+  getPulseSpeedMultiplier,
   formatCompactNumber,
   formatRate,
+  insertIntoWire,
   sanitizeSaveState,
   validateAddEdge,
   wouldCreateCycle,
@@ -151,17 +160,14 @@ describe('Node Flow — Analytical Steady-State Throughput', () => {
     expect(base.edgeFlow.get('e6')).toBeCloseTo(2.0, 6);
 
     // Now test with upgrades & prestige multiplier:
-    // genOverclock=2 -> 2.0 base, pulseSpeed=2 -> x1.5, prestigeMult=2.0 => Gen emits 6.0/s
-    // ampBoost=1 -> Amp mult = 2.5
-    // Branch 1: 6.0 * 2.5 * 2.5 = 37.5
-    // Branch 2: 6.0 * 2.5 = 15.0
-    // Total = 52.5/s
-    const upgraded = computeThroughput(
-      graph,
-      { pulseSpeed: 2, ampBoost: 1, genOverclock: 2 },
-      2.0
-    );
-    expect(upgraded.pulsesPerSec).toBeCloseTo(52.5, 6);
+    // One generator feeds a two-amp branch and a one-amp branch
+    const upgrades = { pulseSpeed: 2, ampBoost: 1, genOverclock: 2 };
+    const emitted = 2 * getGeneratorBaseOutput(upgrades) * getPulseSpeedMultiplier(upgrades);
+    const amp = getAmplifierMultiplier(upgrades);
+    expect(emitted).toBeGreaterThan(2);
+    expect(amp).toBeGreaterThan(2);
+    const upgraded = computeThroughput(graph, upgrades, 2);
+    expect(upgraded.pulsesPerSec).toBeCloseTo(emitted * (amp * amp + amp), 6);
   });
 
   it('reports 0 sink throughput for disconnected branches while tracking edge flow', () => {
@@ -286,35 +292,40 @@ describe('Node Flow — Refunds, Prestige & Save Sanitization', () => {
     expect(computeBoardRefund(graph)).toBe(expected);
   });
 
-  it('computes prestige threshold and ×2.0 permanent multiplier preview accurately', () => {
-    const locked = getPrestigePreview(250, 0, 1);
+  it('previews the prestige gain at, below and above the goal', () => {
+    const goal = PRESTIGE_BASE_THRESHOLD;
+    const locked = getPrestigePreview(goal / 2, 1);
     expect(locked.canPrestige).toBe(false);
-    expect(locked.nextMult).toBe(2.0);
+    expect(locked.nextMult).toBe(1 + PRESTIGE_MIN_GAIN);
     expect(locked.progress).toBeCloseTo(0.5, 6);
 
-    const ready = getPrestigePreview(500, 0, 1);
+    const ready = getPrestigePreview(goal, 1);
     expect(ready.canPrestige).toBe(true);
-    expect(ready.nextMult).toBe(2.0);
+    expect(ready.nextMult).toBe(1 + PRESTIGE_MIN_GAIN);
 
-    const overshoot = getPrestigePreview(2000, 0, 1);
-    expect(overshoot.canPrestige).toBe(true);
-    expect(overshoot.nextMult).toBe(3.0);
+    const overshoot = getPrestigePreview(goal * 4, 1);
+    expect(overshoot.nextMult).toBe(1 + PRESTIGE_MIN_GAIN * 2);
     expect(overshoot.atMaxGain).toBe(false);
   });
 
-  it('limits how much one prestige can add, without touching an existing multiplier', () => {
-    const huge = getPrestigePreview(5_000_000, 0, 1);
+  it('limits how much one prestige can add, and raises the next goal with the multiplier', () => {
+    const huge = getPrestigePreview(PRESTIGE_BASE_THRESHOLD * 1000, 1);
     expect(huge.gainMult).toBe(PRESTIGE_MAX_GAIN);
     expect(huge.atMaxGain).toBe(true);
-    expect(getPrestigePreview(500 * 9, 0, 1).gainMult).toBe(PRESTIGE_MAX_GAIN);
+    expect(getPrestigePreview(PRESTIGE_BASE_THRESHOLD * 9, 1).gainMult).toBe(PRESTIGE_MAX_GAIN);
 
-    // A multiplier earned before the limit existed is kept and still grows
-    expect(getPrestigePreview(5_000_000, 1, 101).nextMult).toBe(101 + PRESTIGE_MAX_GAIN);
+    expect(getPrestigeThreshold(1.5)).toBeGreaterThan(getPrestigeThreshold(1) * 1.5);
+    expect(getPrestigeThreshold(3)).toBeGreaterThan(getPrestigeThreshold(1.5) * 2);
+  });
+
+  it('starts over from a save made before the rebalance', () => {
+    const old = { ...createInitialSaveState(1), version: 1, currency: 9e20, prestigeMult: 28 };
+    expect(sanitizeSaveState(old, 2000)).toEqual({ state: createInitialSaveState(2000), wasFresh: true });
   });
 
   it('strips cyclic edges when sanitizing corrupted save payloads', () => {
     const rawCorrupt = {
-      version: 1,
+      version: STATE_VERSION,
       graph: {
         nodes: [
           { id: 'g1', type: 'generator', gx: 1, gy: 2 },
@@ -340,6 +351,37 @@ describe('Node Flow — Refunds, Prestige & Save Sanitization', () => {
     const { state, wasFresh } = sanitizeSaveState(rawCorrupt, 2000);
     expect(wasFresh).toBe(false);
     expect(state.graph.edges.map((e) => e.id)).toEqual(['e1', 'e2']);
+  });
+});
+
+describe('insertIntoWire', () => {
+  it('puts an amplifier into the wire it was dropped on', () => {
+    const graph = createStarterGraph();
+    const before = computeThroughput(graph).pulsesPerSec;
+    graph.nodes.push({ id: 'amp', type: 'amplifier', gx: 6, gy: 3 });
+    expect(insertIntoWire(graph, 'amp', 'e_start_1', 'e_new')).toBe(true);
+    expect(graph.edges.map((e) => [e.from, e.to])).toEqual([
+      ['n_gen_1', 'amp'],
+      ['amp', 'n_sink_1'],
+    ]);
+    expect(computeThroughput(graph).pulsesPerSec).toBe(before * 2);
+  });
+
+  it('leaves the wire alone for a node that cannot pass pulses on, or a route that is full', () => {
+    const graph = createStarterGraph();
+    graph.nodes.push({ id: 'gen', type: 'generator', gx: 6, gy: 3 });
+    graph.nodes.push({ id: 'sink', type: 'sink', gx: 7, gy: 3 });
+    const edges = [...graph.edges];
+    expect(insertIntoWire(graph, 'gen', 'e_start_1', 'e_new')).toBe(false);
+    expect(insertIntoWire(graph, 'sink', 'e_start_1', 'e_new')).toBe(false);
+    expect(graph.edges).toEqual(edges);
+
+    for (let i = 0; i < MAX_HOP_DEPTH; i++) {
+      graph.nodes.push({ id: `a${i}`, type: 'amplifier', gx: i % 14, gy: 5 });
+      const last = graph.edges.find((e) => e.to === 'n_sink_1')!;
+      expect(insertIntoWire(graph, `a${i}`, last.id, `e${i}`)).toBe(i < MAX_HOP_DEPTH - 1);
+    }
+    expect(computeThroughput(graph).pulsesPerSec).toBeGreaterThan(0);
   });
 });
 
@@ -394,7 +436,7 @@ describe('Node Flow — number display and damaged saves', () => {
   it('drops nodes without a position', () => {
     const { state } = sanitizeSaveState(
       {
-        version: 1,
+        version: STATE_VERSION,
         graph: { nodes: [{ id: 'a', type: 'generator' }, { id: 'b', type: 'sink', gx: 2, gy: 2 }], edges: [] },
       },
       2000

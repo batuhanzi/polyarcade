@@ -787,6 +787,11 @@
 }
 
 @media (max-width: 640px) {
+  .ml-gen-top {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+
   .ml-gen-row {
     grid-template-columns: 32px minmax(0, 1fr) 92px;
     gap: 8px;
