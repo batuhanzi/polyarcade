@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { openGame, pauseOverlay } from './helpers';
 
 test('Grid Duel: R asks before restarting the gauntlet', async ({ page }) => {
@@ -145,4 +145,93 @@ test('Orbit Swarm: a held key keeps steering after an upgrade pick', async ({ pa
   await page.clock.runFor(400);
   const [x2, y2] = await camera();
   expect(Math.hypot(x2 - x, y2 - y)).toBeGreaterThan(40);
+});
+
+/** R must ask, a second R must not confirm, cancel keeps the run and confirm restarts it. */
+const expectRestartPrompt = async (
+  page: Page,
+  opts: { title: string; confirm: string; progress: string; later: string; first: string }
+): Promise<void> => {
+  const prompt = page.getByRole('heading', { name: opts.title });
+  const progress = page.locator(opts.progress);
+
+  await page.keyboard.press('r');
+  await page.keyboard.press('r');
+  await expect(prompt).toHaveCount(1);
+  await expect(progress).toContainText(opts.later);
+  await page.getByRole('button', { name: 'Keep Playing' }).click();
+  await expect(prompt).toBeHidden();
+  await expect(progress).toContainText(opts.later);
+
+  await page.keyboard.press('r');
+  await page.getByRole('button', { name: opts.confirm }).click();
+  await expect(prompt).toBeHidden();
+  await expect(progress).toContainText(opts.first);
+
+  // Back at the start there is nothing to lose, so R restarts without asking
+  await page.keyboard.press('r');
+  await expect(prompt).toBeHidden();
+};
+
+test('Vector Putt: R asks once a hole is done', async ({ page }) => {
+  await page.clock.install();
+  await openGame(page, 'Vector Putt');
+  const tag = page.locator('.vp-hud-hole-tag');
+  const first = (await tag.textContent())!;
+  const box = (await page.locator('.stage-container canvas').first().boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+
+  // Weak shots: the stroke limit moves play on to hole 2 even if none goes in
+  for (let i = 0; i < 12 && (await tag.textContent()) === first; i++) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 40, { steps: 3 });
+    await page.mouse.up();
+    await page.clock.runFor(4000);
+  }
+  await expect(tag).not.toHaveText(first);
+
+  await expectRestartPrompt(page, {
+    title: 'Restart the round?',
+    confirm: 'Restart Round',
+    progress: '.vp-hud-hole-tag',
+    later: (await tag.textContent())!,
+    first,
+  });
+});
+
+test('Gravity Flip: R asks after chamber 1, and the timer waits', async ({ page }) => {
+  await page.clock.install();
+  await openGame(page, 'Gravity Flip');
+  const tag = page.locator('.gf-hud-tag');
+
+  await page.keyboard.down('d');
+  // Run to the first block, flip over it, run to the second, flip under it to the exit
+  await page.clock.runFor(1500);
+  await page.keyboard.press('Space');
+  await page.clock.runFor(1500);
+  await page.keyboard.press('Space');
+  for (let i = 0; i < 20 && (await tag.textContent()) !== 'CH 02/12'; i++) {
+    await page.clock.runFor(100);
+  }
+  await page.keyboard.up('d');
+  await expect(tag).toHaveText('CH 02/12');
+
+  await page.keyboard.press('r');
+  const header = page.locator('.stage-header, header').first();
+  const before = await header.innerText();
+  await page.clock.runFor(3000);
+  expect(await header.innerText()).toBe(before);
+  await page.getByRole('button', { name: 'Keep Playing' }).click();
+  await page.clock.runFor(500);
+  expect(await header.innerText()).not.toBe(before);
+
+  await expectRestartPrompt(page, {
+    title: 'Restart the run?',
+    confirm: 'Restart Run',
+    progress: '.gf-hud-tag',
+    later: 'CH 02/12',
+    first: 'CH 01/12',
+  });
 });

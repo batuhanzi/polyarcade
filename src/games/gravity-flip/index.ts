@@ -1,3 +1,4 @@
+import { openConfirm } from '../../core/confirm';
 import './style.css';
 import { createHiDPICanvas, drawLabel } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
@@ -231,7 +232,7 @@ export function createGame(ctx: GameContext): GameInstance {
     btn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      if (!shellPaused && phase === 'playing') keysDown.add(code);
+      if (!shellPaused && !closeConfirm && phase === 'playing') keysDown.add(code);
     });
     btn.addEventListener('pointerup', release);
     btn.addEventListener('pointercancel', release);
@@ -425,6 +426,34 @@ export function createGame(ctx: GameContext): GameInstance {
     showFinishScorecard(finalTime, isNewBest);
   }
 
+  /** Closes the open restart prompt; the run and its timer are frozen while this is set */
+  let closeConfirm: (() => void) | null = null;
+
+  function requestRestart(): void {
+    if (closeConfirm) return;
+    if (chamberIdx === 0 || phase === 'finished') {
+      resetFullRun();
+      return;
+    }
+    keysDown.clear();
+    pendingFlipPress = false;
+    closeConfirm = openConfirm(ctx.container, {
+      title: 'Restart the run?',
+      message: `You will go back to chamber 1 and lose this run (chamber ${chamberIdx + 1} of ${CHAMBERS.length}, ${runTime.toFixed(1)}s).`,
+      cancelLabel: 'Keep Playing',
+      confirmLabel: 'Restart Run',
+      onCancel: () => {
+        closeConfirm = null;
+        ctx.audio.playClick();
+      },
+      onConfirm: () => {
+        closeConfirm = null;
+        ctx.audio.playClick();
+        resetFullRun();
+      },
+    });
+  }
+
   function resetFullRun(): void {
     phase = 'playing';
     finishOverlay.hidden = true;
@@ -456,7 +485,7 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    if (destroyed || shellPaused) return;
+    if (destroyed || shellPaused || closeConfirm) return;
 
     if (phase === 'finished') {
       if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
@@ -500,7 +529,7 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function onCanvasPointerDown(e: PointerEvent): void {
-    if (destroyed || shellPaused || phase !== 'playing') return;
+    if (destroyed || shellPaused || closeConfirm || phase !== 'playing') return;
     if (e.button !== 0) return;
     pendingFlipPress = true;
   }
@@ -1290,7 +1319,7 @@ export function createGame(ctx: GameContext): GameInstance {
   loadChamber(0);
 
   const loop = createGameLoop((dt) => {
-    if (destroyed || shellPaused) return;
+    if (destroyed || shellPaused || closeConfirm) return;
     update(dt);
     render();
   });
@@ -1313,7 +1342,7 @@ export function createGame(ctx: GameContext): GameInstance {
     },
     restart() {
       if (destroyed) return;
-      resetFullRun();
+      requestRestart();
       if (!shellPaused && !loop.isRunning()) {
         loop.start();
       }
@@ -1340,6 +1369,7 @@ export function createGame(ctx: GameContext): GameInstance {
       hintEl.remove();
       touchPad.remove();
       finishOverlay.remove();
+      closeConfirm?.();
       surface.destroy();
     },
   };

@@ -46,6 +46,8 @@ export interface PrestigePreview {
   currentMult: number;
   nextMult: number;
   gainMult: number;
+  /** Earning more this run will not raise the gain any further */
+  atMaxGain: boolean;
   progress: number;
 }
 
@@ -69,6 +71,8 @@ export const MAX_OFFLINE_SECONDS = 28800; // 8 hours
 export const MAX_UPGRADE_LEVEL = 25;
 export const STARTING_CURRENCY = 15;
 export const PRESTIGE_BASE_THRESHOLD = 500;
+/** Most the multiplier can grow per prestige, reached at 9× the threshold */
+export const PRESTIGE_MAX_GAIN = 3;
 
 export const NODE_META: Record<
   NodeType,
@@ -208,7 +212,10 @@ export function getPrestigePreview(
   const threshold = getPrestigeThreshold(prestigeCount);
   const canPrestige = safeEarned >= threshold;
   const ratio = threshold > 0 ? safeEarned / threshold : 0;
-  const rawGain = canPrestige ? Math.max(1, Math.floor(Math.sqrt(ratio) * 10) / 10) : 1;
+  // Uncapped, one long wait earned a multiplier that made every later threshold trivial
+  const rawGain = canPrestige
+    ? Math.min(PRESTIGE_MAX_GAIN, Math.max(1, Math.floor(Math.sqrt(ratio) * 10) / 10))
+    : 1;
   const nextMult = Number((safeMult + rawGain).toFixed(1));
   return {
     canPrestige,
@@ -216,6 +223,7 @@ export function getPrestigePreview(
     currentMult: safeMult,
     nextMult,
     gainMult: rawGain,
+    atMaxGain: rawGain >= PRESTIGE_MAX_GAIN,
     progress: Math.min(1, ratio),
   };
 }

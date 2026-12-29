@@ -9,6 +9,7 @@ import {
   createStarterGraph,
   getNodeCost,
   getNodeRefund,
+  PRESTIGE_MAX_GAIN,
   getPrestigePreview,
   sanitizeSaveState,
   validateAddEdge,
@@ -296,6 +297,17 @@ describe('Node Flow — Refunds, Prestige & Save Sanitization', () => {
     const overshoot = getPrestigePreview(2000, 0, 1);
     expect(overshoot.canPrestige).toBe(true);
     expect(overshoot.nextMult).toBe(3.0);
+    expect(overshoot.atMaxGain).toBe(false);
+  });
+
+  it('limits how much one prestige can add, without touching an existing multiplier', () => {
+    const huge = getPrestigePreview(5_000_000, 0, 1);
+    expect(huge.gainMult).toBe(PRESTIGE_MAX_GAIN);
+    expect(huge.atMaxGain).toBe(true);
+    expect(getPrestigePreview(500 * 9, 0, 1).gainMult).toBe(PRESTIGE_MAX_GAIN);
+
+    // A multiplier earned before the limit existed is kept and still grows
+    expect(getPrestigePreview(5_000_000, 1, 101).nextMult).toBe(101 + PRESTIGE_MAX_GAIN);
   });
 
   it('strips cyclic edges when sanitizing corrupted save payloads', () => {
