@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_OFFLINE_SECONDS,
   MAX_VISIBLE_DRONES,
+  SECTOR_COST_GROWTH,
+  SECTOR_INCOME_GROWTH,
+  STATE_VERSION,
   computeCometReward,
   computeFleetMetrics,
   computeOfflineGain,
@@ -102,6 +105,23 @@ describe('Orbit Miner — Economy, Upgrades, Prestige & Offline Engine', () => {
       expect(state.upgrades.beamPower).toBe(1);
       expect(state.crystals).toBe(5);
       expect(state.peakRate).toBeGreaterThan(0);
+    });
+
+    it('raises prices with the sector, for the shown price and the purchase alike', () => {
+      const state = createInitialSaveState(1000);
+      state.sector = 3;
+      const cost = getUpgradeCost('beamPower', 0, 3);
+      expect(cost).toBe(Math.floor(getUpgradeCost('beamPower', 0) * SECTOR_COST_GROWTH ** 2));
+      state.crystals = cost - 1;
+      expect(purchaseUpgrade(state, 'beamPower')).toBe(false);
+      state.crystals = cost;
+      expect(purchaseUpgrade(state, 'beamPower')).toBe(true);
+      expect(SECTOR_COST_GROWTH).toBeLessThanOrEqual(SECTOR_INCOME_GROWTH);
+    });
+
+    it('starts over from a save made before the rebalance', () => {
+      const old = { ...createInitialSaveState(1), version: 1, crystals: 1e12, sector: 40 };
+      expect(sanitizeSaveState(old, 5000)).toEqual(createInitialSaveState(5000));
     });
 
     it('improves comet frequency and reward with Comet Scanner upgrades', () => {
@@ -209,6 +229,7 @@ describe('Orbit Miner — Economy, Upgrades, Prestige & Offline Engine', () => {
     it('sanitizes corrupted save payloads safely', () => {
       const sanitized = sanitizeSaveState(
         {
+          version: STATE_VERSION,
           crystals: Number.NaN,
           sector: -3,
           upgrades: { drones: 0, beamPower: -2, thrusterSpeed: Number.POSITIVE_INFINITY },

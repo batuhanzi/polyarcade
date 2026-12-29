@@ -235,7 +235,7 @@ export function createGame(ctx: GameContext): GameInstance {
   prestigeInfo.className = 'ml-prestige-info';
   const prestigePreviewEl = document.createElement('div');
   prestigePreviewEl.className = 'ml-prestige-preview';
-  prestigePreviewEl.textContent = 'Next Artifact at 25.0K run energy';
+  prestigePreviewEl.textContent = '';
   const prestigeTrack = document.createElement('div');
   prestigeTrack.className = 'ml-progress-track';
   const prestigeFill = document.createElement('div');

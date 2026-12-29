@@ -44,6 +44,8 @@ Each game exports `createGame(ctx): GameInstance`.
 
 **Idle games:** locked time is credited on resume (or next open), capped at 8 hours. A manual pause earns nothing. While away, `savedAtMs` must stay at the moment of locking so closing the tab does not lose the time.
 
+Their `__tests__/pacing.test.ts` plays the economy and checks that the first reset takes about 10 minutes and every later one longer. Run it after any price or bonus change. A change that makes old progress worthless needs a new `STATE_VERSION` in the engine and a new tag in `storage.resetGamesOnce` (`main.ts`), which clears saves and bests. Ask the owner first.
+
 ## Cover invariants: do not break
 
 1. The tab title is always `CalcDesk — Online Calculator & Unit Tools`. No game or portal titles, no URL hashes. `#arcade-layer` has no children until the first unlock.

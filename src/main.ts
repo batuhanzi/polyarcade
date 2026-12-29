@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { audio } from './core/audio';
 import { getGameById } from './core/registry';
+import { storage } from './core/storage';
 import './core/theme';
 import { mountCalculator } from './ui/calculator';
 import { renderPortal } from './ui/portal';
@@ -148,6 +149,8 @@ function unlock(): void {
 
   if (!arcadeMounted) {
     arcadeMounted = true;
+    // The idle games were rebalanced in December 2026; older progress and bests do not fit
+    storage.resetGamesOnce('idle-balance-2', ['node-flow', 'micro-ledger', 'orbit-miner']);
     renderRoute();
   } else {
     activeStageHandle?.syncViewport();

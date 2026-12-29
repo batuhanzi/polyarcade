@@ -20,7 +20,7 @@ export interface MinerUpgrades {
 }
 
 export interface OrbitMinerSaveState {
-  version: 1;
+  version: typeof STATE_VERSION;
   crystals: number;
   sectorCrystalsEarned: number;
   totalCrystalsEarned: number;
@@ -63,6 +63,8 @@ export interface FleetMetrics {
   totalRate: number;
 }
 
+/** Saves of another version are dropped: version 1 numbers do not fit the current prices */
+export const STATE_VERSION = 2;
 export const MAX_VISIBLE_DRONES = 16;
 export const MAX_OFFLINE_SECONDS = 28800; // 8 hours strict cap
 export const MIN_OFFLINE_TOAST_SECONDS = 10;
@@ -78,12 +80,21 @@ export const UPGRADE_BASE_COSTS: Readonly<Record<UpgradeKey, number>> = {
 };
 
 export const UPGRADE_COST_GROWTH: Readonly<Record<UpgradeKey, number>> = {
-  drones: 1.42,
-  beamPower: 1.48,
-  thrusterSpeed: 1.5,
-  cargoBay: 1.52,
+  drones: 1.55,
+  beamPower: 1.6,
+  thrusterSpeed: 1.6,
+  cargoBay: 1.62,
   cometScanner: 1.58,
 };
+
+/**
+ * Pacing. Prices rise with the sector, a little less than income does, so each sector starts
+ * faster but its much larger goal takes longer. __tests__/pacing.test.ts holds the timings.
+ */
+export const SECTOR_INCOME_GROWTH = 2.2;
+export const SECTOR_COST_GROWTH = 2.2;
+export const SECTOR_GOAL_BASE = 300_000;
+export const SECTOR_GOAL_GROWTH = 5;
 
 const COMPACT_TIERS: readonly [number, string][] = [
   [1e18, 'Qi'],
@@ -107,7 +118,7 @@ export function createInitialUpgrades(): MinerUpgrades {
 export function createInitialSaveState(nowMs: number = Date.now()): OrbitMinerSaveState {
   const safeNow = Number.isFinite(nowMs) && nowMs > 0 ? nowMs : 0;
   return {
-    version: 1,
+    version: STATE_VERSION,
     crystals: 0,
     sectorCrystalsEarned: 0,
     totalCrystalsEarned: 0,
@@ -135,6 +146,7 @@ export function sanitizeSaveState(
 ): OrbitMinerSaveState {
   const fresh = createInitialSaveState(nowMs);
   if (!raw || typeof raw !== 'object') return fresh;
+  if ((raw as { version?: unknown }).version !== STATE_VERSION) return fresh;
 
   const r = raw as Partial<OrbitMinerSaveState>;
   const rawUp = (r.upgrades && typeof r.upgrades === 'object'
@@ -142,7 +154,7 @@ export function sanitizeSaveState(
     : {}) as Partial<MinerUpgrades>;
 
   const state: OrbitMinerSaveState = {
-    version: 1,
+    version: STATE_VERSION,
     crystals: safeNonNeg(r.crystals, 0),
     sectorCrystalsEarned: safeNonNeg(r.sectorCrystalsEarned, 0),
     totalCrystalsEarned: safeNonNeg(r.totalCrystalsEarned, 0),
@@ -170,9 +182,9 @@ export function sanitizeSaveState(
  * Cost to buy the next level of an upgrade.
  * Note: `drones` starts at level 1 (so buying drone #2 uses exponent 0).
  */
-export function getUpgradeCost(key: UpgradeKey, currentLevel: number): number {
-  if (!Number.isFinite(currentLevel)) return UPGRADE_BASE_COSTS[key];
-  const base = UPGRADE_BASE_COSTS[key];
+export function getUpgradeCost(key: UpgradeKey, currentLevel: number, sector = 1): number {
+  const base = UPGRADE_BASE_COSTS[key] * Math.pow(SECTOR_COST_GROWTH, safeInt(sector, 1, 1) - 1);
+  if (!Number.isFinite(currentLevel)) return base;
   const growth = UPGRADE_COST_GROWTH[key];
   const exp = key === 'drones' ? Math.max(0, Math.floor(currentLevel) - 1) : Math.max(0, Math.floor(currentLevel));
   const raw = base * Math.pow(growth, exp);
@@ -198,39 +210,39 @@ export function getFleetTierMultiplier(droneCount: number): number {
 
 export function getBeamPower(level: number): number {
   const lv = safeInt(level, 0, 0);
-  return 2.5 * Math.pow(1.38, lv);
+  return 2.5 * Math.pow(1.24, lv);
 }
 
 export function getFlightSpeed(level: number): number {
   const lv = safeInt(level, 0, 0);
-  return 135 * Math.pow(1.16, lv);
+  return 135 * Math.pow(1.12, lv);
 }
 
 export function getCargoCapacity(level: number): number {
   const lv = safeInt(level, 0, 0);
-  return 8 * Math.pow(1.45, lv);
+  return 8 * Math.pow(1.24, lv);
 }
 
 export function getCometSpawnInterval(level: number): number {
   const lv = safeInt(level, 0, 0);
-  return Math.max(5.5, 18 * Math.pow(0.88, lv));
+  return Math.max(8, 18 * Math.pow(0.88, lv));
 }
 
 export function getCometValueMultiplier(level: number): number {
   const lv = safeInt(level, 0, 0);
-  return 1 + 0.45 * lv;
+  return 1 + 0.12 * lv;
 }
 
 /** Permanent sector prestige multiplier: Sector 1 = 1x, Sector 2 = 2.2x, Sector 3 = 4.84x... */
 export function getSectorMultiplier(sector: number): number {
   const s = safeInt(sector, 1, 1);
-  return Math.pow(2.2, s - 1);
+  return Math.pow(SECTOR_INCOME_GROWTH, s - 1);
 }
 
 /** Crystals required in the current sector to unlock Sector Jump */
 export function getSectorJumpThreshold(sector: number): number {
   const s = safeInt(sector, 1, 1);
-  const raw = 400 * Math.pow(4.5, s - 1);
+  const raw = SECTOR_GOAL_BASE * Math.pow(SECTOR_GOAL_GROWTH, s - 1);
   if (!Number.isFinite(raw)) return Number.MAX_SAFE_INTEGER;
   return Math.floor(raw);
 }
@@ -284,7 +296,7 @@ export function computeSteadyStateRate(state: OrbitMinerSaveState): number {
 export function computeCometReward(state: OrbitMinerSaveState): number {
   const rate = computeSteadyStateRate(state);
   const scannerMult = getCometValueMultiplier(state.upgrades.cometScanner);
-  const base = Math.max(12 * getSectorMultiplier(state.sector), rate * 14);
+  const base = Math.max(12 * getSectorMultiplier(state.sector), rate * 3);
   const reward = base * scannerMult;
   return Number.isFinite(reward) && reward > 0 ? Math.round(reward) : 12;
 }
@@ -351,7 +363,7 @@ export function getSectorJumpPreview(state: OrbitMinerSaveState): SectorJumpPrev
  * Attempts to buy 1 level of `key`. Mutates `state` in place and returns true if purchased.
  */
 export function purchaseUpgrade(state: OrbitMinerSaveState, key: UpgradeKey): boolean {
-  const cost = getUpgradeCost(key, state.upgrades[key]);
+  const cost = getUpgradeCost(key, state.upgrades[key], state.sector);
   if (!Number.isFinite(cost) || state.crystals < cost) return false;
   state.crystals = Math.max(0, state.crystals - cost);
   state.upgrades[key] += 1;

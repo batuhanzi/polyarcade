@@ -52,7 +52,7 @@ export interface PrestigePreview {
 }
 
 export interface NodeFlowSaveState {
-  version: 1;
+  version: typeof STATE_VERSION;
   graph: FactoryGraph;
   currency: number;
   runEarned: number;
@@ -70,9 +70,16 @@ export const MAX_HOP_DEPTH = 16;
 export const MAX_OFFLINE_SECONDS = 28800; // 8 hours
 export const MAX_UPGRADE_LEVEL = 25;
 export const STARTING_CURRENCY = 15;
-export const PRESTIGE_BASE_THRESHOLD = 500;
+/** Saves of another version are dropped: version 1 numbers do not fit the current prices */
+export const STATE_VERSION = 2;
+/** Pacing. __tests__/pacing.test.ts holds the timings. */
+export const PRESTIGE_BASE_THRESHOLD = 120_000;
+/** How fast that goal grows with the multiplier. Above 1 every run takes longer than the last. */
+export const PRESTIGE_GOAL_POWER = 10;
+/** Growth of the multiplier for a prestige right at the threshold */
+export const PRESTIGE_MIN_GAIN = 0.5;
 /** Most the multiplier can grow per prestige, reached at 9× the threshold */
-export const PRESTIGE_MAX_GAIN = 3;
+export const PRESTIGE_MAX_GAIN = 1.5;
 
 export const NODE_META: Record<
   NodeType,
@@ -103,7 +110,7 @@ export const NODE_META: Record<
     shortLabel: 'SPL',
     maxOutputs: 2,
     acceptsInput: true,
-    description: 'Forwards input to up to 2 outputs',
+    description: 'Copies its input to 2 outputs',
   },
   sink: {
     label: 'Core Sink',
@@ -139,13 +146,13 @@ export function getNodeCost(type: NodeType, currentCountOfType: number): number 
   const n = Math.max(0, Math.floor(currentCountOfType));
   switch (type) {
     case 'generator':
-      return n === 0 ? 0 : Math.round(25 * Math.pow(1.65, n - 1));
+      return n === 0 ? 0 : Math.round(100 * Math.pow(3, n - 1));
     case 'sink':
       return n === 0 ? 0 : Math.round(40 * Math.pow(1.75, n - 1));
     case 'amplifier':
-      return Math.round(12 * Math.pow(1.52, n));
+      return Math.round(12 * Math.pow(12, n));
     case 'splitter':
-      return Math.round(20 * Math.pow(1.58, n));
+      return Math.round(1200 * Math.pow(24, n));
   }
 }
 
@@ -177,45 +184,48 @@ export function getUpgradeCost(key: UpgradeKey, level: number): number {
   const lv = Math.max(0, Math.floor(level));
   switch (key) {
     case 'pulseSpeed':
-      return Math.round(30 * Math.pow(1.85, lv));
+      return Math.round(110 * Math.pow(2.8, lv));
     case 'ampBoost':
-      return Math.round(45 * Math.pow(2.0, lv));
+      return Math.round(3000 * Math.pow(6, lv));
     case 'genOverclock':
-      return Math.round(35 * Math.pow(1.9, lv));
+      return Math.round(40 * Math.pow(2.8, lv));
   }
 }
 
 export function getPulseSpeedMultiplier(upgrades: UpgradeState): number {
-  return 1 + Math.max(0, upgrades.pulseSpeed) * 0.25;
+  return 1 + Math.max(0, upgrades.pulseSpeed) * 0.2;
 }
 
 export function getAmplifierMultiplier(upgrades: UpgradeState): number {
-  return 2 + Math.max(0, upgrades.ampBoost) * 0.5;
+  return 2 + Math.max(0, upgrades.ampBoost) * 0.1;
 }
 
 export function getGeneratorBaseOutput(upgrades: UpgradeState): number {
-  return 1 + Math.max(0, upgrades.genOverclock) * 0.5;
+  return 1 + Math.max(0, upgrades.genOverclock) * 0.2;
 }
 
-export function getPrestigeThreshold(prestigeCount: number): number {
-  const c = Math.max(0, Math.floor(prestigeCount));
-  return Math.round(PRESTIGE_BASE_THRESHOLD * Math.pow(3.5, c));
+/** Pulses one run must earn. Follows the multiplier, so a big prestige also raises the next goal. */
+export function getPrestigeThreshold(prestigeMult: number): number {
+  const mult = Number.isFinite(prestigeMult) ? Math.max(1, prestigeMult) : 1;
+  return Math.round(PRESTIGE_BASE_THRESHOLD * Math.pow(mult, PRESTIGE_GOAL_POWER));
 }
 
 export function getPrestigePreview(
   runEarned: number,
-  prestigeCount: number,
   prestigeMult: number
 ): PrestigePreview {
   const safeEarned = Number.isFinite(runEarned) ? Math.max(0, runEarned) : 0;
   const safeMult = Number.isFinite(prestigeMult) ? Math.max(1, prestigeMult) : 1;
-  const threshold = getPrestigeThreshold(prestigeCount);
+  const threshold = getPrestigeThreshold(safeMult);
   const canPrestige = safeEarned >= threshold;
   const ratio = threshold > 0 ? safeEarned / threshold : 0;
   // Uncapped, one long wait earned a multiplier that made every later threshold trivial
   const rawGain = canPrestige
-    ? Math.min(PRESTIGE_MAX_GAIN, Math.max(1, Math.floor(Math.sqrt(ratio) * 10) / 10))
-    : 1;
+    ? Math.min(
+        PRESTIGE_MAX_GAIN,
+        Math.max(PRESTIGE_MIN_GAIN, Math.floor(Math.sqrt(ratio) * PRESTIGE_MIN_GAIN * 10) / 10)
+      )
+    : PRESTIGE_MIN_GAIN;
   const nextMult = Number((safeMult + rawGain).toFixed(1));
   return {
     canPrestige,
@@ -311,6 +321,31 @@ export function wouldExceedHopLimit(graph: FactoryGraph, fromId: string, toId: s
     new Map()
   );
   return upstream + 1 + downstream > MAX_HOP_DEPTH;
+}
+
+/**
+ * Puts a new Amplifier or Splitter into the wire it was placed on, so A -> B becomes
+ * A -> node -> B. Changes nothing and returns false if that route would get too long.
+ */
+export function insertIntoWire(
+  graph: FactoryGraph,
+  nodeId: string,
+  edgeId: string,
+  newEdgeId: string
+): boolean {
+  const edge = graph.edges.find((e) => e.id === edgeId);
+  const node = graph.nodes.find((n) => n.id === nodeId);
+  if (!edge || !node) return false;
+  const { acceptsInput, maxOutputs } = NODE_META[node.type];
+  if (!acceptsInput || maxOutputs === 0) return false;
+
+  const edges = [
+    ...graph.edges.filter((e) => e !== edge),
+    { id: edge.id, from: edge.from, to: nodeId },
+  ];
+  if (wouldExceedHopLimit({ nodes: graph.nodes, edges }, nodeId, edge.to)) return false;
+  graph.edges = [...edges, { id: newEdgeId, from: nodeId, to: edge.to }];
+  return true;
 }
 
 export type AddEdgeRejection =
@@ -578,7 +613,7 @@ export function createStarterGraph(): FactoryGraph {
 
 export function createInitialSaveState(nowMs: number): NodeFlowSaveState {
   return {
-    version: 1,
+    version: STATE_VERSION,
     graph: createStarterGraph(),
     currency: STARTING_CURRENCY,
     runEarned: 0,
@@ -603,7 +638,7 @@ export function sanitizeSaveState(
     return { state: createInitialSaveState(nowMs), wasFresh: true };
   }
   const obj = raw as Partial<NodeFlowSaveState>;
-  if (!obj.graph || !Array.isArray(obj.graph.nodes) || !Array.isArray(obj.graph.edges)) {
+  if (obj.version !== STATE_VERSION || !obj.graph || !Array.isArray(obj.graph.nodes) || !Array.isArray(obj.graph.edges)) {
     return { state: createInitialSaveState(nowMs), wasFresh: true };
   }
 
@@ -652,7 +687,7 @@ export function sanitizeSaveState(
   return {
     wasFresh: false,
     state: {
-      version: 1,
+      version: STATE_VERSION,
       graph,
       currency: clampNum(obj.currency, STARTING_CURRENCY, 0),
       runEarned: clampNum(obj.runEarned, 0, 0),

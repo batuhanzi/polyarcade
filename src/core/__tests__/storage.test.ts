@@ -169,4 +169,22 @@ describe('StorageManager', () => {
       totalGames: 4,
     });
   });
+
+  it('resets chosen games once per browser and leaves the others alone', () => {
+    const store = new StorageManager(new MemoryStorage());
+    for (const id of ['node-flow', 'chess']) {
+      store.saveState(id, { a: 1 });
+      store.submitBest(id, 7);
+    }
+    store.resetGamesOnce('test', ['node-flow']);
+    expect(store.getBest('node-flow')).toBeNull();
+    expect(store.loadState('node-flow', null)).toBeNull();
+    expect(store.getBest('chess')).toBe(7);
+    expect(store.loadState('chess', null)).toEqual({ a: 1 });
+
+    // New progress survives the next visit
+    store.submitBest('node-flow', 3);
+    store.resetGamesOnce('test', ['node-flow']);
+    expect(store.getBest('node-flow')).toBe(3);
+  });
 });
