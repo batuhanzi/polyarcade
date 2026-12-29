@@ -184,3 +184,33 @@
     padding: 5px 11px;
   }
 }
+
+/* A finger has no Z key */
+@media (pointer: coarse) {
+  .hs-undo-btn {
+    min-height: 40px;
+  }
+
+  .hs-undo-btn .arcade-kbd {
+    display: none;
+  }
+}
+
+/* Phone on its side: the hint stands in the corner, clear of the board */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .hs-hud-top {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    align-items: flex-start;
+  }
+
+  .hs-hint {
+    left: 8px;
+    bottom: 8px;
+    transform: none;
+    max-width: 170px;
+    white-space: normal;
+    border-radius: 12px;
+  }
+}

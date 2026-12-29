@@ -1,4 +1,5 @@
 import './style.css';
+import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   PYRAMID_CARD_COUNT,
@@ -118,15 +119,17 @@ interface LayoutMetrics {
 }
 
 function computeLayout(stageW: number, stageH: number): LayoutMetrics {
+  const sideways = isSidewaysPhone();
   const safeH = Math.max(420, stageH);
   const safeW = Math.max(360, stageW);
 
-  let cardH = clamp(safeH * 0.145, 68, 98);
+  // Sideways, the panels stand beside the pyramid, so it can use the full height (4 cards tall)
+  let cardH = sideways ? clamp((stageH - 20) / 4, 50, 98) : clamp(safeH * 0.145, 68, 98);
   let rowStep = cardH * 0.5;
   let cardW = cardH * 0.74;
   let cardGap = Math.max(8, Math.round(cardW * 0.15));
 
-  const maxPyramidW = safeW - 36;
+  const maxPyramidW = safeW - (sideways ? 320 : 36);
   const rawPyramidW = 7 * cardW + 6 * cardGap;
   if (rawPyramidW > maxPyramidW && maxPyramidW > 240) {
     const scale = maxPyramidW / rawPyramidW;
@@ -177,7 +180,7 @@ export function createGame(ctx: GameContext): GameInstance {
         <span class="pp-streak-badge" data-el="streak" hidden>×2 Streak!</span>
       </div>
       <div class="pp-onboard-hint" data-el="onboard">
-        Pair exposed cards summing to 10 · Click any 10 to auto-clear
+        Pair exposed cards summing to 10 · ${isTouch() ? 'Tap' : 'Click'} any 10 to auto-clear
       </div>
     </div>
 

@@ -377,4 +377,16 @@ describe('Prism Breaker — grazes and waiting power-ups', () => {
     for (let i = 0; i < 30; i++) stepGame(state, 1 / 60);
     expect(state.powerUps.wide).toBeCloseTo(9.5, 1);
   });
+
+  it('gives upright screens a taller arena with the same bricks', () => {
+    const wide = createInitialState(1);
+    const tall = createInitialState(1, true);
+    expect(tall.arenaHeight).toBeGreaterThan(tall.arenaWidth);
+    expect(tall.bricks.map((b) => [b.row, b.col, b.hp])).toEqual(
+      wide.bricks.map((b) => [b.row, b.col, b.hp])
+    );
+    for (const b of tall.bricks) expect(b.x + b.w).toBeLessThan(tall.arenaWidth);
+    expect(tall.paddle.y).toBeLessThan(tall.arenaHeight);
+    expect(tall.arenaHeight - tall.paddle.y).toBe(wide.arenaHeight - wide.paddle.y);
+  });
 });

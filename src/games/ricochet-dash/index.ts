@@ -298,7 +298,7 @@ export function createGame(ctx: GameContext): GameInstance {
   playAgainBtn.textContent = 'Play Again';
 
   const keyHint = document.createElement('div');
-  keyHint.className = 'rd-key-hint';
+  keyHint.className = 'rd-key-hint key-hint';
   const kbdSpace = document.createElement('kbd');
   kbdSpace.className = 'arcade-kbd';
   kbdSpace.textContent = 'Space';

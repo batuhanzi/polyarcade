@@ -292,6 +292,7 @@ for (const title of ['Hex Shift', 'Tile Tactics', 'Micro Ledger', 'Orbit Miner']
 test('the controls card stays on screen on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 });
   await openGame(page, 'Circuit Pulse');
+  await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Show controls' }).click();
   const card = page.getByRole('dialog', { name: 'Circuit Pulse controls' });
   await expect(card).toBeVisible();

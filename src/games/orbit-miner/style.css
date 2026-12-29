@@ -368,3 +368,61 @@
     justify-content: space-between;
   }
 }
+
+/* Phone on its side: status stands left of the field, upgrades right */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .om-dock-top {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    top: 8px;
+    left: 8px;
+    right: auto;
+    width: 176px;
+    gap: 6px;
+  }
+
+  .om-status-pill {
+    order: -1;
+    justify-content: space-between;
+  }
+
+  /* The header already shows the rate */
+  .om-status-pill .om-divider,
+  .om-status-pill .om-stat-block:last-child {
+    display: none;
+  }
+
+  .om-tier-badge {
+    white-space: nowrap;
+  }
+
+  .om-sector-pill {
+    flex-wrap: wrap;
+  }
+
+  .om-dock-bottom {
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    left: auto;
+    align-items: center;
+  }
+
+  .om-upgrade-dock {
+    flex-flow: column nowrap;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .om-upg-btn {
+    min-height: 40px;
+    padding: 3px 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .om-root .arcade-toast {
+    bottom: 160px;
+  }
+}

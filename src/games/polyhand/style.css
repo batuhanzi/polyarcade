@@ -1513,7 +1513,18 @@
     flex: 1 0 auto;
   }
 
+  .ph-card:not(.ph-is-stage) > .ph-card-foot,
+  .ph-sort-label,
+  .ph-sel-info > span,
+  .ph-engine-head > .ph-rank-meta,
   .ph-mods-hint,
+  .ph-mods-head,
+  .ph-mod-sell,
+  .ph-idle-rail,
+  .ph-synergy-strip,
+  .ph-target-label,
+  .ph-panel:not(:has(.ph-is-filled)) > .ph-mods-grid,
+  .ph-top > .ph-panel:nth-child(2):not(:has(.ph-is-filled)),
   .ph-actions .arcade-kbd,
   .ph-card-key,
   .ph-idle-keys {
@@ -1583,7 +1594,7 @@
 
   .ph-card:not(.ph-is-stage) {
     width: 100%;
-    height: 90px;
+    height: 74px;
     padding: 5px 6px;
   }
 
@@ -1595,5 +1606,252 @@
   .ph-card.ph-is-stage .ph-card-center svg {
     width: 32px;
     height: 32px;
+  }
+}
+
+@media (max-width: 640px), (max-height: 480px) {
+  .ph-mod-slot.ph-is-filled {
+    cursor: pointer;
+  }
+}
+
+/* Phone on its side: round and score left; modifiers, buttons and hand right */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .ph-root {
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 6px 10px;
+    padding: 6px 10px;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+
+  .ph-top {
+    display: contents;
+  }
+
+  .ph-top > .ph-panel:first-child {
+    grid-area: 1 / 1 / 3 / 2;
+    align-self: start;
+  }
+
+  .ph-top > .ph-panel:nth-child(2) {
+    grid-area: 1 / 2;
+    padding: 5px 8px;
+  }
+
+  .ph-arena {
+    grid-area: 3 / 1;
+    justify-content: flex-start;
+  }
+
+  .ph-dock {
+    grid-area: 2 / 2 / 4 / 3;
+  }
+
+  .ph-mods-head,
+  .ph-mod-sell,
+  .ph-idle-rail,
+  .ph-synergy-strip,
+  .ph-target-label,
+  .ph-sort-label,
+  .ph-card-key,
+  .ph-engine-head > .ph-rank-meta,
+  .ph-toolbar .arcade-kbd {
+    display: none;
+  }
+
+  .ph-round-badge {
+    padding: 3px 7px;
+  }
+
+  .ph-mod-slot {
+    min-height: 44px;
+    padding: 3px 6px;
+  }
+
+  .ph-engine {
+    padding: 8px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+
+  .ph-rank-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ph-rank-badge {
+    padding: 3px 8px;
+    font-size: 0.68rem;
+  }
+
+  .ph-eq-row {
+    gap: 4px;
+  }
+
+  .ph-counter-box,
+  .ph-counter-box.ph-box-total {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 2px;
+  }
+
+  .ph-counter-label {
+    font-size: 0.56rem;
+    letter-spacing: 0;
+  }
+
+  .ph-stats-row {
+    gap: 4px;
+    font-size: 0.7rem;
+  }
+
+  .ph-stat-dot,
+  .ph-ranks-btn svg,
+  .ph-sel-info > span {
+    display: none;
+  }
+
+  .ph-ranks-btn {
+    padding: 6px 8px;
+  }
+
+  .ph-ranks-btn span {
+    font-size: 0;
+  }
+
+  .ph-ranks-btn span::after {
+    content: 'Ranks';
+    font-size: 0.74rem;
+  }
+
+  .ph-counter-val {
+    font-size: 1.05rem;
+  }
+
+  .ph-toolbar {
+    gap: 6px;
+    padding: 4px 8px;
+  }
+
+  .ph-toolbar button {
+    min-height: 38px;
+  }
+
+  .ph-hand {
+    gap: 5px;
+    padding: 14px 0 20px;
+  }
+
+  .ph-card-slot {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .ph-card:not(.ph-is-stage) {
+    width: 100%;
+    height: 104px;
+    padding: 5px;
+  }
+
+  .ph-card.ph-is-selected {
+    transform: translateY(-9px);
+  }
+
+  .ph-card-center svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .ph-scoring-pill {
+    padding: 2px 5px;
+    font-size: 0.55rem;
+  }
+
+  .ph-score-stage {
+    gap: 4px;
+    width: 100%;
+    min-height: 0;
+    padding-top: 6px;
+  }
+
+  .ph-stage-card-wrap {
+    flex: 0 1 42px;
+    min-width: 0;
+  }
+
+  .ph-card.ph-is-stage {
+    width: 100%;
+    height: 62px;
+    padding: 3px;
+  }
+
+  .ph-card.ph-is-stage .ph-card-center,
+  .ph-card.ph-is-stage .ph-card-foot {
+    display: none;
+  }
+
+  /* Shop: the modifiers move under the round panel, and the offers take the right side */
+  .ph-root:has(.ph-shop) .ph-top > .ph-panel:first-child {
+    grid-area: 1 / 1;
+  }
+
+  .ph-root:has(.ph-shop) .ph-top > .ph-panel:nth-child(2) {
+    grid-area: 2 / 1;
+  }
+
+  .ph-root:has(.ph-shop) .ph-mods-grid {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+
+  .ph-root:has(.ph-shop) .ph-mod-slot {
+    min-height: 32px;
+    flex-direction: row;
+    align-items: center;
+    padding: 2px 6px;
+  }
+
+  .ph-root:has(.ph-shop) .ph-arena {
+    grid-area: 1 / 2 / 4 / 3;
+  }
+
+  .ph-shop {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .ph-shop-header {
+    flex-wrap: nowrap;
+    padding-bottom: 6px;
+  }
+
+  .ph-shop-title {
+    font-size: 0.95rem;
+  }
+
+  .ph-shop-sub {
+    font-size: 0.74rem;
+  }
+
+  .ph-shop-controls {
+    gap: 6px;
+  }
+
+  .ph-shop-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .ph-shop-card {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .ph-shop-icon,
+  .ph-shop-footer {
+    display: none;
   }
 }

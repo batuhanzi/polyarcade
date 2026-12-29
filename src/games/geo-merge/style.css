@@ -297,3 +297,21 @@
     transition: none;
   }
 }
+
+/* Phone on its side: cards stacked beside the well */
+.gm-sidebar.is-side {
+  flex-direction: column;
+}
+
+.gm-sidebar.is-side .gm-next-card {
+  width: 100%;
+}
+
+.gm-sidebar.is-side .gm-evo-card {
+  flex: none;
+}
+
+.gm-sidebar.is-side .gm-evo-list {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}

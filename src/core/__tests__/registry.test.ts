@@ -28,6 +28,7 @@ describe('Game Registry Metadata & Formatting (19-Game Catalog)', () => {
         expect(hint.keys.trim().length).toBeGreaterThan(0);
         expect(hint.action.trim().length).toBeGreaterThan(0);
       }
+      expect(meta.touchControls).not.toMatch(/click|hover|mouse|\bkey|space|enter|arrows? (or|key)/i);
       expect(meta.thumbnailSvg).toContain('<svg');
       expect(meta.thumbnailSvg).toContain('thumb-anim-');
       expect(formatBestWithUnit(meta, null)).toBe('—');

@@ -360,3 +360,37 @@
     display: none;
   }
 }
+
+/* Phone on its side: the ally buttons stand left of the board */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .tt-hud-top {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    align-items: flex-start;
+  }
+
+  .tt-hud-bottom {
+    left: 8px;
+    right: auto;
+    bottom: 8px;
+    align-items: flex-start;
+  }
+
+  .tt-warden-strip {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tt-warden-btn {
+    min-height: 40px;
+  }
+
+  .tt-warden-btn .arcade-kbd {
+    display: none;
+  }
+
+  .tt-action-btn {
+    min-height: 40px;
+  }
+}

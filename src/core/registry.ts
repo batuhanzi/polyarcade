@@ -53,6 +53,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Arcade',
     tagline: 'Endless geometric bullet-heaven survivor with auto-weapons and 3-card drafts.',
     controls: 'WASD / Arrows to move · Toggle mouse-follow in HUD · Auto-fires weapons',
+    touchControls:
+      'Hold and drag to steer · Weapons fire by themselves · Pick an upgrade card at each level',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#38bdf8',
@@ -84,6 +86,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Arcade',
     tagline: '60-second slingshot vector dash with slow-mo aim and high-voltage target chains.',
     controls: 'Hold & drag to aim in slow-motion · Release to dash · Chain targets for bonus time',
+    touchControls:
+      'Hold and drag to aim in slow motion · Let go to dash · Hit several targets in one dash for bonus time',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#fb7185',
@@ -109,6 +113,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Arcade',
     tagline: 'Shatter multi-HP geometric prism waves with multi-ball, piercing, and laser capsules.',
     controls: 'Mouse or A/D / Arrows to steer paddle · Drag to aim, release to launch (or Space) · Catch power-ups',
+    touchControls:
+      'Drag to steer the paddle · Drag to aim, let go to launch · Tap to fire lasers · Catch power-ups',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#f472b6',
@@ -143,6 +149,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Physics',
     tagline: '9-hole geometric mini-golf with bumpers, sand traps, and warp portals.',
     controls: 'Drag anywhere to aim & shoot · Return to the start or right-click to cancel · R to restart the round',
+    touchControls:
+      'Drag back anywhere to aim · Let go to putt · Return to the start to cancel',
     scoreLabel: 'Strokes',
     lowerIsBetter: true,
     formatScore: (s) => String(Math.round(s)),
@@ -172,6 +180,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Physics',
     tagline: 'Drop and merge 8 geometric tiers from Dot to Star with chain multipliers.',
     controls: 'Move pointer or A/D to aim · Click or Space to drop',
+    touchControls:
+      'Drag to aim · Let go to drop · Match two equal shapes to merge them',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#fbbf24',
@@ -199,6 +209,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Physics',
     tagline: 'Invert gravity through 12 precision chambers and race your personal-best ghost.',
     controls: 'A/D or Arrows to run · Space / W / Click to invert gravity · R to restart the run',
+    touchControls:
+      'Hold ◀ or ▶ to run · Tap the chamber to flip gravity',
     scoreLabel: 'Time',
     lowerIsBetter: true,
     formatScore: (s) => `${s.toFixed(1)}s`,
@@ -232,6 +244,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Puzzle',
     tagline: 'Route colored laser beams with mirrors, splitters, and filters across infinite levels.',
     controls: 'Click rotatable tiles to turn 90° · Light every target with matching beam colors',
+    touchControls:
+      'Tap a tile to turn it 90° · Light every target with a beam of its colour',
     scoreLabel: 'Cleared',
     formatScore: (s) => (s > 0 ? `Lv. ${Math.round(s)}` : '0'),
     accentColor: '#22d3ee',
@@ -261,6 +275,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Puzzle',
     tagline: 'Slide and merge powers of 2 across a 6-axis flat-top honeycomb toward 2048.',
     controls: 'Q W E / A S D or click outer chevrons to slide · Z to Undo',
+    touchControls:
+      'Swipe or tap an arrow to slide · Equal tiles merge',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#fb923c',
@@ -288,6 +304,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Puzzle',
     tagline: 'Outsmart telegraphed enemy strikes on a 5×5 grid by pushing foes into pits and each other.',
     controls: 'Select a Warden · Click blue tiles to move or amber tiles to push/swap · End Turn',
+    touchControls:
+      'Tap a Warden to select it · Tap a blue tile to move · Tap an amber tile to push or swap · End Turn when done',
     scoreLabel: 'Waves',
     formatScore: formatInteger,
     accentColor: '#a78bfa',
@@ -324,6 +342,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Card',
     tagline: '36-card geometric deckbuilder with shape/color flushes and rule modifiers.',
     controls: 'Click up to 5 cards to form a hand · Play Hand or Discard · Shop between rounds',
+    touchControls:
+      'Tap up to 5 cards to form a hand · Play Hand or Discard · Tap a modifier to see what it does',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#a78bfa',
@@ -357,6 +377,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Card',
     tagline: '3×3 directional card battler with Equal/Plus combo flips across a 5-match Gauntlet.',
     controls: 'Click a card in hand · Hover board cells to preview flips · Click to place',
+    touchControls:
+      'Tap a card in your hand · Tap an open cell to place it · Higher touching numbers capture cards',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#38bdf8',
@@ -387,6 +409,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Card',
     tagline: 'Clear a 28-card geometric pyramid by pairing exposed cards summing to 10.',
     controls: 'Click two exposed cards totaling 10 (or solo 10) · Click Stock to draw · H Hint · Z Undo',
+    touchControls:
+      'Tap two exposed cards that total 10 · Tap a 10 by itself · Tap the stock to draw',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#fbbf24',
@@ -418,6 +442,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Board',
     tagline: 'Classic chess against the computer, with five levels from beginner to expert.',
     controls: 'Tap or drag a piece to move · ← → to look back through the game',
+    touchControls:
+      'Tap a piece, then its square, or drag it · Use the arrows to look back through the game',
     scoreLabel: 'Opponent',
     formatScore: formatLevel,
     accentColor: '#fbbf24',
@@ -447,6 +473,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Board',
     tagline: 'Trap discs to flip them and own the board, with five computer levels.',
     controls: 'Tap a marked square to place a disc · ← → to look back through the game',
+    touchControls:
+      'Tap a marked square to place a disc · Use the arrows to look back through the game',
     scoreLabel: 'Opponent',
     formatScore: formatLevel,
     accentColor: '#38bdf8',
@@ -477,6 +505,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Board',
     tagline: 'Drop discs and line up four before the computer does, with five levels.',
     controls: 'Tap a column to drop a disc · 1–7 also work · ← → to look back',
+    touchControls:
+      'Tap a column to drop a disc · Slide off the board to cancel · Use the arrows to look back',
     scoreLabel: 'Opponent',
     formatScore: formatLevel,
     accentColor: '#a78bfa',
@@ -518,6 +548,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Quiz',
     tagline: 'Name the flags of 195 countries, from the famous ones to the really tricky ones.',
     controls: 'Tap an answer, or press 1–4 · Three lives · Classic and Reverse modes',
+    touchControls:
+      'Tap an answer · Three lives · Classic and Reverse modes',
     scoreLabel: 'Flags',
     formatScore: formatInteger,
     accentColor: '#34d399',
@@ -556,6 +588,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Idle',
     tagline: 'Minimalist graph automation factory with amplifiers, splitters, and prestige.',
     controls: 'Select a node to place · Drag or click nodes to wire · Right-click or Eraser to refund',
+    touchControls:
+      'Pick a node and tap the grid to place it · Drag from node to node to wire them · Eraser gives a full refund',
     scoreLabel: 'Flow',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
@@ -585,6 +619,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Idle',
     tagline: 'Sleek geometric incremental dashboard with live sparklines, tech tree, and prestige.',
     controls: 'Click Core Pulse · Buy Generators (×1/×10/Max) & Research Tech · Prestige for multipliers',
+    touchControls:
+      'Tap Core Pulse · Buy generators and research · Prestige for multipliers',
     scoreLabel: 'Rate',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
@@ -612,6 +648,8 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Idle',
     tagline: 'Command autonomous mining drones, intercept golden comets, and warp to richer sectors.',
     controls: 'Drones harvest automatically · Click golden comets for bonus crystals · Upgrade in dock',
+    touchControls:
+      'Drones harvest by themselves · Tap golden comets for bonus crystals · Buy upgrades',
     scoreLabel: 'Rate',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,

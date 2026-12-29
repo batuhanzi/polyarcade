@@ -1,10 +1,9 @@
 import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
-  ARENA_HEIGHT,
-  ARENA_WIDTH,
   INITIAL_LIVES,
   PADDLE_KEY_SPEED,
   createInitialState,
@@ -60,7 +59,8 @@ export function createGame(ctx: GameContext): GameInstance {
   const fx = new FxSystem();
 
   let theme: ThemePalette = ctx.getTheme();
-  let state: GameState = createInitialState(1);
+  const wantsTall = (): boolean => surface.height > surface.width * 1.15;
+  let state: GameState = createInitialState(1, wantsTall());
   let destroyed = false;
   let shellPaused = false;
   let isNewBest = false;
@@ -84,15 +84,19 @@ export function createGame(ctx: GameContext): GameInstance {
   let view: ViewportTransform = { scale: 1, offsetX: 0, offsetY: SAFE_TOP };
 
   const computeViewport = (): void => {
-    const availW = Math.max(240, surface.width - SAFE_SIDE * 2);
-    const availH = Math.max(200, surface.height - SAFE_TOP - SAFE_BOTTOM);
-    const scale = Math.min(availW / ARENA_WIDTH, availH / ARENA_HEIGHT);
-    const drawW = ARENA_WIDTH * scale;
-    const drawH = ARENA_HEIGHT * scale;
+    // On a phone held sideways the HUD stands beside the arena
+    const safeTop = isSidewaysPhone() ? 6 : SAFE_TOP;
+    const safeBottom = isSidewaysPhone() ? 6 : SAFE_BOTTOM;
+    const safeSide = wantsTall() ? 10 : SAFE_SIDE;
+    const availW = Math.max(240, surface.width - safeSide * 2);
+    const availH = Math.max(200, surface.height - safeTop - safeBottom);
+    const scale = Math.min(availW / state.arenaWidth, availH / state.arenaHeight);
+    const drawW = state.arenaWidth * scale;
+    const drawH = state.arenaHeight * scale;
     view = {
       scale,
       offsetX: (surface.width - drawW) / 2,
-      offsetY: SAFE_TOP + (availH - drawH) / 2,
+      offsetY: safeTop + (availH - drawH) / 2,
     };
   };
 
@@ -185,7 +189,7 @@ export function createGame(ctx: GameContext): GameInstance {
   actionsEl.appendChild(retryBtn);
 
   const keyHintEl = document.createElement('div');
-  keyHintEl.className = 'pb-key-hint';
+  keyHintEl.className = 'pb-key-hint key-hint';
   keyHintEl.innerHTML =
     'Press <span class="arcade-kbd">Space</span> or <span class="arcade-kbd">Enter</span> to retry';
 
@@ -385,8 +389,8 @@ export function createGame(ctx: GameContext): GameInstance {
           ctx.audio.playFail();
           fx.shakeScreen(7, 0.28);
           fx.floatText(
-            ARENA_WIDTH / 2,
-            ARENA_HEIGHT * 0.62,
+            state.arenaWidth / 2,
+            state.arenaHeight * 0.62,
             ev.livesLeft > 0 ? `${ev.livesLeft} ${ev.livesLeft === 1 ? 'LIFE' : 'LIVES'} LEFT` : 'LAST PRISM LOST',
             theme.danger,
             { size: 17, life: 1.0, vy: -30, weight: '800' }
@@ -396,15 +400,15 @@ export function createGame(ctx: GameContext): GameInstance {
           ctx.audio.playLevelUp();
           const best = ctx.submitScore(state.score);
           if (best) isNewBest = true;
-          fx.shockwave(ARENA_WIDTH / 2, ARENA_HEIGHT * 0.35, theme.success, {
+          fx.shockwave(state.arenaWidth / 2, state.arenaHeight * 0.35, theme.success, {
             startRadius: 24,
             maxRadius: 180,
             life: 0.55,
             lineWidth: 3,
           });
           fx.floatText(
-            ARENA_WIDTH / 2,
-            ARENA_HEIGHT * 0.42,
+            state.arenaWidth / 2,
+            state.arenaHeight * 0.42,
             `WAVE ${ev.wave} CLEAR! +${ev.bonus}`,
             theme.success,
             { size: 18, life: 1.2, vy: -36, weight: '800' }
@@ -435,7 +439,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const resetGame = (): void => {
     submitRun();
-    state = createInitialState(1);
+    state = createInitialState(1, wantsTall());
+    computeViewport();
     isNewBest = false;
     hintAlpha = 1;
     waveBannerTimer = 1.6;
@@ -839,7 +844,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
     drawLabel(c, cap.type, cap.x, cap.y + 0.5, {
       color: theme.mode === 'light' ? theme.ink : col,
-      fontSize: 11,
+      // At least about 9px on screen, as far as the capsule allows
+      fontSize: Math.min(16, Math.max(11, 9 / view.scale)),
       fontWeight: '800',
       align: 'center',
       baseline: 'middle',
@@ -866,7 +872,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // Arena frame
     c.save();
-    drawRoundedRect(c, 0, 0, ARENA_WIDTH, ARENA_HEIGHT, 12);
+    drawRoundedRect(c, 0, 0, state.arenaWidth, state.arenaHeight, 12);
     c.fillStyle = theme.surface;
     c.globalAlpha = theme.mode === 'light' ? 0.35 : 0.24;
     c.fill();
@@ -883,8 +889,8 @@ export function createGame(ctx: GameContext): GameInstance {
     c.lineWidth = 2;
     c.setLineDash([6, 6]);
     c.beginPath();
-    c.moveTo(14, ARENA_HEIGHT - 2);
-    c.lineTo(ARENA_WIDTH - 14, ARENA_HEIGHT - 2);
+    c.moveTo(14, state.arenaHeight - 2);
+    c.lineTo(state.arenaWidth - 14, state.arenaHeight - 2);
     c.stroke();
     c.restore();
 
@@ -930,7 +936,7 @@ export function createGame(ctx: GameContext): GameInstance {
     // Wave banner
     if (waveBannerTimer > 0 && !state.gameOver) {
       const alpha = Math.min(1, waveBannerTimer / 0.45);
-      drawLabel(c, waveBannerText, ARENA_WIDTH / 2, ARENA_HEIGHT * 0.56, {
+      drawLabel(c, waveBannerText, state.arenaWidth / 2, state.arenaHeight * 0.56, {
         color: theme.inkMuted,
         fontSize: 13,
         fontWeight: '800',
@@ -945,12 +951,14 @@ export function createGame(ctx: GameContext): GameInstance {
     if (hintAlpha > 0.01 && !state.gameOver) {
       drawLabel(
         c,
-        'Move Mouse or A / D to steer · Drag to aim · Click or Space to launch',
-        ARENA_WIDTH / 2,
-        ARENA_HEIGHT * 0.72,
+        isTouch()
+          ? 'Drag to aim · Let go to launch'
+          : 'Move Mouse or A / D to steer · Drag to aim · Click or Space to launch',
+        state.arenaWidth / 2,
+        state.arenaHeight * 0.72,
         {
           color: theme.inkMuted,
-          fontSize: 14,
+          fontSize: isTouch() ? Math.min(26, 13 / view.scale) : 14,
           fontWeight: '600',
           align: 'center',
           baseline: 'middle',
@@ -1041,6 +1049,10 @@ export function createGame(ctx: GameContext): GameInstance {
     losesRun: () => state.score > 0 && !state.gameOver,
     resize(w, h) {
       surface.resize(w, h);
+      // Turning the phone before the first launch switches the arena; a running game keeps its own
+      if (!state.hasStarted && state.score === 0 && wantsTall() !== state.arenaHeight > state.arenaWidth) {
+        state = createInitialState(1, wantsTall());
+      }
       computeViewport();
       render();
     },

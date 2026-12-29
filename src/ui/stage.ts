@@ -8,7 +8,8 @@ import {
 } from '../core/registry';
 import { storage } from '../core/storage';
 import { themeManager } from '../core/theme';
-import type { GameContext, GameInstance, GameMeta, PauseReason } from '../core/types';
+import { isTouch } from '../core/viewport';
+import type { ControlHint, GameContext, GameInstance, GameMeta, PauseReason } from '../core/types';
 
 export interface StageOptions {
   onBack: () => void;
@@ -23,13 +24,14 @@ export interface StageHandle {
   syncViewport: () => void;
 }
 
-type PopoverKind = 'none' | 'switcher' | 'controls';
+type PopoverKind = 'none' | 'switcher' | 'controls' | 'more';
 
 let activeMountToken = 0;
 
 const ICON_BACK = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>`;
 const ICON_CARET = `<svg class="stage-switcher-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
 const ICON_HELP = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.2-2.5 3.6"/><circle cx="12" cy="17.2" r="0.8" fill="currentColor"/></svg>`;
+const ICON_MORE = `<svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>`;
 const ICON_RESTART = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
 const ICON_PAUSE = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`;
 const ICON_PLAY = `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="7 5 19 12 7 19 7 5"/></svg>`;
@@ -186,7 +188,7 @@ export function mountStage(
   center.className = 'stage-header-center';
 
   const scorePill = document.createElement('div');
-  scorePill.className = 'stage-hud-pill';
+  scorePill.className = 'stage-hud-pill stage-score-pill';
   const scoreLabelEl = document.createElement('span');
   scoreLabelEl.className = 'stage-hud-label';
   scoreLabelEl.textContent = meta.scoreLabel;
@@ -199,7 +201,7 @@ export function mountStage(
   scorePill.append(scoreLabelEl, scoreValEl, scoreSubEl);
 
   const bestPill = document.createElement('div');
-  bestPill.className = 'stage-hud-pill';
+  bestPill.className = 'stage-hud-pill stage-best-pill';
   const bestLabelEl = document.createElement('span');
   bestLabelEl.className = 'stage-hud-label';
   bestLabelEl.textContent = 'Best';
@@ -213,9 +215,6 @@ export function mountStage(
   // Right: Icon-Driven Controls
   const right = document.createElement('div');
   right.className = 'stage-header-right';
-
-  const controlsWrap = document.createElement('div');
-  controlsWrap.className = 'stage-controls-wrap';
 
   const helpBtn = document.createElement('button');
   helpBtn.type = 'button';
@@ -240,14 +239,15 @@ export function mountStage(
   const controlsCloseBtn = document.createElement('button');
   controlsCloseBtn.type = 'button';
   controlsCloseBtn.className = 'arcade-btn arcade-btn-sm';
-  controlsCloseBtn.textContent = 'Esc';
+  controlsCloseBtn.textContent = isTouch() ? 'Close' : 'Esc';
   controlsCloseBtn.setAttribute('aria-label', 'Close controls');
   controlsHeader.append(controlsTitle, controlsCloseBtn);
 
   const controlsList = document.createElement('ul');
   controlsList.className = 'arcade-controls-list';
-  const hints =
-    meta.controlHints && meta.controlHints.length > 0
+  const hints: readonly ControlHint[] = isTouch()
+    ? meta.touchControls.split(' · ').map((action) => ({ keys: '', action }))
+    : meta.controlHints && meta.controlHints.length > 0
       ? meta.controlHints
       : [{ keys: 'Play', action: meta.controls }];
 
@@ -260,11 +260,11 @@ export function mountStage(
     const action = document.createElement('span');
     action.className = 'arcade-controls-action';
     action.textContent = hint.action;
-    row.append(kbd, action);
+    if (hint.keys) row.append(kbd);
+    row.append(action);
     controlsList.append(row);
   }
   controlsPopover.append(controlsHeader, controlsList);
-  controlsWrap.append(helpBtn, controlsPopover);
 
   const restartBtn = document.createElement('button');
   restartBtn.type = 'button';
@@ -285,7 +285,20 @@ export function mountStage(
   themeBtn.type = 'button';
   themeBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
 
-  right.append(controlsWrap, restartBtn, pauseBtn, muteBtn, themeBtn);
+  // Phones: these four move into a menu behind the More button, to leave the game more height
+  const moreMenu = document.createElement('div');
+  moreMenu.className = 'stage-more-menu';
+  moreMenu.append(helpBtn, restartBtn, muteBtn, themeBtn);
+
+  const moreBtn = document.createElement('button');
+  moreBtn.type = 'button';
+  moreBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon stage-more-btn';
+  moreBtn.innerHTML = ICON_MORE;
+  moreBtn.setAttribute('aria-label', 'More options');
+  moreBtn.setAttribute('aria-expanded', 'false');
+  moreBtn.title = 'More options';
+
+  right.append(moreMenu, pauseBtn, moreBtn, controlsPopover);
   if (opts.onLock) {
     const lockBtn = document.createElement('button');
     lockBtn.type = 'button';
@@ -326,7 +339,7 @@ export function mountStage(
   const pauseHeading = document.createElement('h2');
   pauseHeading.textContent = 'Paused';
   const pauseDesc = document.createElement('p');
-  pauseDesc.textContent = meta.controls;
+  pauseDesc.textContent = isTouch() ? meta.touchControls : meta.controls;
   const pauseActions = document.createElement('div');
   pauseActions.className = 'arcade-modal-actions';
 
@@ -387,6 +400,11 @@ export function mountStage(
     controlsPopover.hidden = !controlsOpen;
     helpBtn.classList.toggle('is-active', controlsOpen);
     helpBtn.setAttribute('aria-expanded', String(controlsOpen));
+
+    const moreOpen = activePopover === 'more';
+    moreMenu.classList.toggle('is-open', moreOpen);
+    moreBtn.classList.toggle('is-active', moreOpen);
+    moreBtn.setAttribute('aria-expanded', String(moreOpen));
 
     popoverBackdrop.hidden = activePopover === 'none';
   };
@@ -534,6 +552,11 @@ export function mountStage(
   wireBtn(helpBtn, () => {
     audio.playClick();
     togglePopover('controls');
+  });
+
+  wireBtn(moreBtn, () => {
+    audio.playClick();
+    togglePopover('more');
   });
 
   wireBtn(controlsCloseBtn, () => {

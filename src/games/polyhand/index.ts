@@ -1,5 +1,6 @@
 import './style.css';
 import { createGameLoop } from '../../core/loop';
+import { isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   COLOR_LABELS,
@@ -807,6 +808,38 @@ export function createGame(ctx: GameContext): GameInstance {
     renderAll();
   };
 
+  /** What a modifier does, and a sale that takes two presses: the slot itself is too small for both */
+  const openModifier = (mod: ModifierDef): void => {
+    if (anim || !confirmOverlay.hidden || state.phase === 'victory' || state.phase === 'gameover') return;
+    const modal = document.createElement('div');
+    modal.className = 'arcade-modal';
+    const heading = document.createElement('h3');
+    heading.textContent = mod.name;
+    const text = document.createElement('p');
+    text.textContent = mod.description;
+    const actions = document.createElement('div');
+    actions.className = 'arcade-modal-actions';
+    const addButton = (label: string, variant: string, action?: () => void): void => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `arcade-btn ${variant}`;
+      btn.textContent = label;
+      btn.addEventListener('click', () => {
+        btn.blur();
+        confirmOverlay.hidden = true;
+        if (action) action();
+        else ctx.audio.playClick();
+      });
+      actions.append(btn);
+    };
+    addButton('Close', 'arcade-btn-primary');
+    addButton(`Sell for $${getModifierSellValue(mod)}`, '', () => sellModifier(mod.id));
+    modal.append(heading, text, actions);
+    confirmOverlay.replaceChildren(modal);
+    confirmOverlay.hidden = false;
+    ctx.audio.playClick();
+  };
+
   const rerollShop = (): void => {
     if (state.phase !== 'shop' || anim) return;
     if (state.credits < state.rerollCost) {
@@ -1064,6 +1097,7 @@ export function createGame(ctx: GameContext): GameInstance {
       slot.style.setProperty('--ph-mod-color', `var(--ph-c${mod.accentIndex})`);
       slot.style.setProperty('--ph-mod-soft', `var(--ph-c${mod.accentIndex}-soft)`);
       slot.title = `${mod.name} (${mod.rarity}): ${mod.description}`;
+      slot.addEventListener('click', () => openModifier(mod));
 
       const top = document.createElement('div');
       top.className = 'ph-mod-top';
@@ -1335,6 +1369,8 @@ export function createGame(ctx: GameContext): GameInstance {
         note.textContent =
           state.modifiers.length > 0
             ? 'No modifier triggers on this selection'
+            : isTouch()
+            ? 'Play Hand to score'
             : 'Press Enter or Play Hand to score';
         synergyStrip.append(note);
       }

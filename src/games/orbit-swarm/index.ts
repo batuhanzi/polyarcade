@@ -2,6 +2,7 @@ import './style.css';
 import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   UPGRADE_DEFS,
@@ -302,7 +303,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const draftSub = document.createElement('p');
   draftSub.className = 'os-draft-sub';
   draftSub.innerHTML =
-    'Select a core module · Press <kbd class="arcade-kbd">1</kbd> <kbd class="arcade-kbd">2</kbd> <kbd class="arcade-kbd">3</kbd>';
+    isTouch() ? 'Select a core module' : 'Select a core module · Press <kbd class="arcade-kbd">1</kbd> <kbd class="arcade-kbd">2</kbd> <kbd class="arcade-kbd">3</kbd>';
   const draftGrid = document.createElement('div');
   draftGrid.className = 'os-draft-grid';
   draftModal.append(draftTitle, draftSub, draftGrid);
@@ -2983,7 +2984,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // 1-line diegetic onboarding whisper (fades after first move)
     if (whisperAlpha > 0.01) {
-      drawLabel(c, 'WASD / Arrows or Hold Mouse to move', w * 0.5, h * 0.5 + 52, {
+      drawLabel(c, isTouch() ? 'Hold and drag to move' : 'WASD / Arrows or Hold Mouse to move', w * 0.5, h * 0.5 + 52, {
         color: theme.inkMuted,
         fontSize: 13.5,
         fontWeight: 600,

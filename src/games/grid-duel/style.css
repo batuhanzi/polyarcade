@@ -953,7 +953,7 @@
   }
 
   .gd-board {
-    --gd-cell: min(27vw, clamp(58px, calc((100vh - 460px) / 3), 124px));
+    --gd-cell: min(27vw, clamp(58px, calc((100dvh - 408px) / 3), 124px));
     gap: 5px;
     padding: 7px;
   }
@@ -985,5 +985,58 @@
 @media (max-width: 640px) and (max-height: 700px) {
   .gd-footer {
     display: none;
+  }
+}
+
+/* Phone on its side: hands left and right of a board that fits the height */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .gd-root {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .gd-topbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 12px;
+  }
+
+  .gd-gauntlet-pts,
+  .gd-footer,
+  .gd-hand-key {
+    display: none;
+  }
+
+  .gd-arena {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .gd-hand-panel {
+    max-height: none;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .gd-board {
+    --gd-cell: calc((100dvh - 128px) / 3);
+    gap: 5px;
+    padding: 6px;
+  }
+
+  .gd-hand-panel .gd-edge {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 2px;
+    border-radius: 5px;
+    font-size: 0.7rem;
+  }
+
+  .gd-hand-panel .gd-edge-N { top: 2px; }
+  .gd-hand-panel .gd-edge-S { bottom: 2px; }
+
+  .gd-hand-panel .gd-emblem {
+    width: 36%;
+    height: 36%;
   }
 }

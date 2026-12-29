@@ -2,6 +2,7 @@ import Matter from 'matter-js';
 import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   CHAIN_WINDOW_SEC,
@@ -49,7 +50,7 @@ interface ShapeEntity {
 }
 
 interface LayoutMetrics {
-  mode: 'wide' | 'compact';
+  mode: 'wide' | 'compact' | 'side';
   scale: number;
   wellX: number;
   wellY: number;
@@ -288,10 +289,12 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const syncSidebarGeometry = (): void => {
-    sidebar.classList.toggle('is-compact', layout.mode === 'compact');
+    const isSide = layout.mode === 'side';
+    sidebar.classList.toggle('is-compact', layout.mode === 'compact' || isSide);
+    sidebar.classList.toggle('is-side', isSide);
     sidebar.style.width = `${layout.panelW}px`;
     sidebar.style.height = `${layout.panelH}px`;
-    sidebar.style.transform = `translate3d(${layout.panelX.toFixed(1)}px, ${layout.panelY.toFixed(1)}px, 0) scale(${layout.scale.toFixed(4)})`;
+    sidebar.style.transform = `translate3d(${layout.panelX.toFixed(1)}px, ${layout.panelY.toFixed(1)}px, 0) scale(${isSide ? 1 : layout.scale.toFixed(4)})`;
   };
 
   // =========================================================================
@@ -346,7 +349,7 @@ export function createGame(ctx: GameContext): GameInstance {
   actions.append(retryBtn);
 
   const shortcutHint = document.createElement('p');
-  shortcutHint.className = 'gm-shortcut-hint';
+  shortcutHint.className = 'gm-shortcut-hint key-hint';
   shortcutHint.textContent = 'Press Space or Enter to retry';
 
   modal.append(bestBadge, heading, scoreValueEl, statsGrid, actions, shortcutHint);
@@ -366,7 +369,22 @@ export function createGame(ctx: GameContext): GameInstance {
     const h = surface.height;
     const aspect = w / Math.max(1, h);
 
-    if (aspect >= 0.98 && w >= 620) {
+    if (isSidewaysPhone()) {
+      // The well uses the full height; Next and the shape order stand left of it, not scaled down
+      const scale = (h - 12) / WELL_H;
+      const wellX = (w - WELL_W * scale) * 0.5;
+      const panelW = Math.min(200, wellX - 24);
+      layout = {
+        mode: 'side',
+        scale,
+        wellX,
+        wellY: 6,
+        panelX: wellX - panelW - 16,
+        panelY: 8,
+        panelW,
+        panelH: h - 16,
+      };
+    } else if (aspect >= 0.98 && w >= 620) {
       // Side-by-side landscape layout (Well on left, Studio HUD Sidebar on right)
       const gap = 24;
       const panelW = 204;
@@ -1078,7 +1096,9 @@ export function createGame(ctx: GameContext): GameInstance {
       const hintY = WELL_H * 0.52;
       drawLabel(
         c,
-        'Move pointer or A / D to aim  ·  Click or Space to drop',
+        isTouch()
+          ? 'Drag to aim  ·  Let go to drop'
+          : 'Move pointer or A / D to aim  ·  Click or Space to drop',
         WELL_W * 0.5,
         hintY,
         {

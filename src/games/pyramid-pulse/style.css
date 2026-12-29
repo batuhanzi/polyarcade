@@ -692,3 +692,82 @@
     min-height: 40px;
   }
 }
+
+@media (max-width: 640px), (max-height: 480px) {
+  .pp-deadlock-banner {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    border-radius: 14px;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+/* Phone on its side: status left, piles and buttons right, pyramid full height between them */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .pp-root {
+    flex-direction: row;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .pp-top,
+  .pp-dock {
+    width: 146px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .pp-top-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .pp-onboard-hint {
+    white-space: normal;
+  }
+
+  .pp-board-wrap {
+    height: 100%;
+    width: auto;
+  }
+
+  .pp-piles {
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .pp-pile-slot {
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .pp-pile-meta {
+    min-width: 0;
+    align-items: center;
+  }
+
+  .pp-pile-label,
+  .pp-dock .arcade-kbd {
+    display: none;
+  }
+
+  .pp-pile-sub {
+    font-size: 0.7rem;
+  }
+
+  .pp-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pp-controls .arcade-btn {
+    min-height: 38px;
+  }
+}

@@ -3,6 +3,7 @@ import './style.css';
 import { createHiDPICanvas, drawLabel } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isSidewaysPhone } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   CHAMBERS,
@@ -212,6 +213,10 @@ export function createGame(ctx: GameContext): GameInstance {
   hintEl.textContent = window.matchMedia('(pointer: coarse)').matches
     ? 'Hold ◀ ▶ to move · Tap the chamber to flip'
     : 'A/D or Arrows to move · Space or Click to flip gravity';
+  const turnTip = document.createElement('span');
+  turnTip.className = 'gf-turn-tip';
+  turnTip.textContent = 'Turn your phone sideways for a bigger view';
+  hintEl.append(turnTip);
   ctx.container.appendChild(hintEl);
 
   // Hold-to-run buttons, shown by CSS only when the primary pointer is touch
@@ -257,15 +262,20 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
 
   function computeViewport(): void {
-    const availW = Math.max(100, surface.width - SAFE_SIDE_PX * 2);
-    const availH = Math.max(100, surface.height - SAFE_TOP_PX - SAFE_BOTTOM_PX);
+    // On a phone held sideways the HUD and buttons stand beside the chamber
+    const sideways = isSidewaysPhone();
+    const safeTop = sideways ? 6 : SAFE_TOP_PX;
+    const safeBottom = sideways ? 6 : SAFE_BOTTOM_PX;
+    const safeSide = sideways ? 92 : surface.width < 500 ? 6 : SAFE_SIDE_PX;
+    const availW = Math.max(100, surface.width - safeSide * 2);
+    const availH = Math.max(100, surface.height - safeTop - safeBottom);
     const scale = Math.min(availW / WORLD_W, availH / WORLD_H);
     const drawnW = WORLD_W * scale;
     const drawnH = WORLD_H * scale;
     view = {
       scale,
       offsetX: (surface.width - drawnW) * 0.5,
-      offsetY: SAFE_TOP_PX + (availH - drawnH) * 0.5,
+      offsetY: safeTop + (availH - drawnH) * 0.5,
     };
   }
 

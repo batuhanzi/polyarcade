@@ -91,6 +91,8 @@ export interface GameMeta {
   genre: GameGenre;
   tagline: string;
   controls: string;
+  /** The same for a finger, without keys or hover: short parts joined with ' · ' */
+  touchControls: string;
   scoreLabel: string;
   lowerIsBetter?: boolean;
   /** Idle games: time spent locked ('away') is credited on resume, up to the 8h offline cap */
