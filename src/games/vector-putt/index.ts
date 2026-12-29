@@ -98,7 +98,7 @@ function getHoleOutcome(
 
 function formatRelativeToPar(diff: number): string {
   if (diff === 0) return 'Even Par';
-  return diff < 0 ? `${diff} Under Par` : `+${diff} Over Par`;
+  return diff < 0 ? `${-diff} Under Par` : `${diff} Over Par`;
 }
 
 function buildWallJoints(segments: readonly WallSegment[]): WallJoint[] {
@@ -251,7 +251,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const dragHintEl = document.createElement('div');
   dragHintEl.className = 'vp-drag-hint';
   dragHintEl.textContent =
-    'Drag back anywhere to aim & putt · Drag back or right-click to cancel';
+    'Drag back anywhere to aim & putt · Return to the start or right-click to cancel';
   ctx.container.appendChild(dragHintEl);
 
   // Scorecard modal DOM (owned inside ctx.container)
@@ -690,7 +690,7 @@ export function createGame(ctx: GameContext): GameInstance {
         } else if (ev.type === 'portal') {
           const pColor = theme.shapes[ev.colorIndex % theme.shapes.length];
           trail.length = 0; // Break motion trail cleanly across teleport
-          ctx.audio.playPulse(520);
+          ctx.audio.playPulse(1.1);
           fx.shockwave(ev.from.x, ev.from.y, pColor, {
             startRadius: 6,
             maxRadius: 42,
@@ -713,7 +713,7 @@ export function createGame(ctx: GameContext): GameInstance {
         } else if (ev.type === 'boost') {
           if (boostSfxCooldown <= 0) {
             boostSfxCooldown = 0.22;
-            ctx.audio.playPulse(660);
+            ctx.audio.playPulse(1.4);
             fx.burst(ev.x, ev.y, theme.success, 5, {
               speedMin: 30,
               speedMax: 95,
@@ -1760,6 +1760,12 @@ export function createGame(ctx: GameContext): GameInstance {
       if (!shellPaused && !loop.isRunning()) {
         loop.start();
       }
+    },
+    onEscape() {
+      if (!closeConfirm) return false;
+      closeConfirm();
+      closeConfirm = null;
+      return true;
     },
     resize(w, h) {
       if (destroyed) return;

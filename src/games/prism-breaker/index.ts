@@ -518,16 +518,17 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (destroyed) return;
+    if (destroyed || shellPaused) return;
     if (state.gameOver) {
       if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault();
+        // Space is hold-to-fire: a held key must not skip the results
+        if (e.repeat) return;
         ctx.audio.playClick();
         resetGame();
       }
       return;
     }
-    if (shellPaused) return;
 
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
       keyLeft = true;

@@ -135,7 +135,7 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Vector Putt',
     genre: 'Physics',
     tagline: '9-hole geometric mini-golf with bumpers, sand traps, and warp portals.',
-    controls: 'Drag anywhere to aim & shoot · Drag back or right-click to cancel · R to restart the round',
+    controls: 'Drag anywhere to aim & shoot · Return to the start or right-click to cancel · R to restart the round',
     scoreLabel: 'Strokes',
     lowerIsBetter: true,
     formatScore: (s) => String(Math.round(s)),
@@ -144,7 +144,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Drag', action: 'Aim & shoot slingshot putt' },
       { keys: 'R-Click', action: 'Cancel shot (or drag back to start)' },
-      { keys: 'R', action: 'Reset current hole' },
+      { keys: 'R', action: 'Restart round from hole 1' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -232,7 +232,9 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Click Tile', action: 'Rotate mirror or splitter 90°' },
       { keys: 'Match Colors', action: 'Route colored beams to matching targets' },
-      { keys: 'R', action: 'Reset current puzzle' },
+      { keys: 'R-Click', action: 'Rotate the other way' },
+      { keys: 'Z / R', action: 'Undo turn / Reset current puzzle' },
+      { keys: '[ / ]', action: 'Previous / next level' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -259,7 +261,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Q W E / A S D', action: 'Slide honeycomb along 6 hex axes' },
       { keys: 'Drag / Chevrons', action: 'Swipe or click rim arrows to slide' },
-      { keys: 'Z', action: 'Undo last slide' },
+      { keys: 'Z / R', action: 'Undo last slide / New game' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -322,6 +324,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Click Cards', action: 'Select up to 5 cards to score' },
       { keys: 'Play / Discard', action: 'Score selected hand or redraw' },
+      { keys: '1–8 / Enter / D', action: 'Select card / Play / Discard' },
       { keys: 'Sort Pills', action: 'Order hand by value, shape, or color' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
@@ -352,7 +355,7 @@ export const GAMES: readonly GameMeta[] = [
     accentColor: '#38bdf8',
     sessionLength: '2–4 min',
     controlHints: [
-      { keys: 'Click Card', action: 'Select card from your 5-card hand' },
+      { keys: 'Click Card / 1–5', action: 'Select card from your hand' },
       { keys: 'Hover Cell', action: 'Preview edge matchups & combo flips' },
       { keys: 'Click Cell', action: 'Place card to capture adjacent foes' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
@@ -384,7 +387,8 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Click Cards', action: 'Pair exposed cards summing to 10' },
       { keys: 'Solo 10', action: 'Single-click any exposed 10 to clear' },
-      { keys: 'H / Z', action: 'Highlight valid pair / Atomic undo' },
+      { keys: 'Space / D', action: 'Draw from stock' },
+      { keys: 'H / Z', action: 'Highlight valid pair / Undo' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -407,7 +411,7 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Idle',
     tagline: 'Minimalist graph automation factory with amplifiers, splitters, and prestige.',
     controls: 'Select a node to place · Drag or click nodes to wire · Right-click or Eraser to refund',
-    scoreLabel: 'Peak Flow',
+    scoreLabel: 'Flow',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
     accentColor: '#34d399',
@@ -436,7 +440,7 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Idle',
     tagline: 'Sleek geometric incremental dashboard with live sparklines, tech tree, and prestige.',
     controls: 'Click Core Pulse · Buy Generators (×1/×10/Max) & Research Tech · Prestige for multipliers',
-    scoreLabel: 'Peak Rate',
+    scoreLabel: 'Rate',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
     accentColor: '#34d399',
@@ -444,7 +448,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Click Core', action: 'Generate manual pulses & ripple' },
       { keys: '×1 / ×10 / Max', action: 'Bulk-buy tiered generators' },
-      { keys: 'Research', action: 'Unlock permanent synergy tech nodes' },
+      { keys: 'Research', action: 'Unlock synergy tech (cleared by prestige)' },
       { keys: 'Prestige', action: 'Reset ledger for permanent multiplier' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -463,7 +467,7 @@ export const GAMES: readonly GameMeta[] = [
     genre: 'Idle',
     tagline: 'Command autonomous mining drones, intercept golden comets, and warp to richer sectors.',
     controls: 'Drones harvest automatically · Click golden comets for bonus crystals · Upgrade in dock',
-    scoreLabel: 'Peak Rate',
+    scoreLabel: 'Rate',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
     accentColor: '#fb923c',

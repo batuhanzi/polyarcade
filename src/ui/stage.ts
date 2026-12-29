@@ -624,6 +624,10 @@ export function mountStage(
         }
         if (instance) {
           e.preventDefault();
+          if (!paused && instance.onEscape?.()) {
+            e.stopImmediatePropagation();
+            return;
+          }
           setPaused(!paused);
         }
       }

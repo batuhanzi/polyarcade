@@ -437,6 +437,8 @@ export function createGame(ctx: GameContext): GameInstance {
         if (action === 'continue') {
           ctx.audio.playClick();
           setModal('none');
+          // The board can already be locked when the 2048 tile appears
+          if (!hasAnyValidMove(board)) endGame();
         } else if (action === 'cancel') {
           ctx.audio.playClick();
           setModal(modalBeforeConfirm);
@@ -587,9 +589,8 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     // Submit score on new high
-    let newBest = false;
     if (score > sessionSubmittedBest) {
-      newBest = ctx.submitScore(score);
+      if (ctx.submitScore(score)) isNewBestModal = true;
       sessionSubmittedBest = score;
     }
 
@@ -600,7 +601,6 @@ export function createGame(ctx: GameContext): GameInstance {
     const maxTile = getMaxTile(board);
     if (!reached2048 && maxTile >= 2048) {
       reached2048 = true;
-      ctx.submitScore(score);
       ctx.audio.playWin();
       fx.burst(metrics.cx, metrics.cy, theme.warning, 26, {
         speedMin: 80,
@@ -615,12 +615,12 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     // Check Game Over
-    if (!hasAnyValidMove(board)) {
-      const submittedBest = ctx.submitScore(score);
-      isNewBestModal = newBest || submittedBest;
-      ctx.audio.playFail();
-      setModal('gameover');
-    }
+    if (!hasAnyValidMove(board)) endGame();
+  }
+
+  function endGame(): void {
+    ctx.audio.playFail();
+    setModal('gameover');
   }
 
   function performUndo(): void {
@@ -662,7 +662,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const dir = KEY_TO_DIR[e.code];
     if (dir && activeModal === 'none') {
       e.preventDefault();
-      attemptSlide(dir);
+      if (!e.repeat) attemptSlide(dir);
     }
   };
   window.addEventListener('keydown', onKeyDown);
@@ -1105,9 +1105,7 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   const loop = createGameLoop((dt) => {
-    if (!shellPaused) {
-      update(dt);
-    }
+    update(dt);
     render();
   });
 
@@ -1118,9 +1116,16 @@ export function createGame(ctx: GameContext): GameInstance {
   return {
     pause() {
       shellPaused = true;
+      loop.stop();
     },
     resume() {
       shellPaused = false;
+      loop.start();
+    },
+    onEscape() {
+      if (activeModal !== 'confirm-restart') return false;
+      setModal(modalBeforeConfirm);
+      return true;
     },
     restart() {
       if (activeModal === 'confirm-restart') return;

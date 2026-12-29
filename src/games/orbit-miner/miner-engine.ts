@@ -415,6 +415,10 @@ export function formatCompactNumber(value: number): string {
   return `${sign}${abs % 1 === 0 ? abs.toFixed(0) : abs.toFixed(1)}`;
 }
 
+export function formatMultiplier(value: number, decimals: number): string {
+  return value < 1000 ? value.toFixed(decimals) : formatCompactNumber(value);
+}
+
 export function formatCompactRateLocal(value: number): string {
   if (!Number.isFinite(value)) return '0/s';
   const abs = Math.abs(value);

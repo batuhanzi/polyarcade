@@ -1255,8 +1255,12 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     ctx.audio.playPulse(1.0 + pStats.level * 0.07);
-    pulseTimer = pStats.cooldown;
+    pulseTimer = nextCooldown(pulseTimer, pStats.cooldown);
   };
+
+  /** Carries the overshoot of the last frame over, so the fire rate is the same at any fps. */
+  const nextCooldown = (timer: number, cooldown: number): number =>
+    Math.max(cooldown * 0.5, cooldown + Math.min(0, timer));
 
   const triggerNovaWave = (damageScale = 1): void => {
     const nStats = build.stats.nova;
@@ -1325,7 +1329,7 @@ export function createGame(ctx: GameContext): GameInstance {
       level: rStats.level,
     });
     ctx.audio.playPulse(1.45);
-    ricochetTimer = rStats.cooldown;
+    ricochetTimer = nextCooldown(ricochetTimer, rStats.cooldown);
   };
 
   // --- Start / Reset ---
@@ -1601,7 +1605,7 @@ export function createGame(ctx: GameContext): GameInstance {
         const nearby = findNearestEnemy(playerX, playerY, nStats.radius * 1.45);
         if (nearby) {
           triggerNovaWave(1);
-          novaTimer = nStats.cooldown;
+          novaTimer = nextCooldown(novaTimer, nStats.cooldown);
           if (nStats.echo) {
             pendingEchoTimer = 0.17;
           }

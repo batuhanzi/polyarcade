@@ -906,7 +906,12 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   // Event Listeners
   // =========================================================================
+  // Holding Enter on the focused button would click on every key repeat
+  coreBtn.addEventListener('keydown', (e) => {
+    if (e.code === 'Enter' && e.repeat) e.preventDefault();
+  });
   coreBtn.addEventListener('click', (e) => {
+    if (e.detail > 0) coreBtn.blur();
     const hasCoords = e.clientX !== 0 || e.clientY !== 0;
     triggerCorePulse(hasCoords ? e.clientX : undefined, hasCoords ? e.clientY : undefined);
   });
@@ -925,15 +930,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (destroyed || shellPaused) return;
-    if (e.key === 'Escape' && activeModal) {
-      e.preventDefault();
-      closeModal();
-      return;
-    }
     if (activeModal) return;
     if (e.code === 'Space' && !e.repeat && !isEditableTarget(e.target)) {
-      // Avoid double-triggering if coreBtn itself is focused (button native click handles Space)
-      if (document.activeElement === coreBtn) return;
       e.preventDefault();
       triggerCorePulse();
     }
@@ -1012,6 +1010,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (reason === 'away' && awaySinceMs === null) awaySinceMs = Date.now();
       if (shellPaused) return;
       shellPaused = true;
+      loop.stop();
       saveNow();
     },
     resume() {
@@ -1024,9 +1023,15 @@ export function createGame(ctx: GameContext): GameInstance {
       }
       syncUI();
       renderSparkline();
+      loop.start();
     },
     restart() {
       openRestartModal();
+    },
+    onEscape() {
+      if (!activeModal) return false;
+      closeModal();
+      return true;
     },
     resize() {
       coreFxSurface.resize();

@@ -409,7 +409,24 @@ export function createGame(ctx: GameContext): GameInstance {
     if (!hand || !drawPile || !discardPile) {
       return createFreshRun();
     }
-    if (saved.phase === 'play' && hand.length === 0) {
+    const ids = [...hand, ...drawPile, ...discardPile].map((c) => c.id);
+    if (new Set(ids).size !== ids.length) {
+      return createFreshRun();
+    }
+    const counts = [
+      saved.round,
+      saved.roundScore,
+      saved.totalRunScore,
+      saved.handsLeft,
+      saved.discardsLeft,
+      saved.credits,
+      saved.handsPlayed,
+      saved.rerollCost,
+    ];
+    if (!counts.every((n) => Number.isFinite(n))) {
+      return createFreshRun();
+    }
+    if (saved.phase === 'play' && (hand.length === 0 || saved.handsLeft < 1)) {
       return createFreshRun();
     }
     const modifiers = hydrateModifiers(saved.modifierIds);
@@ -1018,7 +1035,7 @@ export function createGame(ctx: GameContext): GameInstance {
     hint.className = 'ph-mods-hint';
     hint.textContent =
       state.modifiers.length > 0
-        ? 'Triggers left-to-right · Sell refunds 50%'
+        ? 'Triggers left-to-right · Sell refunds half, rounded down'
         : 'Buy synergies in the Shop after Round 1';
     head.append(title, hint);
 
@@ -1388,11 +1405,14 @@ export function createGame(ctx: GameContext): GameInstance {
     title.textContent = `Modifier Shop — Round ${state.round} Cleared`;
     const sub = document.createElement('div');
     sub.className = 'ph-shop-sub';
-    sub.innerHTML = state.lastRewardSummary
-      ? `Earned <strong>${state.lastRewardSummary}</strong> · Next Target: ${formatNum(
-          getRoundTarget(state.round + 1)
-        )}`
-      : `Next Target: ${formatNum(getRoundTarget(state.round + 1))}`;
+    const nextTarget = `Next Target: ${formatNum(getRoundTarget(state.round + 1))}`;
+    if (state.lastRewardSummary) {
+      const earned = document.createElement('strong');
+      earned.textContent = state.lastRewardSummary;
+      sub.append('Earned ', earned, ` · ${nextTarget}`);
+    } else {
+      sub.textContent = nextTarget;
+    }
     titleWrap.append(title, sub);
 
     const controls = document.createElement('div');
@@ -1801,6 +1821,8 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     if (e.code === 'Enter' && !e.repeat) {
+      // A button reached with Tab gets its own press
+      if (e.target instanceof HTMLButtonElement) return;
       if (state.selectedIds.size > 0 && state.handsLeft > 0) {
         e.preventDefault();
         playSelectedHand();
@@ -1834,6 +1856,11 @@ export function createGame(ctx: GameContext): GameInstance {
     },
     restart() {
       requestRestart();
+    },
+    onEscape() {
+      if (confirmOverlay.hidden) return false;
+      confirmOverlay.hidden = true;
+      return true;
     },
     onThemeChange(palette: ThemePalette) {
       applyThemeVars(palette);

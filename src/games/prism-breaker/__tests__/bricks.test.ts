@@ -354,3 +354,27 @@ describe('Prism Breaker — bricks.ts physics & wave engine', () => {
     });
   });
 });
+
+describe('Prism Breaker — grazes and waiting power-ups', () => {
+  it('does not hit a brick again while the ball is already leaving it', () => {
+    const state = createInitialState(1);
+    const brick = makeBrick({ x: 300, y: 200, w: 60, h: 24, hp: 3 });
+    state.bricks = [brick];
+    // Overlapping the bottom edge but moving down, away from the brick
+    const ball = makeBall({ x: 330, y: 224 + BALL_RADIUS - 2, vy: 450 });
+    stepBallSubstepped(state, ball, 1 / 120, [], Math.random);
+    expect(brick.hp).toBe(3);
+    expect(ball.vy).toBeGreaterThan(0);
+  });
+
+  it('pauses power-up timers until the ball is launched', () => {
+    const state = createInitialState(1);
+    state.hasStarted = true;
+    state.powerUps.wide = 10;
+    for (let i = 0; i < 60; i++) stepGame(state, 1 / 60);
+    expect(state.powerUps.wide).toBe(10);
+    launchStuckBalls(state);
+    for (let i = 0; i < 30; i++) stepGame(state, 1 / 60);
+    expect(state.powerUps.wide).toBeCloseTo(9.5, 1);
+  });
+});

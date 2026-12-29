@@ -71,6 +71,8 @@ export interface GameInstance {
   resume: () => void;
   /** The shell always calls resume() first if the game was paused. */
   restart: () => void;
+  /** Esc first closes an open in-game prompt or selection. Returns true if it closed one. */
+  onEscape?: () => boolean;
   resize?: (width: number, height: number) => void;
   onThemeChange?: (palette: ThemePalette) => void;
   destroy: () => void;

@@ -808,6 +808,7 @@ export function stepBallSubstepped(
 
     // 3. Brick collisions (single-axis flip guard per substep)
     const stillOverlapping = new Set<number>();
+    const { vx: incomingVx, vy: incomingVy } = ball;
 
     for (let i = 0; i < state.bricks.length; i++) {
       const brick = state.bricks[i];
@@ -831,6 +832,13 @@ export function stepBallSubstepped(
           ball.piercingIgnore.add(brick.id);
           damageBrick(state, brick, Math.min(brick.hp, 2), events, rng);
         }
+        continue;
+      }
+
+      // Already leaving this brick (a corner graze): push out, but do not hit it a second time
+      if (incomingVx * hit.pushX + incomingVy * hit.pushY > 0) {
+        ball.x += hit.pushX;
+        ball.y += hit.pushY;
         continue;
       }
 
@@ -918,12 +926,12 @@ export function stepGame(
     }
   }
 
-  // Cooldowns & power-up timers only tick once launched
-  if (state.hasStarted) {
-    if (state.laserCooldown > 0) {
-      state.laserCooldown = Math.max(0, state.laserCooldown - dt);
-    }
+  if (state.laserCooldown > 0) {
+    state.laserCooldown = Math.max(0, state.laserCooldown - dt);
+  }
 
+  // Power-up timers wait while the ball sits on the paddle
+  if (state.balls.some((b) => !b.stuckToPaddle)) {
     if (state.powerUps.wide > 0) {
       state.powerUps.wide = Math.max(0, state.powerUps.wide - dt);
       if (state.powerUps.wide === 0) {

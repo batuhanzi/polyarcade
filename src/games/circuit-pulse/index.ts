@@ -748,7 +748,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (trace.solved) {
       triggerLevelSolved();
     } else if (newlyLitCount > 0) {
-      ctx.audio.playPulse(520 + nextLit.size * 90);
+      ctx.audio.playPulse(1 + nextLit.size * 0.15);
       syncHud();
     } else {
       ctx.audio.playClick();

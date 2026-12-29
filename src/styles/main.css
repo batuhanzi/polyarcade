@@ -1397,6 +1397,16 @@ button {
     width: 100%;
     justify-content: flex-start;
   }
+
+  /* The buttons wrap to the left edge here, so anchor the card to the header, not to its button */
+  .stage-controls-wrap {
+    position: static;
+  }
+
+  .arcade-controls-popover {
+    left: 12px;
+    right: auto;
+  }
 }
 
 @media (max-width: 767px) {

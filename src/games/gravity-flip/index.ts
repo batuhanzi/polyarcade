@@ -1348,6 +1348,12 @@ export function createGame(ctx: GameContext): GameInstance {
       }
       render();
     },
+    onEscape() {
+      if (!closeConfirm) return false;
+      closeConfirm();
+      closeConfirm = null;
+      return true;
+    },
     resize(w, h) {
       surface.resize(w, h);
       computeViewport();

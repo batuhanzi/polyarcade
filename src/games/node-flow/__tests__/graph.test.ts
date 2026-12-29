@@ -11,6 +11,8 @@ import {
   getNodeRefund,
   PRESTIGE_MAX_GAIN,
   getPrestigePreview,
+  formatCompactNumber,
+  formatRate,
   sanitizeSaveState,
   validateAddEdge,
   wouldCreateCycle,
@@ -377,5 +379,26 @@ describe('wouldExceedHopLimit', () => {
     graph.edges = graph.edges.filter((e) => e.to !== 'amp_5');
     expect(wouldExceedHopLimit(graph, 'amp_4', 'amp_5')).toBe(true);
     expect(wouldExceedHopLimit(graph, 'amp_4', 'amp_6')).toBe(false);
+  });
+});
+
+describe('Node Flow — number display and damaged saves', () => {
+  it('keeps very large numbers short', () => {
+    expect(formatCompactNumber(999)).toBe('999');
+    expect(formatCompactNumber(2.5e6)).toBe('2.50M');
+    expect(formatCompactNumber(1e16)).toBe('10.00Qa');
+    expect(formatCompactNumber(1e22)).toBe('1.0e22');
+    expect(formatRate(3e12)).toBe('3.00T/s');
+  });
+
+  it('drops nodes without a position', () => {
+    const { state } = sanitizeSaveState(
+      {
+        version: 1,
+        graph: { nodes: [{ id: 'a', type: 'generator' }, { id: 'b', type: 'sink', gx: 2, gy: 2 }], edges: [] },
+      },
+      2000
+    );
+    expect(state.graph.nodes.map((n) => n.id)).toEqual(['b']);
   });
 });
