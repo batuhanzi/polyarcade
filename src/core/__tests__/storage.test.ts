@@ -170,6 +170,19 @@ describe('StorageManager', () => {
     });
   });
 
+  it('keeps favourites and ignores a broken list', () => {
+    const store = new StorageManager(new MemoryStorage());
+    expect(store.getFavourites()).toEqual([]);
+    expect(store.toggleFavourite('chess')).toBe(true);
+    expect(store.toggleFavourite('hex-shift')).toBe(true);
+    expect(store.toggleFavourite('chess')).toBe(false);
+    expect(store.getFavourites()).toEqual(['hex-shift']);
+    store.setPref('favourites', ['chess', 5, null, 'chess']);
+    expect(store.getFavourites()).toEqual(['chess']);
+    store.setPref('favourites', 'chess');
+    expect(store.getFavourites()).toEqual([]);
+  });
+
   it('resets chosen games once per browser and leaves the others alone', () => {
     const store = new StorageManager(new MemoryStorage());
     for (const id of ['node-flow', 'chess']) {

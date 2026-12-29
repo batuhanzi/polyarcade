@@ -21,7 +21,7 @@ Every push to `main` deploys to GitHub Pages (`deploy.yml`). Pull requests run `
 |---|---|
 | `src/main.ts` | Lock/unlock, in-memory routing, lazy arcade mount |
 | `src/ui/stage.ts` | Hosts a game: pause, restart, popovers, HUD, resize |
-| `src/ui/portal.ts` | Game catalogue |
+| `src/ui/portal.ts` | Game catalogue: Continue row, filters, favourites, and the place to return to after a game |
 | `src/ui/calculator.ts`, `calculator-engine.ts`, `calc-tools.ts` | CalcDesk UI and its pure logic |
 | `src/core/` | Types, game registry, storage, audio, theme, loop, fx, canvas |
 | `src/core/board/` | Shared by the Board games: layout and move list, New Game card, Web Worker runner |
