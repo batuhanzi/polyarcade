@@ -698,8 +698,10 @@ export function createGame(ctx: GameContext): GameInstance {
     prestigeBtn.disabled = !preview.canPrestige;
     prestigeBtn.classList.toggle('is-ready', preview.canPrestige);
     if (preview.canPrestige) {
-      prestigeBtn.textContent = `Reset for ×${preview.nextMult.toFixed(1)} mult`;
-      prestigeBtn.title = `Prestige now to lock in ×${preview.nextMult.toFixed(1)} permanent multiplier`;
+      prestigeBtn.textContent = `Reset for ×${preview.nextMult.toFixed(1)} mult${preview.atMaxGain ? ' (max)' : ''}`;
+      prestigeBtn.title = preview.atMaxGain
+        ? `Prestige now to lock in ×${preview.nextMult.toFixed(1)} permanent multiplier. This is the most one prestige can add.`
+        : `Prestige now to lock in ×${preview.nextMult.toFixed(1)} permanent multiplier`;
     } else {
       prestigeBtn.textContent = `Prestige ×${preview.nextMult.toFixed(1)} (${formatCompactNumber(state.runEarned)}/${formatCompactNumber(preview.threshold)})`;
       prestigeBtn.title = `Earn ${formatCompactNumber(preview.threshold)} pulses this run to unlock ×${preview.nextMult.toFixed(1)} permanent multiplier`;

@@ -3,6 +3,7 @@ import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
+import { openConfirm } from '../../core/confirm';
 import { HOLES, TOTAL_PAR } from './levels';
 import {
   CUP_RADIUS,
@@ -577,6 +578,34 @@ export function createGame(ctx: GameContext): GameInstance {
 
     scorecardOverlay.replaceChildren(modal);
     scorecardOverlay.hidden = false;
+  };
+
+  /** Closes the open restart prompt; play is frozen while this is set */
+  let closeConfirm: (() => void) | null = null;
+
+  const requestRestart = (): void => {
+    if (closeConfirm) return;
+    const holesDone = holeScores.filter((s) => s !== null).length;
+    if (holesDone === 0 || phase === 'scorecard') {
+      restartRound();
+      return;
+    }
+    cancelAim();
+    closeConfirm = openConfirm(ctx.container, {
+      title: 'Restart the round?',
+      message: `You will go back to hole 1 and lose this round (${holesDone} of ${HOLES.length} holes done).`,
+      cancelLabel: 'Keep Playing',
+      confirmLabel: 'Restart Round',
+      onCancel: () => {
+        closeConfirm = null;
+        ctx.audio.playClick();
+      },
+      onConfirm: () => {
+        closeConfirm = null;
+        ctx.audio.playClick();
+        restartRound();
+      },
+    });
   };
 
   const restartRound = (): void => {
@@ -1603,7 +1632,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
 
   const onPointerDown = (e: PointerEvent): void => {
-    if (destroyed || shellPaused || phase !== 'aiming') return;
+    if (destroyed || shellPaused || closeConfirm || phase !== 'aiming') return;
 
     // Right-click cancels active aim
     if (e.button === 2) {
@@ -1702,7 +1731,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
 
   const loop = createGameLoop((dt) => {
-    if (destroyed || shellPaused) return;
+    if (destroyed || shellPaused || closeConfirm) return;
     update(dt);
     render();
   });
@@ -1727,7 +1756,7 @@ export function createGame(ctx: GameContext): GameInstance {
     },
     restart() {
       if (destroyed) return;
-      restartRound();
+      requestRestart();
       if (!shellPaused && !loop.isRunning()) {
         loop.start();
       }
@@ -1757,6 +1786,7 @@ export function createGame(ctx: GameContext): GameInstance {
       hudBar.remove();
       dragHintEl.remove();
       scorecardOverlay.remove();
+      closeConfirm?.();
       surface.destroy();
     },
   };
