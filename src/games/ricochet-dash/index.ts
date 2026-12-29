@@ -158,6 +158,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let timeLeft = RUN_DURATION;
   let runElapsed = 0;
   let score = 0;
+  let runIsBest = false;
   let chainCount = 0;
   let bestChain = 0;
   let targetsSliced = 0;
@@ -588,6 +589,12 @@ export function createGame(ctx: GameContext): GameInstance {
     syncHud();
   };
 
+  /** An abandoned run still counts. Remembers whether this run has beaten the stored best. */
+  const submitRun = (): boolean => {
+    if (score > 0 && ctx.submitScore(score)) runIsBest = true;
+    return runIsBest;
+  };
+
   const finishRun = (): void => {
     if (ended) return;
     ended = true;
@@ -596,8 +603,7 @@ export function createGame(ctx: GameContext): GameInstance {
     chainCount = 0;
     syncHud(true);
 
-    const isNewBest = ctx.submitScore(score);
-    bestBadge.hidden = !isNewBest;
+    bestBadge.hidden = !submitRun();
     scoreStat.val.textContent = Math.round(score).toLocaleString('en-US');
     chainStat.val.textContent = `×${bestChain}`;
     slicedStat.val.textContent = `${targetsSliced}`;
@@ -607,6 +613,8 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const resetRun = (): void => {
+    submitRun();
+    runIsBest = false;
     releaseAim();
     fx.clear();
 
@@ -1793,6 +1801,7 @@ export function createGame(ctx: GameContext): GameInstance {
     pause() {
       if (destroyed || shellPaused) return;
       shellPaused = true;
+      submitRun();
       releaseAim();
       loop.stop();
     },
@@ -1809,6 +1818,7 @@ export function createGame(ctx: GameContext): GameInstance {
         loop.start();
       }
     },
+    losesRun: () => score > 0 && !ended,
     resize(w, h) {
       if (destroyed) return;
       const prevArena = { ...arena };
@@ -1854,6 +1864,7 @@ export function createGame(ctx: GameContext): GameInstance {
     },
     destroy() {
       if (destroyed) return;
+      submitRun();
       destroyed = true;
       releaseAim();
       loop.stop();

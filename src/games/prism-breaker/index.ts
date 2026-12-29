@@ -1038,6 +1038,7 @@ export function createGame(ctx: GameContext): GameInstance {
       resetGame();
       render();
     },
+    losesRun: () => state.score > 0 && !state.gameOver,
     resize(w, h) {
       surface.resize(w, h);
       computeViewport();

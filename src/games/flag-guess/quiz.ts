@@ -1,4 +1,4 @@
-import { COUNTRIES, TWINS, type Country } from './countries';
+import { CONFUSED, COUNTRIES, TWINS, type Country } from './countries';
 
 /** classic: see a flag, pick the name. reverse: see a name, pick the flag. */
 export type Mode = 'classic' | 'reverse';
@@ -11,6 +11,15 @@ export const countryOf = (code: string): Country => BY_CODE.get(code)!;
 
 const areTwins = (a: string, b: string): boolean =>
   TWINS.some((pair) => pair.includes(a) && pair.includes(b));
+
+/** Flags people really mix up with this one, then the ones measured as similar */
+export const alikeOf = (code: string): readonly string[] => {
+  const known = CONFUSED.filter((group) => group.includes(code)).flat();
+  return [...new Set([...known, ...countryOf(code).similar])].filter((c) => c !== code);
+};
+
+const confusedCount = (code: string): number =>
+  new Set(CONFUSED.filter((group) => group.includes(code)).flat()).size - 1;
 
 export interface Question {
   /** Country code of the right answer, also one of the choices */
@@ -39,20 +48,34 @@ function shuffle<T>(items: readonly T[], rng: () => number): T[] {
   return out;
 }
 
-/** Well-known flags first, with enough overlap that the steps between tiers are not noticeable. */
+/**
+ * Every country once, easy ones first. The wanted tier climbs quickly, because three lives rarely
+ * last long: about 3 by question 20 and 5 by question 40. After that all the hard tiers mix.
+ */
 export function makeDeck(rng: () => number): string[] {
-  return COUNTRIES.map((c) => ({ code: c.code, at: c.tier + rng() * 1.7 }))
-    .sort((a, b) => a.at - b.at)
-    .map((x) => x.code);
+  const left = shuffle(COUNTRIES, rng);
+  const deck: string[] = [];
+  while (left.length > 0) {
+    const i = deck.length;
+    const wanted = i < 40 ? 1 + i / 10 + (rng() - 0.5) * 1.6 : 2.5 + rng() * 2.5;
+    let pick = 0;
+    for (let k = 1; k < left.length; k++) {
+      if (Math.abs(left[k].tier - wanted) < Math.abs(left[pick].tier - wanted)) pick = k;
+    }
+    deck.push(left.splice(pick, 1)[0].code);
+  }
+  return deck;
 }
 
 /** How many of the wrong choices are picked for looking like the answer */
 export function lookalikes(index: number): number {
-  return index < 8 ? 0 : index < 25 ? 1 : index < 60 ? 2 : 3;
+  return index < 5 ? 0 : index < 15 ? 1 : index < 30 ? 2 : 3;
 }
 
 export function makeQuestion(answer: string, index: number, rng: () => number): Question {
-  const { tier, similar } = countryOf(answer);
+  const { tier } = countryOf(answer);
+  const alike = alikeOf(answer);
+  const confused = confusedCount(answer);
   const choices = [answer];
   const add = (codes: readonly string[], limit: number): void => {
     for (const code of codes) {
@@ -62,10 +85,11 @@ export function makeQuestion(answer: string, index: number, rng: () => number): 
   };
 
   const wanted = lookalikes(index);
-  add(shuffle(similar.slice(0, 6), rng), 1 + wanted);
+  if (confused > 0) add(shuffle(alike.slice(0, confused), rng), 1 + wanted);
+  add(shuffle(alike.slice(0, 6), rng), 1 + wanted);
   // The rest are about as well known as the answer, so it does not stand out as the odd one
   const others = shuffle(COUNTRIES, rng).filter(
-    (c) => Math.abs(c.tier - tier) <= 1 && (wanted > 0 || !similar.includes(c.code))
+    (c) => Math.abs(c.tier - tier) <= 1 && (wanted > 0 || !alike.includes(c.code))
   );
   add(others.map((c) => c.code), CHOICES);
   return { answer, choices: shuffle(choices, rng), picked: null };

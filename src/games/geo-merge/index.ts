@@ -1396,6 +1396,7 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     },
     restart,
+    losesRun: () => score > 0 && !gameOver,
     resize(w, h) {
       if (destroyed) return;
       surface.resize(w, h);

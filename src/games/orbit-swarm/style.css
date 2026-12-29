@@ -546,9 +546,66 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Phone on its side: three short cards */
+@media (max-height: 480px) {
+  .os-draft-modal {
+    padding: 8px 12px 10px;
+  }
+
+  .os-draft-modal h2 {
+    margin-bottom: 2px;
+    font-size: 1.1rem;
+  }
+
+  .os-draft-sub {
+    margin-bottom: 6px;
+  }
+
+  .os-upgrade-card {
+    gap: 5px;
+    padding: 8px 10px;
+  }
+
+  .os-upgrade-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .os-upgrade-footer {
+    padding-top: 5px;
+  }
+}
+
+/* Upright phone: one wide card per row, icon on the left */
 @media (max-width: 640px) {
+  .os-draft-modal {
+    padding: 14px 12px;
+  }
+
   .os-draft-grid {
     grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .os-upgrade-card {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 10px 12px;
+  }
+
+  .os-upgrade-card-top {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .os-upgrade-card-top > :not(.os-upgrade-icon) {
+    display: none;
+  }
+
+  /* The badge already shows the level */
+  .os-upgrade-footer {
+    display: none;
   }
 
   .os-hp-track {

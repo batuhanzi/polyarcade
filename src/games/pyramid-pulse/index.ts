@@ -699,7 +699,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   newDealBtn.addEventListener('click', () => {
     newDealBtn.blur();
-    startNewRun();
+    ctx.requestRestart();
   });
 
   deadlockUndoBtn.addEventListener('click', () => {
@@ -759,6 +759,8 @@ export function createGame(ctx: GameContext): GameInstance {
     restart() {
       startNewRun();
     },
+    losesRun: () =>
+      state.status !== 'deadlock' && (state.score > 0 || state.undoStack.length > 0),
     onEscape() {
       if (!selectedRef) return false;
       selectedRef = null;

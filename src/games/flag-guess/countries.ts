@@ -228,3 +228,37 @@ export const TWINS: readonly (readonly [string, string])[] = [
   ['id', 'mc'],
   ['lu', 'nl'],
 ];
+
+/**
+ * Flags people commonly mix up. Offered together before the measured look-alikes, because the
+ * measurement misses pairs that differ by a small emblem, one colour, or being upside down.
+ */
+export const CONFUSED: readonly (readonly string[])[] = [
+  ['gb', 'au', 'nz', 'fj', 'tv'],
+  ['no', 'is', 'dk', 'fi', 'se'],
+  ['nl', 'ru', 'lu', 'fr', 'hr', 'py'],
+  ['si', 'sk', 'rs', 'ru'],
+  ['jp', 'bd', 'pw'],
+  ['id', 'pl', 'sg'],
+  ['mc', 'pl', 'mt'],
+  ['ie', 'ci', 'it'],
+  ['in', 'ne'],
+  ['it', 'mx', 'hu', 'bg'],
+  ['ml', 'gn', 'sn', 'cm'],
+  ['ro', 'md', 'ad'],
+  ['td', 'md', 'ad'],
+  ['be', 'de'],
+  ['qa', 'bh'],
+  ['ve', 'ec', 'co'],
+  ['jo', 'ps', 'sd', 'kw', 'ae'],
+  ['eg', 'iq', 'ye', 'sy'],
+  ['sv', 'ni', 'hn', 'ar', 'gt'],
+  ['tr', 'tn'],
+  ['us', 'lr', 'my'],
+  ['cn', 'vn'],
+  ['gh', 'bo', 'et'],
+  ['ee', 'bw'],
+  ['lv', 'at'],
+  ['th', 'cr', 'kp'],
+  ['kn', 'tz'],
+];

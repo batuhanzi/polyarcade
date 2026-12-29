@@ -1387,6 +1387,12 @@ export function createGame(ctx: GameContext): GameInstance {
     restart() {
       restartGame();
     },
+    losesRun: () =>
+      internalModal !== 'game-over' &&
+      (state.wave > 1 ||
+        state.turn > 1 ||
+        state.wavesCleared > 0 ||
+        getLivingUnits(state, 'warden').some((w) => w.moved || w.acted)),
     resize(w, h) {
       surface.resize(w, h);
       render();

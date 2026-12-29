@@ -1348,6 +1348,7 @@ export function createGame(ctx: GameContext): GameInstance {
       }
       render();
     },
+    losesRun: (action) => action === 'leave' && phase !== 'finished' && chamberIdx > 0,
     onEscape() {
       if (!closeConfirm) return false;
       closeConfirm();
