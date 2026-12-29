@@ -183,6 +183,19 @@ export class StorageManager {
     }
   }
 
+  getFavourites(): string[] {
+    const raw = this.getPref<unknown>('favourites', []);
+    return Array.isArray(raw) ? [...new Set(raw.filter((id) => typeof id === 'string'))] : [];
+  }
+
+  /** Returns true if the game is a favourite now. */
+  toggleFavourite(gameId: string): boolean {
+    const list = this.getFavourites();
+    const added = !list.includes(gameId);
+    this.setPref('favourites', added ? [...list, gameId] : list.filter((id) => id !== gameId));
+    return added;
+  }
+
   /** Forgets the save and best score of these games, once per tag for each browser. */
   resetGamesOnce(tag: string, gameIds: readonly string[]): void {
     const prefKey = `reset:${tag}`;
