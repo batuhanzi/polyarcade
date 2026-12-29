@@ -51,10 +51,20 @@ const PROBES: Record<string, Probe> = {
   ),
   Chess: async (page) => {
     await page.getByRole('button', { name: 'Start Game', exact: true }).click();
-    await changes('.ch-moves', async (p) => {
+    await changes('.bd-moves', async (p) => {
       await p.locator('[data-sq="e2"]').click();
       await p.locator('[data-sq="e4"]').click();
     })(page);
+  },
+  Reversi: async (page) => {
+    await page.getByRole('button', { name: 'White', exact: true }).click(); // the computer opens
+    await changes('.bd-moves', (p) =>
+      p.getByRole('button', { name: 'Start Game', exact: true }).click()
+    )(page);
+  },
+  'Four Drop': async (page) => {
+    await page.getByRole('button', { name: 'Start Game', exact: true }).click();
+    await changes('.bd-moves', (p) => p.locator('[data-col="3"]').first().click())(page);
   },
   'Node Flow': async (page) => {
     await dismissModal(page);

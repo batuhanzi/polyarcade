@@ -1,3 +1,6 @@
+import { createBoardPanel } from '../../core/board/panel';
+import { openOverlay, openSetupCard } from '../../core/board/setup';
+import { createThinker } from '../../core/board/thinker';
 import { openConfirm } from '../../core/confirm';
 import type { GameContext, GameInstance } from '../../core/types';
 import { LEVELS, chooseMove } from './ai';
@@ -22,8 +25,6 @@ import type { ThinkRequest } from './worker';
 
 type Side = 'white' | 'black' | 'random';
 
-/** The computer waits at least this long, so its move is easy to follow */
-const MIN_THINK_MS = 450;
 const DRAG_START_PX = 5;
 const PIECE_POINTS = [0, 1, 3, 3, 5, 9, 0];
 
@@ -50,43 +51,31 @@ export function createGame(ctx: GameContext): GameInstance {
   let cursor = -1;
   let drag: { from: number; id: number; x: number; y: number; el: HTMLElement | null; moved: boolean; wasSelected: boolean } | null = null;
 
-  let worker: Worker | null = null;
-  let thinkTimer: number | null = null;
+  const thinker = createThinker<ThinkRequest, string | null>({
+    createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
+    fallback: (r) => chooseMove(r.moves, r.level, Math.random, 300),
+    minMs: 450,
+  });
 
   /** Closes the open prompt (setup excluded: a game has to be chosen there) */
   let closePrompt: (() => void) | null = null;
-  let setupOverlay: HTMLElement | null = null;
+  let closeSetup: (() => void) | null = null;
 
   // =========================================================================
   // DOM
   // =========================================================================
-  const root = document.createElement('div');
-  root.className = 'ch-root';
-  root.innerHTML = `
-    <div class="ch-layout">
-      <div class="ch-board" role="group" aria-label="Chess board"></div>
-      <div class="ch-panel">
-        <div class="ch-side" data-el="top"></div>
-        <div class="ch-status" data-el="status" role="status"></div>
-        <div class="ch-moves" data-el="moves" role="group" aria-label="Moves"></div>
-        <div class="ch-nav">
-          <button type="button" class="arcade-btn" data-nav="first" aria-label="First position">«</button>
-          <button type="button" class="arcade-btn" data-nav="prev" aria-label="Previous move">‹</button>
-          <button type="button" class="arcade-btn" data-nav="next" aria-label="Next move">›</button>
-          <button type="button" class="arcade-btn" data-nav="last" aria-label="Latest position">»</button>
-          <button type="button" class="arcade-btn" data-nav="new">New Game</button>
-        </div>
-        <div class="ch-side" data-el="bottom"></div>
-      </div>
-    </div>`;
+  const panel = createBoardPanel({
+    boardLabel: 'Chess board',
+    onShowPly: (ply) => {
+      if (started && !shellPaused) showPly(ply);
+    },
+    onNewGame: () => {
+      if (started && !shellPaused) requestNewGame();
+    },
+  });
+  const { root, boardEl, topEl, bottomEl } = panel;
+  root.classList.add('ch-root');
   ctx.container.appendChild(root);
-
-  const el = (name: string): HTMLElement => root.querySelector<HTMLElement>(`[data-el="${name}"]`)!;
-  const boardEl = root.querySelector<HTMLElement>('.ch-board')!;
-  const topEl = el('top');
-  const bottomEl = el('bottom');
-  const statusEl = el('status');
-  const movesEl = el('moves');
 
   const squareEls = new Map<number, HTMLButtonElement>();
   const pieceEls = new Map<number, HTMLElement>();
@@ -206,7 +195,7 @@ export function createGame(ctx: GameContext): GameInstance {
     }
     const name = who === color ? 'You' : `Computer · ${LEVELS[level - 1].name}`;
     node.innerHTML = `<span class="ch-side-dot ${who === WHITE ? 'is-white' : 'is-black'}"></span>
-      <span class="ch-side-name">${name}</span>
+      <span class="bd-side-name">${name}</span>
       <span class="ch-taken">${taken.map(pieceSvg).join('')}${lead > 0 ? `<b>+${lead}</b>` : ''}</span>`;
   }
 
@@ -225,52 +214,8 @@ export function createGame(ctx: GameContext): GameInstance {
   function renderPanel(): void {
     renderSide(topEl, -color as Color);
     renderSide(bottomEl, color);
-    statusEl.textContent = statusText();
-    statusEl.classList.toggle('is-reviewing', started && !isLive());
-
-    movesEl.replaceChildren();
-    let row: HTMLElement | null = null;
-    let current: HTMLElement | null = null;
-    game.history.forEach((move, i) => {
-      if (i % 2 === 0) {
-        row = document.createElement('div');
-        row.className = 'ch-move-row';
-        row.insertAdjacentHTML('beforeend', `<span class="ch-move-no">${i / 2 + 1}.</span>`);
-        movesEl.appendChild(row);
-      }
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ch-move';
-      btn.textContent = move.san;
-      btn.dataset.ply = String(i + 1);
-      if (i + 1 === viewPly) {
-        btn.classList.add('is-current');
-        btn.setAttribute('aria-current', 'true');
-        current = btn;
-      }
-      row!.appendChild(btn);
-    });
-    if (game.history.length === 0) {
-      movesEl.insertAdjacentHTML('beforeend', '<p class="ch-empty">Moves will appear here.</p>');
-    }
-    if (current) {
-      const node = current as HTMLElement;
-      const box = movesEl.getBoundingClientRect();
-      const at = node.getBoundingClientRect();
-      if (at.top < box.top || at.bottom > box.bottom) {
-        movesEl.scrollTop += at.top - box.top - box.height / 2 + at.height / 2;
-      }
-    } else {
-      movesEl.scrollTop = 0;
-    }
-
-    const setDisabled = (names: string[], disabled: boolean): void => {
-      for (const name of names) {
-        root.querySelector<HTMLButtonElement>(`[data-nav="${name}"]`)!.disabled = disabled;
-      }
-    };
-    setDisabled(['first', 'prev'], viewPly === 0);
-    setDisabled(['next', 'last'], isLive());
+    panel.setStatus(statusText(), started && !isLive());
+    panel.setMoves(game.history.map((m) => m.san), viewPly);
   }
 
   function render(): void {
@@ -306,38 +251,12 @@ export function createGame(ctx: GameContext): GameInstance {
     think();
   }
 
-  function stopThinking(): void {
-    worker?.terminate();
-    worker = null;
-    if (thinkTimer !== null) window.clearTimeout(thinkTimer);
-    thinkTimer = null;
-  }
-
   function think(): void {
-    stopThinking();
+    thinker.stop();
     if (destroyed || shellPaused || !started || game.outcome || game.turn === color) return;
-    const request: ThinkRequest = { moves: game.history.map((m) => m.uci), level };
-    const startedAt = performance.now();
-    const answer = (uci: string | null): void => {
-      stopThinking();
-      thinkTimer = window.setTimeout(
-        () => {
-          thinkTimer = null;
-          if (uci) playMove(uci, true);
-        },
-        Math.max(0, MIN_THINK_MS - (performance.now() - startedAt))
-      );
-    };
-    // If the background worker cannot start, think briefly on the page instead
-    const thinkHere = (): void => answer(chooseMove(request.moves, request.level, Math.random, 300));
-    try {
-      worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (e: MessageEvent<string | null>) => answer(e.data);
-      worker.onerror = thinkHere;
-      worker.postMessage(request);
-    } catch {
-      thinkHere();
-    }
+    thinker.ask({ moves: game.history.map((m) => m.uci), level }, (uci) => {
+      if (uci) playMove(uci, true);
+    });
   }
 
   function tryMove(from: number, to: number, slide: boolean): boolean {
@@ -372,22 +291,13 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   // Prompts
   // =========================================================================
-  function openOverlay(html: string): HTMLElement {
-    const overlay = document.createElement('div');
-    overlay.className = 'arcade-overlay ch-overlay';
-    overlay.innerHTML = html;
-    overlay.addEventListener('pointerdown', (e) => e.stopPropagation());
-    root.appendChild(overlay);
-    return overlay;
-  }
-
   function dismissPrompt(): void {
     closePrompt?.();
     closePrompt = null;
   }
 
   function openPromotion(uci: string): void {
-    const overlay = openOverlay(`<div class="arcade-modal" role="dialog" aria-label="Promote pawn">
+    const overlay = openOverlay(root, `<div class="arcade-modal" role="dialog" aria-label="Promote pawn">
       <h2>Promote your pawn</h2>
       <div class="ch-promote">${[QUEEN, ROOK, BISHOP, KNIGHT]
         .map(
@@ -419,13 +329,14 @@ export function createGame(ctx: GameContext): GameInstance {
           ? `Checkmate. You beat level ${level}, ${LEVELS[level - 1].name}.`
           : `Checkmate by level ${level}, ${LEVELS[level - 1].name}.`
         : DRAW_TEXT[outcome.reason];
-    const overlay = openOverlay(`<div class="arcade-modal" role="dialog" aria-label="${title}">
+    const overlay = openOverlay(root, `<div class="arcade-modal" role="dialog" aria-label="${title}">
       ${isBest ? '<span class="arcade-badge-best">New highest level</span>' : ''}
       <h2>${title}</h2><p>${text}</p>
       <div class="arcade-modal-actions">
         <button type="button" class="arcade-btn" data-act="review">Review Game</button>
         <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">New Game</button>
       </div></div>`);
+    overlay.classList.add('is-result');
     closePrompt = () => overlay.remove();
     overlay.addEventListener('click', (e) => {
       const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
@@ -437,10 +348,10 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function openSetup(): void {
-    stopThinking();
+    thinker.stop();
     cancelDrag();
     dismissPrompt();
-    setupOverlay?.remove();
+    closeSetup?.();
     ctx.clearState();
     game = new ChessGame();
     started = false;
@@ -448,55 +359,28 @@ export function createGame(ctx: GameContext): GameInstance {
     selected = -1;
     render();
 
-    const overlay = openOverlay(`<div class="arcade-modal ch-setup" role="dialog" aria-label="New chess game">
-      <h2>New game</h2>
-      <div class="ch-levels" role="group" aria-label="Level">${LEVELS.map(
-        (l, i) => `<button type="button" class="ch-level" data-level="${i + 1}">
-          <span class="ch-level-no">${i + 1}</span>
-          <span><b>${l.name}</b><small>${l.description}</small></span></button>`
-      ).join('')}</div>
-      <div class="ch-colors" role="group" aria-label="Your colour">${(['white', 'black', 'random'] as const)
-        .map((s) => {
-          const icon =
-            s === 'random'
-              ? `${pieceSvg(KING)}${pieceSvg(-KING)}`
-              : pieceSvg(s === 'white' ? KING : -KING);
-          return `<button type="button" class="ch-color" data-side="${s}"><span class="ch-color-icon">${icon}</span>${s[0].toUpperCase()}${s.slice(1)}</button>`;
-        })
-        .join('')}</div>
-      <div class="arcade-modal-actions">
-        <button type="button" class="arcade-btn arcade-btn-primary" data-act="start">Start Game</button>
-      </div></div>`);
-    setupOverlay = overlay;
-
-    const sync = (): void => {
-      overlay.querySelectorAll<HTMLElement>('[data-level], [data-side]').forEach((btn) => {
-        const on = btn.dataset.level ? Number(btn.dataset.level) === level : btn.dataset.side === side;
-        btn.classList.toggle('is-active', on);
-        btn.setAttribute('aria-pressed', String(on));
-      });
-      ctx.onScoreUpdate(level);
-    };
-    overlay.addEventListener('click', (e) => {
-      const btn = (e.target as Element).closest<HTMLButtonElement>('button');
-      if (!btn) return;
-      // Keep the focus for someone using the keyboard
-      if (e.detail > 0) btn.blur();
-      ctx.audio.playClick();
-      if (btn.dataset.act === 'start') {
+    closeSetup = openSetupCard(root, {
+      label: 'New chess game',
+      levels: LEVELS,
+      level,
+      sides: [
+        { id: 'white', label: 'White', iconHtml: pieceSvg(KING) },
+        { id: 'black', label: 'Black', iconHtml: pieceSvg(-KING) },
+        { id: 'random', label: 'Random', iconHtml: pieceSvg(KING) + pieceSvg(-KING) },
+      ],
+      side,
+      audio: ctx.audio,
+      onLevel: (n) => ctx.onScoreUpdate(n),
+      onStart: (n, s) => {
+        level = n;
+        side = s as Side;
         startGame();
-        return;
-      }
-      if (btn.dataset.level) level = Number(btn.dataset.level);
-      if (btn.dataset.side) side = btn.dataset.side as Side;
-      sync();
+      },
     });
-    sync();
   }
 
   function startGame(): void {
-    setupOverlay?.remove();
-    setupOverlay = null;
+    closeSetup = null;
     const white = side === 'random' ? Math.random() < 0.5 : side === 'white';
     color = white ? WHITE : BLACK;
     started = true;
@@ -507,7 +391,7 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function requestNewGame(): void {
-    if (setupOverlay || (closePrompt && !game.outcome)) return;
+    if (closeSetup || (closePrompt && !game.outcome)) return;
     const playerMoves = game.history.filter((_, i) => (i % 2 === 0) === (color === WHITE)).length;
     if (game.outcome || playerMoves === 0) {
       openSetup();
@@ -603,31 +487,6 @@ export function createGame(ctx: GameContext): GameInstance {
     squareEls.get(squareAtCell(col, row))!.focus();
   });
 
-  root.addEventListener('keydown', (e) => {
-    // The stage blocks Space for games; here it presses the focused button or square
-    if (e.code === 'Space' && e.target instanceof HTMLButtonElement) e.stopPropagation();
-  });
-
-  root.querySelector('.ch-panel')!.addEventListener('click', (e) => {
-    const btn = (e.target as Element).closest<HTMLButtonElement>('button');
-    if (!btn || shellPaused || !started) return;
-    if ((e as MouseEvent).detail > 0) btn.blur();
-    if (btn.dataset.ply) {
-      const ply = btn.dataset.ply;
-      showPly(Number(ply));
-      // The list was rebuilt, so give a keyboard user their place back
-      if ((e as MouseEvent).detail === 0) {
-        movesEl.querySelector<HTMLElement>(`[data-ply="${ply}"]`)?.focus();
-      }
-      return;
-    }
-    if (btn.dataset.nav === 'new') requestNewGame();
-    else if (btn.dataset.nav === 'first') showPly(0);
-    else if (btn.dataset.nav === 'prev') showPly(viewPly - 1);
-    else if (btn.dataset.nav === 'next') showPly(viewPly + 1);
-    else if (btn.dataset.nav === 'last') showPly(game.history.length);
-  });
-
   function onKeyDown(e: KeyboardEvent): void {
     if (destroyed || shellPaused || closePrompt || !started) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -663,7 +522,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (shellPaused) return;
       shellPaused = true;
       cancelDrag();
-      stopThinking();
+      thinker.stop();
     },
     resume() {
       if (!shellPaused || destroyed) return;
@@ -687,7 +546,7 @@ export function createGame(ctx: GameContext): GameInstance {
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      stopThinking();
+      thinker.stop();
       window.removeEventListener('keydown', onKeyDown);
       root.remove();
     },

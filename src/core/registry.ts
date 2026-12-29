@@ -37,6 +37,11 @@ function formatInteger(value: number): string {
   return Math.round(value).toLocaleString('en-US');
 }
 
+/** Board games: the best score is the highest level beaten */
+function formatLevel(level: number): string {
+  return level > 0 ? `Level ${Math.round(level)}` : '—';
+}
+
 export const GAMES: readonly GameMeta[] = [
   // =========================================================================
   // ARCADE (3)
@@ -404,7 +409,7 @@ export const GAMES: readonly GameMeta[] = [
   },
 
   // =========================================================================
-  // BOARD (1)
+  // BOARD (3)
   // =========================================================================
   {
     id: 'chess',
@@ -413,7 +418,7 @@ export const GAMES: readonly GameMeta[] = [
     tagline: 'Classic chess against the computer, with five levels from beginner to expert.',
     controls: 'Tap or drag a piece to move · ← → to look back through the game',
     scoreLabel: 'Opponent',
-    formatScore: (score) => (score > 0 ? `Level ${Math.round(score)}` : '—'),
+    formatScore: formatLevel,
     accentColor: '#fbbf24',
     sessionLength: '10–30 min',
     controlHints: [
@@ -434,6 +439,74 @@ export const GAMES: readonly GameMeta[] = [
       </g>
     </svg>`,
     load: () => import('../games/chess/index'),
+  },
+  {
+    id: 'reversi',
+    title: 'Reversi',
+    genre: 'Board',
+    tagline: 'Trap discs to flip them and own the board, with five computer levels.',
+    controls: 'Tap a marked square to place a disc · ← → to look back through the game',
+    scoreLabel: 'Opponent',
+    formatScore: formatLevel,
+    accentColor: '#38bdf8',
+    sessionLength: '5–10 min',
+    controlHints: [
+      { keys: 'Tap', action: 'Place a disc on a marked square' },
+      { keys: '← / →', action: 'Step back and forth through the moves' },
+      { keys: 'Tab, arrows, Enter', action: 'Play from the keyboard' },
+      { keys: 'R', action: 'New game: pick a level and colour' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <path d="M50 10h80v80H50z M70 10v80 M90 10v80 M110 10v80 M50 30h80 M50 50h80 M50 70h80" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"/>
+      <circle cx="60" cy="20" r="7" fill="#fb923c" fill-opacity="0.35" stroke="#fb923c" stroke-width="2.2"/>
+      <circle cx="80" cy="40" r="7" fill="#fb923c" fill-opacity="0.35" stroke="#fb923c" stroke-width="2.2"/>
+      <circle cx="100" cy="40" r="7" fill="#38bdf8" fill-opacity="0.35" stroke="#38bdf8" stroke-width="2.2"/>
+      <circle cx="80" cy="60" r="7" fill="#38bdf8" fill-opacity="0.35" stroke="#38bdf8" stroke-width="2.2"/>
+      <circle cx="100" cy="60" r="7" fill="#fb923c" fill-opacity="0.35" stroke="#fb923c" stroke-width="2.2"/>
+      <circle cx="120" cy="40" r="7" fill="#38bdf8" fill-opacity="0.35" stroke="#38bdf8" stroke-width="2.2"/>
+      <circle cx="60" cy="60" r="7" fill="#38bdf8" fill-opacity="0.35" stroke="#38bdf8" stroke-width="2.2"/>
+      <circle class="thumb-anim-pulse" cx="120" cy="80" r="7" fill="#fb923c" fill-opacity="0.35" stroke="#fb923c" stroke-width="2.2"/>
+    </svg>`,
+    load: () => import('../games/reversi/index'),
+  },
+  {
+    id: 'four-drop',
+    title: 'Four Drop',
+    genre: 'Board',
+    tagline: 'Drop discs and line up four before the computer does, with five levels.',
+    controls: 'Tap a column to drop a disc · 1–7 also work · ← → to look back',
+    scoreLabel: 'Opponent',
+    formatScore: formatLevel,
+    accentColor: '#a78bfa',
+    sessionLength: '2–5 min',
+    controlHints: [
+      { keys: 'Tap / 1–7', action: 'Drop a disc into a column' },
+      { keys: '← / →', action: 'Step back and forth through the moves' },
+      { keys: 'Tab, arrows, Enter', action: 'Play from the keyboard' },
+      { keys: 'R', action: 'New game: pick a level and colour' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <rect x="40" y="18" width="100" height="72" rx="8" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.8"/>
+      <circle cx="54" cy="78" r="6.5" fill="#a78bfa" fill-opacity="0.35" stroke="#a78bfa" stroke-width="2.2"/>
+      <circle cx="72" cy="78" r="6.5" fill="#fbbf24" fill-opacity="0.35" stroke="#fbbf24" stroke-width="2.2"/>
+      <circle cx="90" cy="78" r="6.5" fill="#fbbf24" fill-opacity="0.35" stroke="#fbbf24" stroke-width="2.2"/>
+      <circle cx="108" cy="78" r="6.5" fill="#a78bfa" fill-opacity="0.35" stroke="#a78bfa" stroke-width="2.2"/>
+      <circle cx="126" cy="78" r="6.5" fill="#fbbf24" fill-opacity="0.35" stroke="#fbbf24" stroke-width="2.2"/>
+      <circle cx="72" cy="60" r="6.5" fill="#a78bfa" fill-opacity="0.35" stroke="#a78bfa" stroke-width="2.2"/>
+      <circle cx="90" cy="60" r="6.5" fill="#fbbf24" fill-opacity="0.35" stroke="#fbbf24" stroke-width="2.2"/>
+      <circle cx="108" cy="60" r="6.5" fill="#a78bfa" fill-opacity="0.35" stroke="#a78bfa" stroke-width="2.2"/>
+      <circle cx="90" cy="42" r="6.5" fill="#a78bfa" fill-opacity="0.35" stroke="#a78bfa" stroke-width="2.2"/>
+      <circle cx="108" cy="42" r="6.5" fill="#fbbf24" fill-opacity="0.35" stroke="#fbbf24" stroke-width="2.2"/>
+      <circle cx="54" cy="60" r="6.5" stroke="currentColor" stroke-opacity="0.2" stroke-width="1.4"/>
+      <circle cx="126" cy="60" r="6.5" stroke="currentColor" stroke-opacity="0.2" stroke-width="1.4"/>
+      <circle cx="54" cy="42" r="6.5" stroke="currentColor" stroke-opacity="0.2" stroke-width="1.4"/>
+      <circle cx="72" cy="42" r="6.5" stroke="currentColor" stroke-opacity="0.2" stroke-width="1.4"/>
+      <circle cx="126" cy="42" r="6.5" stroke="currentColor" stroke-opacity="0.2" stroke-width="1.4"/>
+      <circle class="thumb-anim-ball" cx="126" cy="9" r="6.5" fill="#fbbf24" fill-opacity="0.35" stroke="#fbbf24" stroke-width="2.2"/>
+    </svg>`,
+    load: () => import('../games/four-drop/index'),
   },
   // =========================================================================
   // IDLE (3)

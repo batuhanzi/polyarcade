@@ -1,0 +1,388 @@
+/* Shared layout for the Board games: board, side panel and prompts.
+   Each game sets its own --bd-mark (highlight colour) if the default does not suit. */
+.bd-root {
+  --bd-mark: var(--warning);
+
+  container-type: size;
+  position: absolute;
+  inset: 0;
+  background: var(--canvas-bg);
+  color: var(--ink);
+}
+
+.bd-layout {
+  --bd-board-size: min(100cqh - 32px, 100cqw - 344px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  height: 100%;
+}
+
+.bd-board {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+  width: var(--bd-board-size);
+  height: var(--bd-board-size);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--border);
+  touch-action: none;
+}
+
+/* ---- Side panel ---- */
+.bd-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 292px;
+  height: min(var(--bd-board-size), 620px);
+}
+
+.bd-side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.bd-side-name {
+  white-space: nowrap;
+}
+
+.bd-status {
+  flex: none;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.bd-status.is-reviewing {
+  border-color: var(--bd-mark);
+}
+
+.bd-moves {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.bd-move-row {
+  display: grid;
+  grid-template-columns: 36px 1fr 1fr;
+  align-items: center;
+}
+
+.bd-move-no {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  text-align: right;
+  padding-right: 8px;
+}
+
+.bd-move {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bd-move:hover {
+  background: var(--surface-alt);
+}
+
+.bd-move.is-current {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.bd-move:focus-visible,
+.bd-level:focus-visible,
+.bd-color:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.bd-empty {
+  margin: 8px;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.bd-nav {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+.bd-nav .arcade-btn {
+  min-width: 38px;
+  min-height: 38px;
+  padding: 6px 10px;
+}
+
+.bd-nav [data-nav='new'] {
+  flex: 1;
+}
+
+/* ---- Prompts ---- */
+.bd-overlay {
+  align-items: safe center;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+/* Result card: gives time to see the last move. Hidden also means it cannot be pressed yet. */
+.bd-overlay.is-result {
+  animation: bd-result 0.2s 0.8s both;
+}
+
+@keyframes bd-result {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.bd-setup {
+  max-width: 440px;
+}
+
+.bd-levels {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0;
+}
+
+.bd-level,
+.bd-color {
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--canvas-bg);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.bd-level {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  text-align: left;
+}
+
+.bd-level b {
+  display: block;
+  font-size: 0.92rem;
+}
+
+.bd-level small {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.bd-level-no {
+  width: 20px;
+  color: var(--ink-muted);
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.bd-level.is-active,
+.bd-color.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.bd-level.is-active .bd-level-no {
+  color: var(--accent);
+}
+
+.bd-colors {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.bd-color {
+  padding: 8px 4px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.bd-color-icon {
+  display: flex;
+  justify-content: center;
+  height: 34px;
+  margin-bottom: 4px;
+}
+
+/* ---- Tall and narrow: board on top, panel below ---- */
+@container (max-aspect-ratio: 1/1) {
+  .bd-layout {
+    --bd-board-size: min(100cqw - 16px, 100cqh - 236px);
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 8px 0;
+  }
+
+  .bd-panel {
+    flex: 1;
+    width: min(100cqw - 16px, 560px);
+    height: auto;
+    min-height: 0;
+    gap: 6px;
+  }
+
+  .bd-moves {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 0 6px;
+  }
+
+  .bd-move-row {
+    grid-template-columns: auto auto auto;
+  }
+
+  .bd-move-no {
+    padding-right: 2px;
+  }
+}
+
+/* ---- Short and wide, such as a phone on its side ---- */
+@container (max-height: 420px) and (min-aspect-ratio: 1/1) {
+  .bd-layout {
+    --bd-board-size: min(100cqh - 12px, 100cqw - 290px);
+    gap: 10px;
+  }
+
+  .bd-panel {
+    width: 264px;
+    gap: 5px;
+  }
+
+  .bd-status {
+    padding: 4px 10px;
+  }
+
+  .bd-nav .arcade-btn {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 4px 8px;
+  }
+}
+
+/* ---- Small phone held upright ---- */
+@container (max-aspect-ratio: 1/1) and (max-height: 600px) {
+  .bd-layout {
+    --bd-board-size: min(100cqw - 16px, 100cqh - 202px);
+  }
+
+  .bd-panel {
+    gap: 5px;
+  }
+
+  .bd-status {
+    padding: 3px 10px;
+  }
+
+  .bd-moves {
+    padding: 2px 6px;
+  }
+}
+
+/* Keep Start Game in view without scrolling where possible */
+@container (max-width: 480px) or (max-height: 600px) {
+  .bd-overlay {
+    padding: 10px;
+  }
+
+  .bd-setup {
+    padding: 14px;
+  }
+
+  .bd-levels {
+    margin: 8px 0;
+    line-height: 1.25;
+  }
+
+  .bd-level {
+    padding: 6px 12px;
+  }
+
+  .bd-color {
+    padding: 5px 4px;
+  }
+
+  .bd-color-icon {
+    height: 28px;
+  }
+
+  .bd-setup .arcade-modal-actions {
+    margin-top: 10px;
+  }
+}
+
+/* Phone on its side: use the width so Start Game stays in view */
+@container (max-height: 420px) and (min-width: 560px) {
+  .bd-overlay {
+    padding: 6px;
+  }
+
+  .bd-setup {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 14px;
+    max-width: 620px;
+    padding: 8px 14px;
+  }
+
+  .bd-setup h2 {
+    grid-column: 2;
+    align-self: end;
+  }
+
+  .bd-levels {
+    grid-row: 1 / span 3;
+    gap: 3px;
+    margin: 0;
+    line-height: 1.12;
+  }
+
+  .bd-level {
+    padding: 2px 10px;
+  }
+
+  .bd-setup .bd-colors,
+  .bd-setup .arcade-modal-actions {
+    grid-column: 2;
+  }
+
+  .bd-setup .arcade-modal-actions {
+    align-self: start;
+  }
+}

@@ -1,6 +1,6 @@
 # PolyArcade
 
-A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Portal** featuring **16 playable games** in 6 categories built with **Vite + TypeScript + Vanilla DOM / HTML5 Canvas 2D**, wrapped behind a working **CalcDesk — Online Calculator & Unit Tools** website cover.
+A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Portal** featuring **18 playable games** (6 categories × 3 games) built with **Vite + TypeScript + Vanilla DOM / HTML5 Canvas 2D**, wrapped behind a working **CalcDesk — Online Calculator & Unit Tools** website cover.
 
 **Live Site:** https://batuhanzi.github.io/polyarcade/
 
@@ -19,7 +19,7 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 
 ---
 
-## All 16 Games
+## All 18 Games (6 Categories × 3 Games)
 
 ### Arcade
 | Game | Description |
@@ -53,6 +53,8 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 | Game | Description |
 | --- | --- |
 | **Chess** | Classic chess against a built-in computer player with 5 levels, full rules, a move list, and step-back review. |
+| **Reversi** | Trap-and-flip disc battle on an 8×8 board against 5 computer levels, with move list and review. |
+| **Four Drop** | Quick four-in-a-row disc dropper on a 7×6 board against 5 computer levels, with move list and review. |
 
 ### Idle
 | Game | Description |

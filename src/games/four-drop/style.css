@@ -1,0 +1,208 @@
+.fd-root {
+  --bd-mark: var(--accent);
+  --fd-yellow: var(--warning);
+  --fd-purple: #a78bfa;
+  --fd-face: color-mix(in srgb, var(--accent) 24%, var(--surface-alt));
+  --fd-yellow-mark: color-mix(in srgb, var(--fd-yellow) 50%, var(--canvas-bg));
+  --fd-purple-mark: color-mix(in srgb, var(--fd-purple) 35%, var(--canvas-bg));
+  --fd-hole: var(--canvas-bg);
+}
+
+[data-theme='light'] .fd-root {
+  --fd-yellow: #f5b428;
+  --fd-purple: #6d28d9;
+  --fd-face: color-mix(in srgb, var(--accent) 46%, var(--border));
+  --fd-yellow-mark: color-mix(in srgb, var(--fd-yellow) 50%, var(--ink));
+  --fd-purple-mark: color-mix(in srgb, var(--fd-purple) 25%, var(--canvas-bg));
+}
+
+/* The shared layout is for square boards; this one is 7:6. --fd-w is its width. */
+.fd-root .bd-layout {
+  --fd-w: min((100cqh - 32px) * 7 / 6, 100cqw - 344px);
+  --bd-board-size: calc(var(--fd-w) * 6 / 7);
+}
+
+.fd-root .bd-board {
+  grid-template: 1fr / repeat(7, 1fr);
+  width: var(--fd-w);
+  background: var(--fd-hole);
+  box-shadow: none;
+}
+
+.fd-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fd-face {
+  background: radial-gradient(circle closest-side, transparent 80%, var(--fd-face) 82%) 0 0 /
+    calc(100% / 7) calc(100% / 6);
+}
+
+.fd-cell {
+  position: absolute;
+  width: calc(100% / 7);
+  height: calc(100% / 6);
+}
+
+/* ---- Discs: a ring for Yellow, a diamond for Purple, so colour is not the only difference ---- */
+.fd-disc {
+  position: relative;
+  display: block;
+  flex: none;
+  border-radius: 50%;
+}
+
+.fd-disc::before {
+  content: '';
+  position: absolute;
+}
+
+.fd-disc.is-yellow {
+  background: var(--fd-yellow);
+}
+
+.fd-disc.is-yellow::before {
+  inset: 22%;
+  border: clamp(1.5px, 0.5cqmin, 4px) solid var(--fd-yellow-mark);
+  border-radius: 50%;
+}
+
+.fd-disc.is-purple {
+  background: var(--fd-purple);
+}
+
+.fd-disc.is-purple::before {
+  inset: 32%;
+  background: var(--fd-purple-mark);
+  transform: rotate(45deg);
+}
+
+.fd-cell .fd-disc {
+  position: absolute;
+  inset: 9%;
+}
+
+.fd-cell.is-dim {
+  opacity: 0.4;
+}
+
+.fd-ghost {
+  opacity: 0.48;
+}
+
+.fd-last::after,
+.fd-win::after {
+  content: '';
+  position: absolute;
+  inset: 7%;
+  border: clamp(2.5px, 0.6cqmin, 4px) solid var(--ink);
+  border-radius: 50%;
+}
+
+.fd-win {
+  animation: fd-win 0.25s 0.35s both;
+}
+
+@keyframes fd-win {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fd-win {
+    animation: none;
+  }
+}
+
+/* ---- Columns ---- */
+.fd-col {
+  position: relative;
+  grid-row: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.fd-col.is-full {
+  cursor: default;
+}
+
+.fd-col.is-aimed {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.fd-col:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.fd-col span {
+  position: absolute;
+  left: clamp(2px, 0.5cqmin, 5px);
+  bottom: clamp(1px, 0.4cqmin, 4px);
+  font-size: clamp(8px, 1.6cqmin, 12px);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ---- Players and setup ---- */
+.bd-side .fd-disc {
+  width: 20px;
+  height: 20px;
+}
+
+.fd-root .bd-side .fd-disc::before,
+.fd-root .bd-color-icon .fd-disc::before {
+  border-width: 1.5px;
+}
+
+.fd-first {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.fd-root .bd-color-icon {
+  align-items: center;
+}
+
+.bd-color-icon .fd-disc {
+  width: 28px;
+  height: 28px;
+}
+
+.bd-color-icon .fd-disc + .fd-disc {
+  margin-left: -8px;
+}
+
+.bd-color-icon .fd-first {
+  margin-left: 5px;
+}
+
+/* ---- Same breakpoints as the shared layout ---- */
+@container (max-aspect-ratio: 1/1) {
+  .fd-root .bd-layout {
+    --fd-w: min(100cqw - 16px, (100cqh - 236px) * 7 / 6);
+  }
+}
+
+@container (max-height: 420px) and (min-aspect-ratio: 1/1) {
+  .fd-root .bd-layout {
+    --fd-w: min((100cqh - 12px) * 7 / 6, 100cqw - 290px);
+  }
+}
+
+@container (max-aspect-ratio: 1/1) and (max-height: 600px) {
+  .fd-root .bd-layout {
+    --fd-w: min(100cqw - 16px, (100cqh - 202px) * 7 / 6);
+  }
+}
