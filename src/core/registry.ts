@@ -5,6 +5,7 @@ export const CANONICAL_GENRES: readonly GameGenre[] = [
   'Physics',
   'Puzzle',
   'Card',
+  'Board',
   'Idle',
 ];
 
@@ -402,6 +403,38 @@ export const GAMES: readonly GameMeta[] = [
     load: () => import('../games/pyramid-pulse/index'),
   },
 
+  // =========================================================================
+  // BOARD (1)
+  // =========================================================================
+  {
+    id: 'chess',
+    title: 'Chess',
+    genre: 'Board',
+    tagline: 'Classic chess against the computer, with five levels from beginner to expert.',
+    controls: 'Tap or drag a piece to move · ← → to look back through the game',
+    scoreLabel: 'Opponent',
+    formatScore: (score) => (score > 0 ? `Level ${Math.round(score)}` : '—'),
+    accentColor: '#fbbf24',
+    sessionLength: '10–30 min',
+    controlHints: [
+      { keys: 'Tap / Drag', action: 'Select a piece, then its square' },
+      { keys: '← / →', action: 'Step back and forth through the moves' },
+      { keys: 'Tab, arrows, Enter', action: 'Play from the keyboard' },
+      { keys: 'R', action: 'New game: pick a level and colour' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <path d="M46 72h22v16H46z M90 72h22v16H90z M68 56h22v16H68z M112 56h22v16h-22z" fill="currentColor" fill-opacity="0.1"/>
+      <rect x="46" y="56" width="88" height="32" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5"/>
+      <g stroke-width="2.2" stroke-linejoin="round">
+        <path class="thumb-anim-pulse" d="M88.5 12h5v5h5v5h-5v7h-5v-7h-5v-5h5z" fill="#fbbf24" fill-opacity="0.4" stroke="#fbbf24"/>
+        <path d="M70 36l9-6 7 1.500 5 6 5-6 7-1.500 9 6-8 26H78z M74 70v-4l4-4h26l4 4v4z" fill="#fbbf24" fill-opacity="0.28" stroke="#fbbf24"/>
+        <path d="M53 74l4-9h-3l2-3-3-4 3-5h5l3 5-3 4 2 3h-3l4 9z" fill="#38bdf8" fill-opacity="0.28" stroke="#38bdf8"/>
+        <path d="M116 74l1-13-3-3v-7h4v3h3v-3h4v3h3v-3h4v7l-3 3 1 13z" fill="#a78bfa" fill-opacity="0.28" stroke="#a78bfa"/>
+      </g>
+    </svg>`,
+    load: () => import('../games/chess/index'),
+  },
   // =========================================================================
   // IDLE (3)
   // =========================================================================
