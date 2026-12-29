@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { openGame, pauseOverlay, unlock } from './helpers';
 
 const square = (page: Page, name: string) => page.locator(`[data-sq="${name}"]`);
-const moves = (page: Page) => page.locator('.ch-move');
-const status = (page: Page) => page.locator('.ch-status');
+const moves = (page: Page) => page.locator('.bd-move');
+const status = (page: Page) => page.locator('.bd-status');
 
 /** Opens Chess on a saved game, so results do not depend on what the computer plays. */
 async function openSaved(page: Page, line: string, color: 1 | -1, level = 3): Promise<void> {
@@ -49,7 +49,7 @@ test('Chess: choose a level and colour, play, leave and carry on', async ({ page
   await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
   await page.getByRole('button', { name: 'Play Chess', exact: true }).click();
   await expect(moves(page)).toHaveText(['e4', reply!]);
-  await expect(page.locator('.ch-side').first()).toContainText('Steady');
+  await expect(page.locator('.bd-side').first()).toContainText('Steady');
   expect(errors).toEqual([]);
 });
 
@@ -165,7 +165,7 @@ for (const [width, height] of [[360, 640], [740, 360]]) {
     await page.getByRole('button', { name: 'White', exact: true }).click();
     await start.click();
     const stage = (await page.locator('.stage-container').boundingBox())!;
-    for (const sel of ['.ch-board', '.ch-nav', '.ch-moves', '.ch-status']) {
+    for (const sel of ['.bd-board', '.bd-nav', '.bd-moves', '.bd-status']) {
       const box = (await page.locator(sel).boundingBox())!;
       expect(box.height, sel).toBeGreaterThan(24);
       expect(box.x, sel).toBeGreaterThanOrEqual(stage.x);
