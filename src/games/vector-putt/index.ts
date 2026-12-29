@@ -1761,6 +1761,8 @@ export function createGame(ctx: GameContext): GameInstance {
         loop.start();
       }
     },
+    losesRun: (action) =>
+      action === 'leave' && phase !== 'scorecard' && totalStrokes + holeStrokes > 0,
     onEscape() {
       if (!closeConfirm) return false;
       closeConfirm();

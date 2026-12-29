@@ -1,4 +1,5 @@
 import { audio } from '../core/audio';
+import { openConfirm } from '../core/confirm';
 import {
   CANONICAL_GENRES,
   formatBestWithUnit,
@@ -60,6 +61,8 @@ export function mountStage(
   let activePopover: PopoverKind = 'none';
   let pausedBeforePopover: boolean | null = null;
   let instance: GameInstance | null = null;
+  /** Cancels the open "lose this run?" prompt; the game is paused while it is set */
+  let cancelAsk: (() => void) | null = null;
   let lastScoreText: string | null = null;
   let bestPulseTimer: number | null = null;
 
@@ -162,7 +165,7 @@ export function mountStage(
             return;
           }
           closePopover();
-          opts.onSelectGame(g.id);
+          leave(() => opts.onSelectGame(g.id));
         });
 
         switcherMenu.append(item);
@@ -412,6 +415,8 @@ export function mountStage(
       renderSwitcherItems();
     }
 
+    cancelAsk?.();
+
     // Auto-pause active game on opening first popover (without showing pause modal)
     if (activePopover === 'none') {
       pausedBeforePopover = paused;
@@ -436,6 +441,7 @@ export function mountStage(
     if (activePopover !== 'none') {
       closePopover(false);
     }
+    cancelAsk?.();
     if (paused === nextPaused) return;
     paused = nextPaused;
     pauseOverlay.hidden = !paused;
@@ -447,7 +453,49 @@ export function mountStage(
     }
   };
 
-  const triggerRestart = (): void => {
+  /** Runs the action, first asking if it would discard a run the player can't get back. */
+  const guardRun = (action: 'restart' | 'leave', run: () => void): void => {
+    if (cancelAsk) {
+      // Pressing R again must neither confirm nor flicker the prompt
+      if (action === 'restart') return;
+      cancelAsk();
+    }
+    if (!instance?.losesRun?.(action)) {
+      run();
+      return;
+    }
+    closePopover();
+    if (!paused) instance.pause();
+    const restoreGame = (): void => {
+      cancelAsk = null;
+      if (!paused && !disposed) instance?.resume();
+    };
+    const closePrompt = openConfirm(viewport, {
+      className: 'stage-ask-overlay',
+      title: action === 'restart' ? 'Start over?' : 'Leave this run?',
+      message: 'Your current run will be lost. Your best score is kept.',
+      cancelLabel: 'Keep Playing',
+      confirmLabel: action === 'restart' ? 'Start Over' : 'Leave',
+      onCancel: () => {
+        audio.playClick();
+        restoreGame();
+      },
+      onConfirm: () => {
+        audio.playClick();
+        restoreGame();
+        run();
+      },
+    });
+    cancelAsk = () => {
+      closePrompt();
+      restoreGame();
+    };
+  };
+
+  const leave = (go: () => void): void => guardRun('leave', go);
+  const triggerRestart = (): void => guardRun('restart', restartNow);
+
+  const restartNow = (): void => {
     if (!instance || disposed) return;
     // Games track their own paused flag, so un-pause them before restarting or they stay frozen
     const wasSuspended = paused || activePopover !== 'none';
@@ -475,7 +523,7 @@ export function mountStage(
 
   wireBtn(backBtn, () => {
     audio.playClick();
-    opts.onBack();
+    leave(opts.onBack);
   });
 
   wireBtn(switcherBtn, () => {
@@ -529,7 +577,7 @@ export function mountStage(
 
   wireBtn(backOverlayBtn, () => {
     audio.playClick();
-    opts.onBack();
+    leave(opts.onBack);
   });
 
   // Transparent backdrop swallows outside pointerdown/click so game canvas never receives it
@@ -620,6 +668,12 @@ export function mountStage(
         if (activePopover !== 'none') {
           e.preventDefault();
           closePopover(true);
+          return;
+        }
+        if (cancelAsk) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          cancelAsk();
           return;
         }
         if (instance) {
@@ -744,6 +798,7 @@ export function mountStage(
     loadState: <T>(fallback: T) => storage.loadState(meta.id, fallback),
     saveState: <T>(data: T) => storage.saveState(meta.id, data),
     clearState: () => storage.clearState(meta.id),
+    requestRestart: () => triggerRestart(),
   };
 
   // Lazy Load Game with Mount-Token Guard

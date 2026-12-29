@@ -54,6 +54,8 @@ export interface GameContext {
   loadState: <T>(fallback: T) => T;
   saveState: <T>(data: T) => void;
   clearState: () => void;
+  /** For a game's own "new run" button: same as the header Restart, including its prompt */
+  requestRestart: () => void;
 }
 
 /**
@@ -73,6 +75,11 @@ export interface GameInstance {
   restart: () => void;
   /** Esc first closes an open in-game prompt or selection. Returns true if it closed one. */
   onEscape?: () => boolean;
+  /**
+   * True if this would discard a run the player can't get back; the shell then asks first.
+   * A game that shows its own restart prompt answers true only for 'leave'.
+   */
+  losesRun?: (action: 'restart' | 'leave') => boolean;
   resize?: (width: number, height: number) => void;
   onThemeChange?: (palette: ThemePalette) => void;
   destroy: () => void;

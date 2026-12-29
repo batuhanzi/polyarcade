@@ -25,14 +25,16 @@ export interface LevelDef {
   noise: number;
   /** Chance of playing any legal move at all */
   blunder: number;
+  /** Extra centipawns for winning material right now, so the noise does not hide a free piece */
+  grab: number;
 }
 
 export const LEVELS: readonly LevelDef[] = [
-  { name: 'Beginner', description: 'Makes plenty of mistakes', depth: 1, timeMs: 500, noise: 180, blunder: 0.25 },
-  { name: 'Casual', description: 'Takes free pieces, misses tactics', depth: 2, timeMs: 800, noise: 90, blunder: 0.06 },
-  { name: 'Steady', description: 'Punishes simple blunders', depth: 3, timeMs: 1200, noise: 35, blunder: 0 },
-  { name: 'Skilled', description: 'Plans a few moves ahead', depth: 5, timeMs: 1500, noise: 8, blunder: 0 },
-  { name: 'Expert', description: 'Plays its best every move', depth: 40, timeMs: 2000, noise: 0, blunder: 0 },
+  { name: 'Beginner', description: 'Makes plenty of mistakes', depth: 1, timeMs: 500, noise: 180, blunder: 0.25, grab: 0 },
+  { name: 'Casual', description: 'Takes free pieces, misses tactics', depth: 2, timeMs: 800, noise: 90, blunder: 0.06, grab: 150 },
+  { name: 'Steady', description: 'Punishes simple blunders', depth: 3, timeMs: 1200, noise: 35, blunder: 0, grab: 60 },
+  { name: 'Skilled', description: 'Plans a few moves ahead', depth: 5, timeMs: 1500, noise: 8, blunder: 0, grab: 15 },
+  { name: 'Expert', description: 'Plays its best every move', depth: 40, timeMs: 2000, noise: 0, blunder: 0, grab: 0 },
 ];
 
 const MATE = 100_000;
@@ -423,13 +425,26 @@ export function chooseMove(
     let best = legal[0];
     let bestScore = -Infinity;
     try {
+      // Moves that win at least a minor piece even after the recaptures. A quiet move that could
+      // still win it next turn searches to the same score, so these need a push to stand out.
+      const before = evaluate(pos);
+      const wins = new Set(
+        def.grab > 0
+          ? legal.filter(
+              (m) => pos.board[moveTo(m)] !== 0 && search.scoreRootMove(m, 1, -Infinity) > before + 200
+            )
+          : []
+      );
       for (let depth = 1; depth <= def.depth; depth++) {
         let roundBest = legal[0];
         let roundScore = -Infinity;
         for (const m of legal) {
           const exact = search.scoreRootMove(m, depth, -Infinity);
-          // Triangular noise; never strong enough to miss a mate it has seen
-          const score = exact + (rng() + rng() - 1) * def.noise;
+          // Triangular noise, but none on a mate it has seen, so it plays the quickest one
+          const score =
+            Math.abs(exact) > MATE_ZONE
+              ? exact
+              : exact + (rng() + rng() - 1) * def.noise + (wins.has(m) ? def.grab : 0);
           if (score > roundScore) {
             roundScore = score;
             roundBest = m;

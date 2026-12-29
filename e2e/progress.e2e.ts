@@ -103,6 +103,7 @@ test('Orbit Swarm and Prism Breaker: leaving mid-run keeps the score', async ({ 
   await page.clock.runFor(5000);
   await page.keyboard.up('d');
   await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
   expect(await stored(page, 'best:orbit-swarm')).toBeGreaterThan(0);
 
   await page.getByRole('button', { name: 'Play Prism Breaker', exact: true }).click();
@@ -110,6 +111,7 @@ test('Orbit Swarm and Prism Breaker: leaving mid-run keeps the score', async ({ 
   await page.keyboard.press('Space');
   await page.clock.runFor(2500);
   await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
   expect(await stored(page, 'best:prism-breaker')).toBeGreaterThan(0);
 });
 

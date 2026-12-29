@@ -92,9 +92,18 @@ function renderRoute(): void {
   });
 }
 
+/**
+ * While locked, the arcade behind the cover must not scroll the page or show a second scrollbar.
+ * Hiding the overflow keeps the scroll position for the next unlock.
+ */
+function setPageScroll(allowed: boolean): void {
+  document.documentElement.style.overflow = allowed ? '' : 'hidden';
+}
+
 function lock(): void {
   if (locked) return;
   locked = true;
+  setPageScroll(false);
 
   const activeEl = document.activeElement;
   if (activeEl instanceof HTMLElement) {
@@ -118,6 +127,7 @@ function lock(): void {
 function unlock(): void {
   if (!locked) return;
   locked = false;
+  setPageScroll(true);
 
   const activeEl = document.activeElement;
   if (activeEl instanceof HTMLElement) {
@@ -143,6 +153,8 @@ function unlock(): void {
     activeStageHandle?.syncViewport();
   }
 }
+
+setPageScroll(false);
 
 const calcHandle = mountCalculator(calcLayer, {
   isLocked: () => locked,

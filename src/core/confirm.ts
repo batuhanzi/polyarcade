@@ -5,12 +5,14 @@ export interface ConfirmOptions {
   confirmLabel: string;
   onCancel: () => void;
   onConfirm: () => void;
+  /** Extra class for the overlay */
+  className?: string;
 }
 
 /** Shows a two-button prompt over a game and returns a function that closes it. */
 export function openConfirm(container: HTMLElement, opts: ConfirmOptions): () => void {
   const overlay = document.createElement('div');
-  overlay.className = 'arcade-overlay';
+  overlay.className = `arcade-overlay ${opts.className ?? ''}`.trim();
   overlay.addEventListener('pointerdown', (e) => e.stopPropagation());
 
   const heading = document.createElement('h2');

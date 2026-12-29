@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { COUNTRIES, TWINS } from '../countries';
+import { CONFUSED, COUNTRIES, TWINS } from '../countries';
 import {
   CHOICES,
   LIVES,
+  alikeOf,
   answer,
   countryOf,
   isOver,
   lookalikes,
+  makeQuestion,
   makeDeck,
   nextQuestion,
   readSave,
@@ -55,13 +57,29 @@ describe('Flag Guess countries', () => {
 });
 
 describe('Flag Guess questions', () => {
-  it('asks every flag once, well-known ones first', () => {
-    const deck = makeDeck(seeded(1));
-    expect(new Set(deck).size).toBe(195);
-    const averageTier = (codes: string[]): number =>
-      codes.reduce((sum, c) => sum + countryOf(c).tier, 0) / codes.length;
-    expect(averageTier(deck.slice(0, 15))).toBeLessThan(1.4);
-    expect(averageTier(deck.slice(-15))).toBeGreaterThan(4.6);
+  it('asks every flag once, starting easy and getting hard within a normal run', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const deck = makeDeck(seeded(seed));
+      expect(new Set(deck).size).toBe(195);
+      const averageTier = (from: number, to: number): number =>
+        deck.slice(from, to).reduce((sum, c) => sum + countryOf(c).tier, 0) / (to - from);
+      expect(averageTier(0, 8)).toBeLessThan(1.8);
+      expect(averageTier(18, 26)).toBeGreaterThan(2.6);
+      expect(averageTier(36, 44)).toBeGreaterThan(3.8);
+    }
+  });
+
+  it('offers flags that people really mix up', () => {
+    for (const code of CONFUSED.flat()) expect(countryOf(code), code).toBeDefined();
+    const pairs = 'gb-au no-is nl-ru jp-bd id-pl qa-bh ve-ec au-tv'.split(' ');
+    for (const [a, b] of pairs.map((p) => p.split('-'))) {
+      for (const [right, wrong] of [[a, b], [b, a]]) {
+        const rng = seeded(9);
+        let seen = 0;
+        for (let i = 0; i < 100; i++) if (makeQuestion(right, 40, rng).choices.includes(wrong)) seen++;
+        expect(seen, `${right} with ${wrong}`).toBeGreaterThan(20);
+      }
+    }
   });
 
   it('gives four different choices with the answer, and never two flags that look the same', () => {
@@ -78,10 +96,10 @@ describe('Flag Guess questions', () => {
 
   it('offers more look-alikes later on', () => {
     playAll(7, ({ index, question }) => {
-      const { similar } = countryOf(question.answer);
+      const similar = alikeOf(question.answer);
       const alike = question.choices.filter((c) => similar.includes(c)).length;
       expect(alike).toBeGreaterThanOrEqual(Math.min(2, lookalikes(index)));
-      if (index < 8) expect(alike).toBe(0);
+      if (index < 5) expect(alike).toBe(0);
     });
   });
 
