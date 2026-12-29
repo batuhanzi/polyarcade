@@ -499,3 +499,96 @@
     flex-wrap: wrap;
   }
 }
+
+/* Phone on its side: tools stand left of the grid, status and upgrades right */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .nf-dock-top,
+  .nf-dock-bottom {
+    position: static;
+  }
+
+  .nf-island {
+    position: absolute;
+    z-index: 12;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+
+  .nf-island-tools {
+    top: 8px;
+    left: 8px;
+  }
+
+  .nf-tool-btn {
+    min-height: 40px;
+  }
+
+  .nf-island-status {
+    top: 8px;
+    right: 8px;
+    width: 180px;
+    gap: 5px;
+    padding: 8px;
+  }
+
+  .nf-island-status .nf-divider {
+    display: none;
+  }
+
+  .nf-prestige-btn {
+    min-height: 36px;
+    white-space: normal;
+  }
+
+  .nf-currency-label {
+    display: none;
+  }
+
+  .nf-tool-btn {
+    padding: 4px 6px;
+  }
+
+  .nf-upgrade-btn {
+    font-size: 0.72rem;
+  }
+
+  .nf-upgrade-cost {
+    margin-left: auto;
+  }
+
+  .nf-island-upgrades {
+    right: 8px;
+    bottom: 8px;
+    width: 180px;
+  }
+
+  .nf-upgrades-list {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .nf-upgrade-btn {
+    flex-wrap: wrap;
+    gap: 1px 6px;
+    min-height: 40px;
+    padding: 4px 8px;
+  }
+
+  .nf-hint {
+    top: 8px;
+    max-width: calc(100% - 350px);
+    border-radius: 12px;
+  }
+
+  .nf-toast {
+    bottom: 12px;
+  }
+}
+
+/* Keep the message clear of the upgrade buttons, which stand three rows high here */
+@media (max-width: 640px) {
+  .nf-toast {
+    bottom: 142px;
+  }
+}

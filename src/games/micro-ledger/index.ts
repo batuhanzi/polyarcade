@@ -3,6 +3,7 @@ import { createHiDPICanvas, drawLabel, type HiDPICanvas } from '../../core/canva
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { formatCompactRate } from '../../core/registry';
+import { isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   GENERATORS,
@@ -175,7 +176,9 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const hintEl = document.createElement('p');
   hintEl.className = 'ml-onboarding-hint';
-  hintEl.textContent = 'Click Core Pulse or press Space to generate energy';
+  hintEl.textContent = isTouch()
+    ? 'Tap Core Pulse to generate energy'
+    : 'Click Core Pulse or press Space to generate energy';
   if (state.totalClicks > 0 || initialRate > 0) {
     hintEl.classList.add('is-faded');
   }

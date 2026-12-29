@@ -632,3 +632,55 @@
     transform: none;
   }
 }
+
+/* Upright phone: the wave banner and boss bar get their own row */
+@media (max-width: 640px) {
+  .os-hud-top {
+    flex-wrap: wrap;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+
+  .os-hud-center {
+    order: 3;
+    flex: 1 0 100%;
+  }
+}
+
+/* Phone on its side: one thin row at the bottom */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .os-hud-top {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+  }
+
+  .os-hud-bottom {
+    left: 8px;
+    right: 8px;
+    bottom: 6px;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .os-hud-bottom > :last-child {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  .os-badges-strip {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .os-badge {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+
+  .os-badge > :not(.os-badge-icon):not(.os-badge-lv) {
+    display: none;
+  }
+}

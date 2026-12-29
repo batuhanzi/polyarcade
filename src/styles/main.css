@@ -1092,8 +1092,16 @@ button {
 }
 
 .stage-switcher-wrap,
-.stage-controls-wrap {
+.stage-header-right {
   position: relative;
+}
+
+.stage-more-menu {
+  display: contents;
+}
+
+.stage-more-btn {
+  display: none;
 }
 
 .stage-switcher-btn {
@@ -1422,21 +1430,130 @@ button {
     width: 100%;
     justify-content: flex-start;
   }
-
-  /* The buttons wrap to the left edge here, so anchor the card to the header, not to its button */
-  .stage-controls-wrap {
-    position: static;
-  }
-
-  .arcade-controls-popover {
-    left: 12px;
-    right: auto;
-  }
 }
 
 @media (max-width: 767px) {
   .stage-back-label {
     display: none;
+  }
+}
+
+/* Phones, both ways up: a short header, with the less used buttons in the More menu */
+@media (max-width: 640px), (max-height: 500px) {
+  .stage-header {
+    gap: 4px 8px;
+    padding: 4px 8px;
+  }
+
+  .stage-genre-tag,
+  .stage-back-label {
+    display: none;
+  }
+
+  .stage-header .arcade-btn-sm:not(.arcade-controls-popover *) {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .stage-header-left {
+    flex: 1 1 0;
+  }
+
+  .stage-switcher-wrap {
+    min-width: 0;
+  }
+
+  .stage-switcher-btn {
+    max-width: 100%;
+    min-height: 40px;
+    padding: 5px 6px;
+  }
+
+  .stage-hud-pill {
+    min-width: 0;
+    padding: 3px 9px;
+    white-space: nowrap;
+  }
+
+  .stage-score-pill {
+    overflow: hidden;
+  }
+
+  .stage-best-pill {
+    flex: none;
+  }
+
+  .stage-hud-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stage-more-btn {
+    display: inline-flex;
+  }
+
+  .stage-more-menu {
+    display: none;
+  }
+
+  .stage-more-menu.is-open {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 200px;
+    padding: 8px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+
+  .stage-more-menu .arcade-btn {
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .stage-more-menu .arcade-btn::after {
+    content: attr(aria-label);
+  }
+
+  .arcade-controls-popover {
+    max-height: calc(100dvh - 64px);
+    overflow-y: auto;
+  }
+}
+
+/* A finger has no keys: drop the key caps from the games' buttons and end screens */
+@media (pointer: coarse) {
+  .stage-container .arcade-btn .arcade-kbd,
+  .stage-container .arcade-modal .key-hint {
+    display: none;
+  }
+}
+
+/* Phone on its side: everything in one row */
+@media (max-height: 500px) {
+  .stage-header {
+    flex-wrap: nowrap;
+  }
+
+  .stage-header-center {
+    order: 0;
+    flex: 0 1 auto;
+    width: auto;
+  }
+
+  .stage-best-pill {
+    display: none;
+  }
+
+  .stage-switcher-menu {
+    max-height: calc(100dvh - 60px);
   }
 }
 

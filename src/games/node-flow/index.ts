@@ -2,6 +2,7 @@ import './style.css';
 import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   GRID_COLS,
@@ -544,15 +545,28 @@ export function createGame(ctx: GameContext): GameInstance {
    */
   let safeTop = SAFE_TOP;
   let safeBottom = SAFE_BOTTOM;
+  let safeLeft = 0;
+  let safeRight = 0;
   /** Docks wrap onto extra rows on phones, so reserve their real height (never less than desktop) */
   const measureSafeArea = (): void => {
+    if (isSidewaysPhone()) {
+      // The panels stand left and right of the grid
+      safeTop = 4;
+      safeBottom = 4;
+      safeLeft = toolsIsland.offsetLeft + toolsIsland.offsetWidth;
+      safeRight = root.clientWidth - Math.min(statusIsland.offsetLeft, upgradesIsland.offsetLeft);
+      hintBar.style.top = '';
+      return;
+    }
+    safeLeft = 0;
+    safeRight = 0;
     safeTop = Math.max(SAFE_TOP, dockTop.offsetTop + dockTop.offsetHeight + 8);
     safeBottom = Math.max(SAFE_BOTTOM, root.clientHeight - dockBottom.offsetTop + 8);
     hintBar.style.top = safeTop > SAFE_TOP ? `${safeTop}px` : '';
   };
 
   const getGridMetrics = (): GridMetrics => {
-    const w = surface.width;
+    const w = surface.width - safeLeft - safeRight;
     const h = surface.height;
     const sidePad = Math.max(32, Math.min(58, w * 0.055));
     const hintReserve = !state.hintDismissed ? 34 : 8;
@@ -562,12 +576,13 @@ export function createGame(ctx: GameContext): GameInstance {
     const availH = Math.max(110, bottomBound - topBound);
     const cellW = availW / (GRID_COLS - 1);
     const cellH = availH / (GRID_ROWS - 1);
-    const cellSize = Math.max(26, Math.min(72, Math.min(cellW, cellH)));
+    const cellSize = Math.max(22, Math.min(72, Math.min(cellW, cellH)));
     const totalW = cellSize * (GRID_COLS - 1);
     const totalH = cellSize * (GRID_ROWS - 1);
-    const originX = Math.round((w - totalW) / 2);
+    const originX = Math.round(safeLeft + (w - totalW) / 2);
     const originY = Math.round(topBound + (availH - totalH) / 2);
-    const nodeRadius = Math.max(15, Math.min(24, cellSize * 0.36));
+    // Small grids: keep a gap between neighbouring nodes
+    const nodeRadius = Math.min(24, Math.max(Math.min(15, cellSize * 0.42), cellSize * 0.36));
     return { cellSize, originX, originY, nodeRadius };
   };
 
@@ -658,7 +673,9 @@ export function createGame(ctx: GameContext): GameInstance {
     if (activeTool === 'eraser') {
       whisperEl.textContent = 'Click node (100% refund) or wire to remove';
     } else if (activeTool === 'select') {
-      whisperEl.textContent = 'Drag or click nodes to wire · Right-click refunds 100%';
+      whisperEl.textContent = isTouch()
+        ? 'Drag from node to node to wire · Eraser refunds 100%'
+        : 'Drag or click nodes to wire · Right-click refunds 100%';
     } else {
       const meta = NODE_META[activeTool];
       whisperEl.textContent = `Click dot to place ${meta.label} · Drag nodes to wire`;
@@ -811,7 +828,7 @@ export function createGame(ctx: GameContext): GameInstance {
         } else if (check.reason === 'duplicate') {
           showToast('Nodes are already connected', 'neutral', 1600);
         } else if (check.reason === 'output-full') {
-          showToast('Splitter max 2 outputs — right-click a wire to remove', 'danger', 2100);
+          showToast(`Splitter max 2 outputs — ${isTouch() ? 'erase' : 'right-click'} a wire to remove`, 'danger', 2100);
         }
         return;
       }
@@ -1934,7 +1951,8 @@ export function createGame(ctx: GameContext): GameInstance {
       if (node.type === 'amplifier') {
         drawLabel(c, ampMultText, pos.x, pos.y + 0.5, {
           color: theme.ink,
-          fontSize: Math.max(10, Math.round(r * 0.56)),
+          // Never wider than the node, so a tight chain stays readable
+          fontSize: Math.min(Math.max(10, Math.round(r * 0.56)), (r * 2 - 3) / (ampMultText.length * 0.6)),
           fontWeight: 750,
           align: 'center',
           baseline: 'middle',
@@ -2070,6 +2088,13 @@ export function createGame(ctx: GameContext): GameInstance {
   syncUI();
   syncHudScore(true);
 
+  // The panels change size with their labels (a longer Prestige button wraps onto a new row)
+  const dockObserver = new ResizeObserver(() => {
+    measureSafeArea();
+    render();
+  });
+  for (const el of [toolsIsland, statusIsland, upgradesIsland]) dockObserver.observe(el);
+
   const initialResizeRaf = requestAnimationFrame(() => {
     if (!destroyed) {
       surface.resize();
@@ -2121,6 +2146,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (destroyed) return;
       destroyed = true;
       cancelAnimationFrame(initialResizeRaf);
+      dockObserver.disconnect();
       if (toastTimeout !== null) {
         clearTimeout(toastTimeout);
         toastTimeout = null;

@@ -2,6 +2,7 @@ import './style.css';
 import { createHiDPICanvas, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   MIN_OFFLINE_TOAST_SECONDS,
@@ -167,15 +168,19 @@ function computePlayfieldBounds(
   width: number,
   height: number,
   safeTop = SAFE_TOP,
-  safeBottom = SAFE_BOTTOM
+  safeBottom = SAFE_BOTTOM,
+  /** Width taken by a panel standing on the left or right */
+  safeLeft = 0,
+  safeRight = 0
 ): PlayfieldBounds {
   const playTop = safeTop + ASTEROID_SAFE_PAD;
   const playBottom = Math.max(playTop + 88, height - safeBottom - ASTEROID_SAFE_PAD);
-  const cx = width / 2;
+  const freeW = width - safeLeft - safeRight;
+  const cx = safeLeft + freeW / 2;
   const cy = (playTop + playBottom) / 2;
   const maxAsteroidRad = 22;
   const maxRy = Math.max(38, (playBottom - playTop) / 2 - maxAsteroidRad);
-  const maxRx = Math.max(72, Math.min(width / 2 - 48, maxRy * 1.65));
+  const maxRx = Math.max(72, Math.min(freeW / 2 - 48, maxRy * 1.65));
   const minRy = Math.max(30, maxRy * 0.56);
   const minRx = Math.max(58, maxRx * 0.56);
   return { cx, cy, playTop, playBottom, minRx, maxRx, minRy, maxRy };
@@ -257,7 +262,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const hintEl = document.createElement('div');
   hintEl.className = 'om-hint';
-  hintEl.textContent = 'Drones harvest automatically · Click golden comets for bonus bursts';
+  hintEl.textContent = `Drones harvest automatically · ${isTouch() ? 'Tap' : 'Click'} golden comets for bonus bursts`;
 
   topLeft.append(sectorPill, hintEl);
 
@@ -410,13 +415,24 @@ export function createGame(ctx: GameContext): GameInstance {
 
   // Visual simulation state
   /** Docks wrap onto extra rows on phones, so reserve their real height (never less than desktop) */
-  const measureBounds = (): PlayfieldBounds =>
-    computePlayfieldBounds(
+  const measureBounds = (): PlayfieldBounds => {
+    if (isSidewaysPhone()) {
+      return computePlayfieldBounds(
+        surface.width,
+        surface.height,
+        -16,
+        -16,
+        dockTop.offsetLeft + dockTop.offsetWidth,
+        root.clientWidth - dockBottom.offsetLeft
+      );
+    }
+    return computePlayfieldBounds(
       surface.width,
       surface.height,
       Math.max(SAFE_TOP, dockTop.offsetTop + dockTop.offsetHeight + 8),
       Math.max(SAFE_BOTTOM, root.clientHeight - dockBottom.offsetTop + 8)
     );
+  };
   let bounds: PlayfieldBounds = measureBounds();
   let stationAngle = 0;
   let stationPulse = 0;

@@ -61,6 +61,8 @@ Each game exports `createGame(ctx): GameInstance`.
 - Stage z-index: header 50, popover backdrop 45, pause overlay 40. Esc closes a popover before it toggles pause.
 - Buttons call `.blur()` on click so Space/Enter does not re-trigger them. A button that still has focus was reached with Tab: the shell and calculator let Space/Enter press it natively. Calculator keys keep focus after a keyboard press.
 - Support phones from 360px wide: every button must be reachable. A scrollable area needs `touch-action: pan-y`, because `.stage-container` sets `none`.
+- On a phone held sideways (`@media (max-height: 480px) and (min-aspect-ratio: 3/2)`, or `isSidewaysPhone()` from `src/core/viewport.ts`; keep the two in step) panels stand left and right of the board, never above and below it.
+- `touchControls` in the registry, and hints chosen with `isTouch()`, must not mention keys, clicks or hover.
 - Micro Ledger fits without scrolling on desktop.
 
 ## Adding a game

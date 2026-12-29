@@ -1,5 +1,6 @@
 import './style.css';
 import { createGameLoop } from '../../core/loop';
+import { isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   BOARD_SIZE,
@@ -682,10 +683,10 @@ export function createGame(ctx: GameContext): GameInstance {
     // Contextual Footer Hint
     let hintHtml = '';
     if (!state.hasMadeFirstMove && state.phase === 'player-turn') {
-      hintHtml = `<strong>How to play:</strong> Select a card, hover any open cell to preview flips, then click to place.`;
+      hintHtml = `<strong>How to play:</strong> ${isTouch() ? 'Select a card, then tap an open cell to place it.' : 'Select a card, hover any open cell to preview flips, then click to place.'}`;
     } else if (state.phase === 'player-turn' && state.selectedCardIdx !== null) {
       const card = state.playerHand[state.selectedCardIdx];
-      hintHtml = `Selected <strong>${card.name}</strong> — Hover a cell to preview edge ticks, Equal &amp; Plus combos.`;
+      hintHtml = `Selected <strong>${card.name}</strong> — ${isTouch() ? 'tap an open cell to place it.' : 'Hover a cell to preview edge ticks, Equal &amp; Plus combos.'}`;
     } else if (state.phase === 'player-turn') {
       hintHtml = `Select a card from your hand to place on the 3×3 grid.`;
     } else if (state.phase === 'ai-thinking') {

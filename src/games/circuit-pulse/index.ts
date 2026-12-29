@@ -1,6 +1,7 @@
 import { createHiDPICanvas, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import { generateProceduralLevel } from './generator';
 import { HANDCRAFTED_COUNT, HANDCRAFTED_LEVELS } from './levels';
@@ -53,6 +54,8 @@ const DEFAULT_CAMPAIGN: SavedCampaign = {
 const SAFE_TOP = 68;
 const SAFE_BOTTOM = 56;
 const SAFE_SIDE = 24;
+/** On a phone held sideways the controls sit beside the board, not above and below it */
+const SIDEWAYS_SIDE = 200;
 
 function sanitizeCampaign(raw: Partial<SavedCampaign> | null | undefined): SavedCampaign {
   if (!raw || typeof raw !== 'object') {
@@ -367,7 +370,7 @@ export function createGame(ctx: GameContext): GameInstance {
   clearActions.append(nextLevelModalBtn, replayModalBtn);
 
   const clearHint = document.createElement('div');
-  clearHint.className = 'cp-modal-hint';
+  clearHint.className = 'cp-modal-hint key-hint';
   clearHint.textContent = 'Press Space or Enter for Next Level';
 
   clearModal.append(
@@ -418,8 +421,12 @@ export function createGame(ctx: GameContext): GameInstance {
    */
   const computeMetrics = (): BoardMetrics => {
     const framePad = 10;
-    const availW = Math.max(80, surface.width - SAFE_SIDE * 2 - framePad * 2);
-    const availH = Math.max(80, surface.height - SAFE_TOP - SAFE_BOTTOM - framePad * 2);
+    const sideways = isSidewaysPhone();
+    const safeSide = sideways ? SIDEWAYS_SIDE : SAFE_SIDE;
+    const safeTop = sideways ? 4 : SAFE_TOP;
+    const safeBottom = sideways ? 4 : SAFE_BOTTOM;
+    const availW = Math.max(80, surface.width - safeSide * 2 - framePad * 2);
+    const availH = Math.max(80, surface.height - safeTop - safeBottom - framePad * 2);
     const cell = Math.max(
       26,
       Math.min(104, Math.floor(Math.min(availW / grid.width, availH / grid.height)))
@@ -427,7 +434,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const boardW = cell * grid.width;
     const boardH = cell * grid.height;
     const originX = Math.floor((surface.width - boardW) / 2);
-    const originY = Math.floor(SAFE_TOP + framePad + (availH - boardH) / 2);
+    const originY = Math.floor(safeTop + framePad + (availH - boardH) / 2);
     return { originX, originY, cell, boardW, boardH, framePad };
   };
 
@@ -457,6 +464,10 @@ export function createGame(ctx: GameContext): GameInstance {
       hintPill.append(span);
     };
 
+    if (isTouch()) {
+      hintPill.textContent = 'Tap a highlighted tile to rotate it';
+      return;
+    }
     addItem('Click', 'Rotate CW', false);
     addItem('Right-Click', 'CCW', true);
     addItem('Z', 'Undo', true);

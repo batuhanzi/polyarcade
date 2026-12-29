@@ -2,6 +2,7 @@ import './style.css';
 import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import { openConfirm } from '../../core/confirm';
 import { HOLES, TOTAL_PAR } from './levels';
@@ -35,7 +36,6 @@ const COURSE_MIN_X = 76;
 const COURSE_MAX_X = 884;
 const COURSE_MIN_Y = 56;
 const COURSE_MAX_Y = 514;
-const COURSE_SPAN_W = COURSE_MAX_X - COURSE_MIN_X;
 const COURSE_SPAN_H = COURSE_MAX_Y - COURSE_MIN_Y;
 
 type RoundPhase = 'aiming' | 'rolling' | 'hole-complete' | 'scorecard';
@@ -49,6 +49,8 @@ interface BannerInfo {
 
 interface ViewportTransform {
   scale: number;
+  /** Turned a quarter to the left: the tee is at the bottom of an upright phone */
+  upright: boolean;
   offsetX: number;
   offsetY: number;
 }
@@ -200,7 +202,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let dragCurrScreen: Vec2 | null = null;
 
   // Viewport transform (tight course framing -> canvas CSS pixels)
-  let view: ViewportTransform = { scale: 1, offsetX: 0, offsetY: 0 };
+  let view: ViewportTransform = { scale: 1, upright: false, offsetX: 0, offsetY: 0 };
 
   // =========================================================================
   // Floating Studio HUD Pill & Diegetic Hint (DOM inside ctx.container)
@@ -251,7 +253,9 @@ export function createGame(ctx: GameContext): GameInstance {
   const dragHintEl = document.createElement('div');
   dragHintEl.className = 'vp-drag-hint';
   dragHintEl.textContent =
-    'Drag back anywhere to aim & putt · Return to the start or right-click to cancel';
+    isTouch()
+      ? 'Drag back anywhere to aim & putt · Return to the start to cancel'
+      : 'Drag back anywhere to aim & putt · Return to the start or right-click to cancel';
   ctx.container.appendChild(dragHintEl);
 
   // Scorecard modal DOM (owned inside ctx.container)
@@ -298,15 +302,37 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const updateViewport = (): void => {
     const { width, height } = surface;
-    const padX = Math.max(16, Math.min(30, width * 0.025));
+    const padX = Math.max(8, Math.min(30, width * 0.025));
     const padTop = Math.max(54, Math.min(64, height * 0.095));
-    const padBottom = Math.max(24, Math.min(38, height * 0.055));
+    const upright = height > width * 1.15;
+    // Leaves room for the drag hint
+    const padBottom = upright && width < 500 ? 60 : Math.max(24, Math.min(38, height * 0.055));
     const availW = Math.max(1, width - padX * 2);
     const availH = Math.max(1, height - padTop - padBottom);
-    const scale = Math.min(availW / COURSE_SPAN_W, availH / COURSE_SPAN_H);
-    const offsetX = (width - COURSE_SPAN_W * scale) * 0.5 - COURSE_MIN_X * scale;
-    const offsetY = padTop + (availH - COURSE_SPAN_H * scale) * 0.5 - COURSE_MIN_Y * scale;
-    view = { scale, offsetX, offsetY };
+    let [minX, maxX, minY, maxY] = [COURSE_MIN_X, COURSE_MAX_X, COURSE_MIN_Y, COURSE_MAX_Y];
+    if (width < 700 || height < 480) {
+      // Small screens: frame this hole alone instead of the space the largest hole needs
+      const xs = holeSegments.flatMap((seg) => [seg.ax, seg.bx]);
+      const ys = holeSegments.flatMap((seg) => [seg.ay, seg.by]);
+      const margin = 14;
+      minX = Math.min(...xs) - margin;
+      maxX = Math.max(...xs) + margin;
+      minY = Math.min(...ys) - margin;
+      maxY = Math.max(...ys) + margin;
+    }
+    const spanX = maxX - minX;
+    const spanY = maxY - minY;
+    const scale = upright
+      ? Math.min(availW / spanY, availH / spanX)
+      : Math.min(availW / spanX, availH / spanY);
+    const midX = width * 0.5;
+    const midY = padTop + availH * 0.5;
+    const cx = ((minX + maxX) / 2) * scale;
+    const cy = ((minY + maxY) / 2) * scale;
+    // Upright, a course point (x, y) is drawn at (y, -x)
+    view = upright
+      ? { scale, upright, offsetX: midX - cy, offsetY: midY + cx }
+      : { scale, upright, offsetX: midX - cx, offsetY: midY - cy };
   };
 
   const syncStageScore = (): void => {
@@ -337,6 +363,7 @@ export function createGame(ctx: GameContext): GameInstance {
     holeIndex = index;
     hole = HOLES[holeIndex];
     holeSegments = collectHoleSegments(hole);
+    updateViewport();
     wallJoints = buildWallJoints(holeSegments);
     sandStipples = buildSandStipples(hole.id, hole.sandTraps);
     ball = createBall(hole.start.x, hole.start.y);
@@ -359,8 +386,11 @@ export function createGame(ctx: GameContext): GameInstance {
     cancelled: boolean;
   } | null => {
     if (!dragStartScreen || !dragCurrScreen) return null;
-    const dx = dragStartScreen.x - dragCurrScreen.x;
-    const dy = dragStartScreen.y - dragCurrScreen.y;
+    const sx = dragStartScreen.x - dragCurrScreen.x;
+    const sy = dragStartScreen.y - dragCurrScreen.y;
+    // From screen to course directions
+    const dx = view.upright ? -sy : sx;
+    const dy = view.upright ? sx : sy;
     const dist = Math.hypot(dx, dy);
     if (dist < CANCEL_DRAG_PX) {
       return { pullDist: dist, power: 0, dirX: 0, dirY: 0, cancelled: true };
@@ -566,7 +596,7 @@ export function createGame(ctx: GameContext): GameInstance {
     modal.appendChild(actions);
 
     const keyHint = document.createElement('div');
-    keyHint.className = 'vp-hint-key';
+    keyHint.className = 'vp-hint-key key-hint';
     const kSpace = document.createElement('kbd');
     kSpace.className = 'arcade-kbd';
     kSpace.textContent = 'Space';
@@ -1088,6 +1118,12 @@ export function createGame(ctx: GameContext): GameInstance {
         const wave2 = Math.cos(elapsedTime * 4.2 - 0.8) * 1.6;
 
         c.globalAlpha = flagAlpha;
+        if (view.upright) {
+          // Undo the course's quarter turn so the flag still stands up
+          c.translate(cx, cy);
+          c.rotate(Math.PI / 2);
+          c.translate(-cx, -cy);
+        }
         // Mast pole
         c.strokeStyle = theme.ink;
         c.lineWidth = 2;
@@ -1427,11 +1463,13 @@ export function createGame(ctx: GameContext): GameInstance {
       c.stroke();
 
       // Power percentage readout near tail
+      c.translate(tailX - pull.dirX * 19, tailY - pull.dirY * (view.upright ? 19 : 15));
+      if (view.upright) c.rotate(Math.PI / 2);
       drawLabel(
         c,
         `${Math.round(pull.power * 100)}%`,
-        tailX - pull.dirX * 19,
-        tailY - pull.dirY * 15,
+        0,
+        0,
         {
           color: powerColor,
           fontSize: 11.5,
@@ -1454,13 +1492,17 @@ export function createGame(ctx: GameContext): GameInstance {
       c.stroke();
       c.restore();
 
-      drawLabel(c, 'Release to cancel', ball.x, ball.y - ball.radius - 19, {
+      c.save();
+      c.translate(ball.x, ball.y);
+      if (view.upright) c.rotate(Math.PI / 2);
+      drawLabel(c, 'Release to cancel', 0, -ball.radius - 19, {
         color: theme.inkMuted,
         fontSize: 11.5,
         fontWeight: 600,
         align: 'center',
         baseline: 'middle',
       });
+      c.restore();
     }
 
     // 12. Motion Trail
@@ -1618,6 +1660,7 @@ export function createGame(ctx: GameContext): GameInstance {
     // Course world space
     c.save();
     c.translate(view.offsetX, view.offsetY);
+    if (view.upright) c.rotate(-Math.PI / 2);
     c.scale(view.scale, view.scale);
     fx.shake.apply(c);
     renderWorld(c);
@@ -1736,7 +1779,6 @@ export function createGame(ctx: GameContext): GameInstance {
     render();
   });
 
-  updateViewport();
   loadHole(0);
   render();
   loop.start();

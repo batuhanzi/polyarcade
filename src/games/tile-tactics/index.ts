@@ -2,6 +2,7 @@ import './style.css';
 import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   GRID_SIZE,
@@ -150,7 +151,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const hintBanner = document.createElement('div');
   hintBanner.className = 'tt-hint-banner';
-  hintBanner.textContent = 'Select a Warden · Blue = Move · Amber = Push/Swap · Click an ally twice to target it';
+  hintBanner.textContent = `Select a Warden · Blue = Move · Amber = Push/Swap · ${isTouch() ? 'Tap' : 'Click'} an ally twice to target it`;
 
   const wardenStrip = document.createElement('div');
   wardenStrip.className = 'tt-warden-strip';
@@ -211,11 +212,13 @@ export function createGame(ctx: GameContext): GameInstance {
     const w = surface.width;
     const h = surface.height;
     const availW = Math.max(180, w - 36);
-    const availH = Math.max(180, h - SAFE_TOP - SAFE_BOTTOM);
+    const safeTop = isSidewaysPhone() ? 6 : SAFE_TOP;
+    const safeBottom = isSidewaysPhone() ? 6 : SAFE_BOTTOM;
+    const availH = Math.max(180, h - safeTop - safeBottom);
     const tileSize = Math.max(36, Math.floor(Math.min(availW, availH) / GRID_SIZE));
     const boardPx = tileSize * GRID_SIZE;
     const originX = Math.floor((w - boardPx) / 2);
-    const originY = Math.floor(SAFE_TOP + (availH - boardPx) / 2);
+    const originY = Math.floor(safeTop + (availH - boardPx) / 2);
     return { tileSize, originX, originY, boardPx };
   }
 
@@ -1115,7 +1118,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const pillW = textW + padX * 2;
     const pillH = 24;
     const px = Math.max(8, Math.min(surface.width - pillW - 8, pt.cx - pillW / 2));
-    const py = Math.max(SAFE_TOP + 4, pt.cy - m.tileSize * 0.62 - pillH / 2);
+    const py = Math.max((isSidewaysPhone() ? 14 : SAFE_TOP) + 4, pt.cy - m.tileSize * 0.62 - pillH / 2);
 
     const accent =
       preview.bumpOutcome === 'pit-ko' || savedCore

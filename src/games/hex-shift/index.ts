@@ -1,6 +1,7 @@
 import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
+import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   HEX_CELL_COUNT,
@@ -234,7 +235,9 @@ export function createGame(ctx: GameContext): GameInstance {
   // Fading onboarding hint
   const hintEl = document.createElement('div');
   hintEl.className = 'hs-hint';
-  hintEl.textContent = 'Slide with Q W E / A S D, drag, or click outer chevrons · Merge to 2048';
+  hintEl.textContent = isTouch()
+    ? 'Swipe or tap an arrow to slide · Merge to 2048'
+    : 'Slide with Q W E / A S D, drag, or click outer chevrons · Merge to 2048';
   root.appendChild(hintEl);
 
   // Modal overlay (reuses shared .arcade-overlay / .arcade-modal classes)
@@ -284,12 +287,14 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function computeMetrics(w: number, h: number): BoardMetrics {
     const availW = Math.max(120, w - SAFE_SIDE * 2);
-    const availH = Math.max(120, h - SAFE_TOP - SAFE_BOTTOM);
+    const sideways = isSidewaysPhone();
+    const safeTop = sideways ? 4 : SAFE_TOP;
+    const availH = Math.max(120, h - safeTop - (sideways ? 4 : SAFE_BOTTOM));
     const hexR = Math.max(18, Math.min(availW / 9.6, availH / 10.9, 52));
     const chevronDist = hexR * 4.78;
     const chevronR = Math.max(18, hexR * 0.57);
     const cx = w * 0.5;
-    const cy = SAFE_TOP + availH * 0.5;
+    const cy = safeTop + availH * 0.5;
     return { cx, cy, hexR, chevronDist, chevronR };
   }
 
@@ -871,6 +876,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function drawChevrons(c: CanvasRenderingContext2D): void {
     const r = metrics.chevronR;
+    const touch = isTouch();
     for (const vec of HEX_DIRS) {
       const pos = chevronCenter(vec.dir);
       const isHovered = hoveredDir === vec.dir;
@@ -902,8 +908,8 @@ export function createGame(ctx: GameContext): GameInstance {
       // Directional chevron arrow pointing outward along the slide axis
       c.save();
       c.rotate(angle);
-      const arrowX = r * 0.52;
-      const arrowSize = r * 0.22;
+      const arrowX = touch ? r * 0.12 : r * 0.52;
+      const arrowSize = r * (touch ? 0.36 : 0.22);
       c.beginPath();
       c.moveTo(arrowX - arrowSize, -arrowSize);
       c.lineTo(arrowX + arrowSize * 0.45, 0);
@@ -923,7 +929,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const letterOffset = -r * 0.14;
       drawLabel(
         c,
-        vec.dir,
+        touch ? '' : vec.dir,
         vec.ux * letterOffset,
         vec.uy * letterOffset + 0.5,
         {

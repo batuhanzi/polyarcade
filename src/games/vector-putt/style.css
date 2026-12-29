@@ -341,3 +341,47 @@
     transition: none;
   }
 }
+
+/* Upright phone: one row per hole, so the whole scorecard fits without sideways scrolling */
+@media (max-width: 480px) {
+  .vp-scorecard-modal {
+    padding: 16px 14px;
+  }
+
+  .vp-card-table,
+  .vp-card-table thead,
+  .vp-card-table tbody,
+  .vp-card-table tr {
+    display: flex;
+  }
+
+  .vp-card-table thead {
+    flex: 1;
+  }
+
+  .vp-card-table tbody {
+    flex: 2;
+  }
+
+  .vp-card-table tr {
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .vp-card-table th,
+  .vp-card-table td,
+  .vp-card-table td.vp-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    padding: 0 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .vp-card-table td.vp-col-total,
+  .vp-card-table th.vp-col-total {
+    border-left: none;
+    border-bottom: none;
+  }
+}

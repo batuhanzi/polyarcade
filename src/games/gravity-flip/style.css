@@ -236,3 +236,63 @@
     opacity: 1;
   }
 }
+
+/* Upright phones only: the chamber is wide, so it is much larger sideways */
+.gf-turn-tip {
+  display: none;
+}
+
+@media (pointer: coarse) and (max-width: 500px) {
+  .gf-hint {
+    border-radius: 14px;
+    text-align: center;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    white-space: normal;
+    bottom: 4px;
+  }
+
+  .gf-touch-pad {
+    bottom: 64px;
+  }
+
+  .gf-turn-tip {
+    display: block;
+    color: var(--ink-muted);
+  }
+}
+
+/* Phone on its side: HUD in the top left corner, buttons in the bottom corners */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .gf-hud-bar {
+    top: 8px;
+    right: auto;
+    padding: 0 8px;
+  }
+
+  .gf-hud-pill {
+    flex-direction: column;
+    gap: 4px;
+    width: 78px;
+    padding: 6px;
+    border-radius: 12px;
+  }
+
+  .gf-hud-name,
+  .gf-hud-sep,
+  .gf-hud-steps,
+  .gf-hud-pb {
+    display: none;
+  }
+
+  .gf-hint {
+    top: 40px;
+    bottom: auto;
+  }
+
+  .gf-touch-pad {
+    left: 8px;
+    right: 8px;
+    bottom: 16px;
+  }
+}

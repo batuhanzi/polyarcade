@@ -117,6 +117,9 @@ export interface GameState {
 
 export const ARENA_WIDTH = 760;
 export const ARENA_HEIGHT = 560;
+/** Upright phones: narrower and taller, with the same bricks, so everything is drawn larger */
+export const TALL_ARENA_WIDTH = 560;
+export const TALL_ARENA_HEIGHT = 800;
 export const BALL_RADIUS = 8;
 export const BASE_BALL_SPEED = 450;
 export const MAX_BALL_SPEED = 670;
@@ -410,22 +413,24 @@ export function createPaddleBall(
   };
 }
 
-export function createInitialState(wave = 1): GameState {
+export function createInitialState(wave = 1, tall = false): GameState {
+  const arenaWidth = tall ? TALL_ARENA_WIDTH : ARENA_WIDTH;
+  const arenaHeight = tall ? TALL_ARENA_HEIGHT : ARENA_HEIGHT;
   const paddle: Paddle = {
-    x: ARENA_WIDTH / 2,
-    y: PADDLE_Y,
+    x: arenaWidth / 2,
+    y: arenaHeight - (ARENA_HEIGHT - PADDLE_Y),
     width: PADDLE_BASE_WIDTH,
     height: PADDLE_HEIGHT,
     baseWidth: PADDLE_BASE_WIDTH,
   };
 
-  const { bricks, nextId } = generateWaveBricks(wave, ARENA_WIDTH, 1);
+  const { bricks, nextId } = generateWaveBricks(wave, arenaWidth, 1);
   const speed = getWaveBallSpeed(wave);
   const ball = createPaddleBall(nextId, paddle, speed);
 
   return {
-    arenaWidth: ARENA_WIDTH,
-    arenaHeight: ARENA_HEIGHT,
+    arenaWidth,
+    arenaHeight,
     wave,
     score: 0,
     lives: INITIAL_LIVES,
