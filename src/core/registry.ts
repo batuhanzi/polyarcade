@@ -43,6 +43,15 @@ function formatLevel(level: number): string {
   return level > 0 ? `Level ${Math.round(level)}` : '—';
 }
 
+const describeFlagBests = (state: unknown): string | null => {
+  const best = (state as { best?: { classic?: unknown; reverse?: unknown } } | null)?.best;
+  const classic = Number(best?.classic) || 0;
+  const reverse = Number(best?.reverse) || 0;
+  if (classic && reverse) return `Classic ${classic} · Reverse ${reverse}`;
+  const only = classic || reverse;
+  return only ? `${only} ${only === 1 ? 'flag' : 'flags'} (${classic ? 'Classic' : 'Reverse'})` : null;
+};
+
 export const GAMES: readonly GameMeta[] = [
   // =========================================================================
   // ARCADE (3)
@@ -567,6 +576,7 @@ export const GAMES: readonly GameMeta[] = [
       'Tap an answer · Three lives · Classic and Reverse modes',
     scoreLabel: 'Flags',
     formatScore: formatInteger,
+    describeBest: describeFlagBests,
     accentColor: '#34d399',
     sessionLength: '2–10 min',
     controlHints: [

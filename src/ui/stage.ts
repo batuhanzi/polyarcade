@@ -2,13 +2,13 @@ import { audio } from '../core/audio';
 import { openConfirm, openRules } from '../core/confirm';
 import {
   CANONICAL_GENRES,
-  formatBestWithUnit,
   formatGameScore,
   GAMES,
 } from '../core/registry';
 import { storage } from '../core/storage';
 import { themeManager } from '../core/theme';
 import { isTouch } from '../core/viewport';
+import { bestText } from './best';
 import type { ControlHint, GameContext, GameInstance, GameMeta, PauseReason } from '../core/types';
 
 export interface StageOptions {
@@ -67,6 +67,8 @@ export function mountStage(
   let cancelAsk: (() => void) | null = null;
   let lastScoreText: string | null = null;
   let bestPulseTimer: number | null = null;
+  /** Set by a game that shows the best of its current mode itself */
+  let ownBest: number | null | undefined;
 
   // Track played status for Portal stats & Surprise Me
   storage.recordPlayed(meta.id);
@@ -151,7 +153,7 @@ export function mountStage(
         itemRight.className = 'stage-switcher-item-right';
         const bestEl = document.createElement('span');
         bestEl.className = 'stage-switcher-item-best';
-        bestEl.textContent = formatBestWithUnit(g, storage.getBest(g.id));
+        bestEl.textContent = bestText(g) ?? '—';
         const checkEl = document.createElement('span');
         checkEl.className = 'stage-switcher-check';
         checkEl.textContent = isCurrent ? '✓' : '';
@@ -829,7 +831,9 @@ export function mountStage(
         Boolean(meta.lowerIsBetter)
       );
       if (!disposed) {
-        bestValEl.textContent = formatGameScore(meta, storage.getBest(meta.id));
+        if (ownBest === undefined) {
+          bestValEl.textContent = formatGameScore(meta, storage.getBest(meta.id));
+        }
         if (isNewBest) {
           bestPill.classList.remove('is-new-best');
           void bestPill.offsetWidth;
@@ -844,6 +848,11 @@ export function mountStage(
         }
       }
       return isNewBest;
+    },
+    showBest: (best) => {
+      if (disposed) return;
+      ownBest = best;
+      bestValEl.textContent = formatGameScore(meta, best);
     },
     loadState: <T>(fallback: T) => storage.loadState(meta.id, fallback),
     saveState: <T>(data: T) => storage.saveState(meta.id, data),
