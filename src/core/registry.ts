@@ -472,9 +472,9 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Chess',
     genre: 'Board',
     tagline: 'Classic chess against the computer, with five levels from beginner to expert.',
-    controls: 'Tap or drag a piece to move · ← → to look back through the game',
+    controls: 'Tap or drag a piece to move · ← → to look back through the game · Z to take back a move',
     touchControls:
-      'Tap a piece, then its square, or drag it · Use the arrows to look back through the game',
+      'Tap a piece, then its square, or drag it · Use the double and single arrows to look back through the game · The curved arrow or Take Back undoes your move · The flag or Resign gives up the game',
     scoreLabel: 'Opponent',
     formatScore: formatLevel,
     accentColor: '#fbbf24',
@@ -482,6 +482,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Tap / Drag', action: 'Select a piece, then its square' },
       { keys: '← / →', action: 'Step back and forth through the moves' },
+      { keys: 'Z', action: 'Take back your move (makes it a practice game)' },
       { keys: 'Tab, arrows, Enter', action: 'Play from the keyboard' },
       { keys: 'R', action: 'New game: pick a level and colour' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
