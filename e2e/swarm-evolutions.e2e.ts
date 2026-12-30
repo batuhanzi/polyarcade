@@ -1,16 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame } from './helpers';
-
-/** GitHub's machine and many phones have a wider font than a desktop browser */
-const widenText = (page: Page): Promise<void> =>
-  page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const style = document.createElement('style');
-      style.textContent =
-        '.stage-shell, .stage-shell * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
-      document.head.append(style);
-    });
-  });
+import { openGame, widenText } from './helpers';
 
 /** Bends the curved part of the XP formula so that every point of XP is a level */
 const quickLevels = (page: Page): Promise<void> =>

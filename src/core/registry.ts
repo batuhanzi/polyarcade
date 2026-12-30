@@ -60,10 +60,10 @@ export const GAMES: readonly GameMeta[] = [
     id: 'orbit-swarm',
     title: 'Orbit Swarm',
     genre: 'Arcade',
-    tagline: 'Endless geometric bullet-heaven survivor with auto-weapons and 3-card drafts.',
-    controls: 'WASD / Arrows to move · Toggle mouse-follow in HUD · Auto-fires weapons',
+    tagline: 'Endless geometric bullet-heaven survivor with auto-weapons, 3-card drafts and weapon evolutions.',
+    controls: 'WASD / Arrows to move · Toggle mouse-follow in HUD · Auto-fires weapons · Max a weapon and get its passive to Lv.3 to evolve it',
     touchControls:
-      'Hold and drag to steer · Weapons fire by themselves · Pick an upgrade card at each level',
+      'Hold and drag to steer · Weapons fire by themselves · Pick an upgrade card at each level, with one reroll per run · Max a weapon and get its passive to Lv.3 to evolve it',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#38bdf8',
@@ -72,6 +72,7 @@ export const GAMES: readonly GameMeta[] = [
       { keys: 'W A S D / ↑↓←→', action: 'Pilot ship through swarm' },
       { keys: 'Mouse Follow', action: 'Toggle one-handed steering in HUD' },
       { keys: '1 / 2 / 3', action: 'Pick level-up upgrade card' },
+      { keys: '4', action: 'Reroll the cards, once per run' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
