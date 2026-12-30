@@ -64,17 +64,9 @@ export interface StepMotionResult {
   bounces: WallBounce[];
 }
 
-export interface AimBouncePoint {
-  wall: WallSide;
-  x: number;
-  y: number;
-  nx: number;
-  ny: number;
-}
-
-export interface AimPreviewResult {
+export interface DashPath {
+  /** Launch point, every wall contact in order, and the point where the dash comes to rest */
   points: Vec2[];
-  bounces: AimBouncePoint[];
   totalLength: number;
 }
 
@@ -354,117 +346,47 @@ export function stepArenaMotion(
 }
 
 /**
- * Casts an aim-preview ray from (originX, originY) along (dirX, dirY) up to maxLength,
- * computing exact arena-wall reflections up to maxBounces (default 1 bounce).
+ * The whole path of a dash that hits nothing but walls, with the physics of `stepArenaMotion`.
+ * Under exponential drag the speed falls by `drag` for every pixel travelled, so each straight
+ * leg is solved directly instead of being stepped.
  */
-export function traceAimPreview(
-  originX: number,
-  originY: number,
-  dirX: number,
-  dirY: number,
-  maxLength: number,
-  radius: number,
-  bounds: ArenaBounds,
-  maxBounces = 1
-): AimPreviewResult {
-  const inner = getInnerBounds(bounds, radius);
-  let x = clamp(originX, inner.left, inner.right);
-  let y = clamp(originY, inner.top, inner.bottom);
-
-  const len = Math.hypot(dirX, dirY);
-  if (len <= 1e-9 || maxLength <= 0) {
-    return { points: [{ x, y }], bounces: [], totalLength: 0 };
-  }
-
-  let dx = dirX / len;
-  let dy = dirY / len;
-  let remaining = maxLength;
+export function predictDash(
+  body: MotionBody,
+  opts: { radius: number; bounds: ArenaBounds; restitution: number; drag: number; stopSpeed: number }
+): DashPath {
+  const inner = getInnerBounds(opts.bounds, opts.radius);
+  let x = clamp(body.x, inner.left, inner.right);
+  let y = clamp(body.y, inner.top, inner.bottom);
+  let { vx, vy } = body;
   let totalLength = 0;
-
   const points: Vec2[] = [{ x, y }];
-  const bounces: AimBouncePoint[] = [];
 
-  for (let iter = 0; iter <= maxBounces + 2 && remaining > 1e-6; iter++) {
-    let dLeft = Infinity;
-    let dRight = Infinity;
-    let dTop = Infinity;
-    let dBottom = Infinity;
+  for (let leg = 0; leg < 40; leg++) {
+    const speed = Math.hypot(vx, vy);
+    if (speed <= opts.stopSpeed) break;
+    const dx = vx / speed;
+    const dy = vy / speed;
+    const toWallX = dx > 0 ? (inner.right - x) / dx : dx < 0 ? (inner.left - x) / dx : Infinity;
+    const toWallY = dy > 0 ? (inner.bottom - y) / dy : dy < 0 ? (inner.top - y) / dy : Infinity;
+    const toWall = Math.min(toWallX, toWallY);
+    const toStop = (speed - opts.stopSpeed) / opts.drag;
+    const dist = Math.min(toWall, toStop);
 
-    if (dx < -1e-9) {
-      dLeft = Math.max(0, (inner.left - x) / dx);
-    } else if (dx > 1e-9) {
-      dRight = Math.max(0, (inner.right - x) / dx);
-    }
+    x = clamp(x + dx * dist, inner.left, inner.right);
+    y = clamp(y + dy * dist, inner.top, inner.bottom);
+    totalLength += dist;
+    points.push({ x, y });
+    if (toStop <= toWall) break;
 
-    if (dy < -1e-9) {
-      dTop = Math.max(0, (inner.top - y) / dy);
-    } else if (dy > 1e-9) {
-      dBottom = Math.max(0, (inner.bottom - y) / dy);
-    }
-
-    const dMin = Math.min(dLeft, dRight, dTop, dBottom);
-
-    if (!Number.isFinite(dMin) || dMin >= remaining) {
-      const endX = clamp(x + dx * remaining, inner.left, inner.right);
-      const endY = clamp(y + dy * remaining, inner.top, inner.bottom);
-      totalLength += Math.hypot(endX - x, endY - y);
-      points.push({ x: endX, y: endY });
-      break;
-    }
-
-    const hitX = clamp(x + dx * dMin, inner.left, inner.right);
-    const hitY = clamp(y + dy * dMin, inner.top, inner.bottom);
-    totalLength += Math.hypot(hitX - x, hitY - y);
-    points.push({ x: hitX, y: hitY });
-
-    x = hitX;
-    y = hitY;
-    remaining -= dMin;
-
-    // Stop at this wall if we've already used up all allowed bounces
-    if (bounces.length >= maxBounces) {
-      break;
-    }
-
-    const eps = 1e-5;
-    let hitWall: WallSide | null = null;
-    let nx = 0;
-    let ny = 0;
-
-    if (dLeft <= dMin + eps && dx < 0) {
-      x = inner.left;
-      dx = -dx;
-      hitWall = 'left';
-      nx += 1;
-    }
-    if (dRight <= dMin + eps && dx > 0) {
-      x = inner.right;
-      dx = -dx;
-      hitWall = 'right';
-      nx -= 1;
-    }
-    if (dTop <= dMin + eps && dy < 0) {
-      y = inner.top;
-      dy = -dy;
-      hitWall = hitWall ?? 'top';
-      ny += 1;
-    }
-    if (dBottom <= dMin + eps && dy > 0) {
-      y = inner.bottom;
-      dy = -dy;
-      hitWall = hitWall ?? 'bottom';
-      ny -= 1;
-    }
-
-    if (hitWall) {
-      const nLen = Math.hypot(nx, ny) || 1;
-      bounces.push({ wall: hitWall, x, y, nx: nx / nLen, ny: ny / nLen });
-    } else {
-      break;
-    }
+    const left = speed - opts.drag * dist;
+    vx = dx * left;
+    vy = dy * left;
+    // Both at once in a corner
+    if (toWallX <= toWall + 1e-6) vx *= -opts.restitution;
+    if (toWallY <= toWall + 1e-6) vy *= -opts.restitution;
   }
 
-  return { points, bounces, totalLength };
+  return { points, totalLength };
 }
 
 /**

@@ -20,6 +20,8 @@ import {
   type PowerUpType,
   type StepEvent,
 } from './bricks';
+import { POWERUP_ICONS, POWERUP_NAMES, explainPowerUp, readSave } from './powerups';
+import { angleTowards, launchesOnRelease, movePress, startPress, type TouchPress } from './touch';
 import './style.css';
 
 interface ViewportTransform {
@@ -31,6 +33,8 @@ interface ViewportTransform {
 const SAFE_TOP = 54;
 const SAFE_SIDE = 18;
 const SAFE_BOTTOM = 16;
+/** How long the text about a new power-up stays, in seconds */
+const NOTICE_SECONDS = 3.2;
 
 function drawRoundedRect(
   c: CanvasRenderingContext2D,
@@ -58,6 +62,13 @@ export function createGame(ctx: GameContext): GameInstance {
   const surface = createHiDPICanvas(ctx.container);
   const fx = new FxSystem();
 
+  const iconPaths: Record<PowerUpType, Path2D> = {
+    M: new Path2D(POWERUP_ICONS.M),
+    W: new Path2D(POWERUP_ICONS.W),
+    P: new Path2D(POWERUP_ICONS.P),
+    L: new Path2D(POWERUP_ICONS.L),
+  };
+
   let theme: ThemePalette = ctx.getTheme();
   const wantsTall = (): boolean => surface.height > surface.width * 1.15;
   let state: GameState = createInitialState(1, wantsTall());
@@ -78,8 +89,28 @@ export function createGame(ctx: GameContext): GameInstance {
   let spaceHeld = false;
   /** Arena x where an aiming press began; the paddle holds still until release launches */
   let aimAnchorX: number | null = null;
+  /** The finger that moves the paddle or aims while a ball waits on it */
+  let touchPress: TouchPress | null = null;
   /** Steering by keyboard sets the angle, so stop the idle sweep until the next launch */
   let keyboardAimed = false;
+
+  const save = readSave(ctx.loadState<unknown>(null));
+  /** Power-ups caught for the first time and still to be explained; the first one is on screen */
+  let notices: PowerUpType[] = [];
+  let noticeTimer = 0;
+
+  const showNextNotice = (): void => {
+    if (notices.length === 0) return;
+    noticeTimer = NOTICE_SECONDS;
+    save.explained.push(notices[0]);
+    ctx.saveState(save);
+  };
+
+  const explainOnce = (type: PowerUpType): void => {
+    if (save.explained.includes(type) || notices.includes(type)) return;
+    notices.push(type);
+    if (notices.length === 1) showNextNotice();
+  };
 
   let view: ViewportTransform = { scale: 1, offsetX: 0, offsetY: SAFE_TOP };
 
@@ -235,16 +266,17 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     powerUpsEl.textContent = '';
-    const chips: Array<{ cls: string; text: string }> = [];
-    if (wSec > 0) chips.push({ cls: 'pb-pu-chip pb-pu-chip--wide', text: `W ${wSec}s` });
-    if (pSec > 0) chips.push({ cls: 'pb-pu-chip pb-pu-chip--piercing', text: `P ${pSec}s` });
-    if (lSec > 0) chips.push({ cls: 'pb-pu-chip pb-pu-chip--laser', text: `L ${lSec}s` });
+    const chips: Array<{ cls: string; type: PowerUpType; seconds: number }> = [];
+    if (wSec > 0) chips.push({ cls: 'pb-pu-chip pb-pu-chip--wide', type: 'W', seconds: wSec });
+    if (pSec > 0) chips.push({ cls: 'pb-pu-chip pb-pu-chip--piercing', type: 'P', seconds: pSec });
+    if (lSec > 0) chips.push({ cls: 'pb-pu-chip pb-pu-chip--laser', type: 'L', seconds: lSec });
 
     sep2.hidden = chips.length === 0;
     for (const ch of chips) {
       const el = document.createElement('span');
       el.className = ch.cls;
-      el.textContent = ch.text;
+      el.innerHTML = `<svg class="pb-pu-icon" viewBox="0 0 16 16" role="img" aria-label="${POWERUP_NAMES[ch.type]}"><path d="${POWERUP_ICONS[ch.type]}"/></svg>`;
+      el.append(`${ch.seconds}s`);
       powerUpsEl.appendChild(el);
     }
 
@@ -272,7 +304,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const getPowerUpColor = (type: PowerUpType): string => {
     switch (type) {
       case 'M':
-        return theme.shapes[3];
+        return theme.success;
       case 'W':
         return theme.accent;
       case 'P':
@@ -368,6 +400,7 @@ export function createGame(ctx: GameContext): GameInstance {
             vy: -48,
             weight: '800',
           });
+          explainOnce(ev.powerUp);
           break;
         }
         case 'laser_fire':
@@ -449,7 +482,10 @@ export function createGame(ctx: GameContext): GameInstance {
     keyRight = false;
     pointerDown = false;
     aimAnchorX = null;
+    touchPress = null;
     keyboardAimed = false;
+    notices = [];
+    noticeTimer = 0;
     spaceHeld = false;
     overlayEl.hidden = true;
     fx.clear();
@@ -460,16 +496,31 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   // Input Handlers (Pointer + Keyboard)
   // =========================================================================
-  const clientToArenaX = (e: PointerEvent): number => {
+  const toArena = (e: PointerEvent): { x: number; y: number } => {
     const pos = getPointerPos(surface.canvas, e);
-    return (pos.x - view.offsetX) / view.scale;
+    return { x: (pos.x - view.offsetX) / view.scale, y: (pos.y - view.offsetY) / view.scale };
   };
 
   const hasStuckBall = (): boolean => state.balls.some((b) => b.stuckToPaddle);
 
+  const followTouch = (mode: TouchPress['mode'], x: number, y: number): void => {
+    if (mode === 'move') {
+      movePaddleTo(state, x);
+      return;
+    }
+    const ball = state.balls.find((b) => b.stuckToPaddle);
+    if (ball) setLaunchAngle(state, angleTowards(ball.x, ball.y, x, y));
+  };
+
   const onPointerMove = (e: PointerEvent): void => {
     if (destroyed || shellPaused || state.gameOver) return;
-    const ax = clientToArenaX(e);
+    const { x: ax, y: ay } = toArena(e);
+    if (touchPress) {
+      if (e.pointerId !== touchPress.id) return;
+      movePress(touchPress, ax, ay, state.paddle.y, view.scale);
+      followTouch(touchPress.mode, ax, ay);
+      return;
+    }
     if (aimAnchorX !== null) {
       const dx = ax - aimAnchorX;
       // Ignore the jitter of a plain click, which launches at the angle already shown
@@ -495,7 +546,13 @@ export function createGame(ctx: GameContext): GameInstance {
   const onPointerDown = (e: PointerEvent): void => {
     if (destroyed || shellPaused || state.gameOver) return;
     if (e.button !== 0) return;
-    const ax = clientToArenaX(e);
+    const { x: ax, y: ay } = toArena(e);
+    if (e.pointerType === 'touch' && hasStuckBall()) {
+      if (touchPress) return;
+      touchPress = startPress(e.pointerId, ax, ay, e.timeStamp, state.paddle.y, view.scale);
+      followTouch(touchPress.mode, ax, ay);
+      return;
+    }
     movePaddleTo(state, ax);
     if (hasStuckBall()) {
       aimAnchorX = ax;
@@ -510,8 +567,14 @@ export function createGame(ctx: GameContext): GameInstance {
     triggerPrimaryAction();
   };
 
-  const onPointerUp = (): void => {
+  const onPointerUp = (e: PointerEvent): void => {
     pointerDown = false;
+    if (touchPress?.id === e.pointerId) {
+      const launches = launchesOnRelease(touchPress, e.timeStamp);
+      touchPress = null;
+      if (launches && hasStuckBall()) triggerPrimaryAction();
+      return;
+    }
     if (aimAnchorX === null) return;
     aimAnchorX = null;
     if (hasStuckBall()) triggerPrimaryAction();
@@ -520,6 +583,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const onPointerCancel = (): void => {
     pointerDown = false;
     aimAnchorX = null;
+    touchPress = null;
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -822,17 +886,32 @@ export function createGame(ctx: GameContext): GameInstance {
     c.restore();
   };
 
+  const drawIcon = (
+    c: CanvasRenderingContext2D,
+    type: PowerUpType,
+    x: number,
+    y: number,
+    size: number,
+    color: string
+  ): void => {
+    c.save();
+    c.translate(x - size / 2, y - size / 2);
+    c.scale(size / 16, size / 16);
+    c.fillStyle = color;
+    c.fill(iconPaths[type]);
+    c.restore();
+  };
+
   const renderCapsule = (c: CanvasRenderingContext2D, cap: Capsule): void => {
     const col = getPowerUpColor(cap.type);
-    const left = cap.x - cap.width / 2;
-    const top = cap.y - cap.height / 2;
 
     c.save();
-    drawRoundedRect(c, left, top, cap.width, cap.height, cap.height / 2);
+    // As wide as the part that can be caught, and taller, so the icon stays readable on a phone
+    c.beginPath();
+    c.arc(cap.x, cap.y, cap.width / 2, 0, Math.PI * 2);
     c.fillStyle = theme.surface;
     c.fill();
 
-    drawRoundedRect(c, left, top, cap.width, cap.height, cap.height / 2);
     c.fillStyle = col;
     c.globalAlpha = theme.mode === 'light' ? 0.2 : 0.25;
     c.fill();
@@ -842,14 +921,22 @@ export function createGame(ctx: GameContext): GameInstance {
     c.strokeStyle = col;
     c.stroke();
 
-    drawLabel(c, cap.type, cap.x, cap.y + 0.5, {
-      color: theme.mode === 'light' ? theme.ink : col,
-      // At least about 9px on screen, as far as the capsule allows
-      fontSize: Math.min(16, Math.max(11, 9 / view.scale)),
-      fontWeight: '800',
+    drawIcon(c, cap.type, cap.x, cap.y, 17, theme.mode === 'light' ? theme.ink : col);
+    c.restore();
+  };
+
+  const renderNotice = (c: CanvasRenderingContext2D, type: PowerUpType): void => {
+    const y = state.arenaHeight * 0.64;
+    const fontSize = Math.min(24, Math.max(16, 14 / view.scale));
+    c.save();
+    c.globalAlpha = Math.min(1, noticeTimer / 0.4);
+    drawIcon(c, type, state.arenaWidth / 2, y - fontSize * 1.5, fontSize * 1.5, getPowerUpColor(type));
+    drawLabel(c, explainPowerUp(type, isTouch()), state.arenaWidth / 2, y, {
+      color: theme.ink,
+      fontSize,
+      fontWeight: '700',
       align: 'center',
       baseline: 'middle',
-      mono: true,
     });
     c.restore();
   };
@@ -947,24 +1034,26 @@ export function createGame(ctx: GameContext): GameInstance {
       });
     }
 
+    if (notices.length > 0 && !state.gameOver) renderNotice(c, notices[0]);
+
     // Fading diegetic onboarding hint before first launch
     if (hintAlpha > 0.01 && !state.gameOver) {
-      drawLabel(
-        c,
-        isTouch()
-          ? 'Drag to aim · Let go to launch'
-          : 'Move Mouse or A / D to steer · Drag to aim · Click or Space to launch',
-        state.arenaWidth / 2,
-        state.arenaHeight * 0.72,
-        {
+      const lines = isTouch()
+        ? ['Touch above the paddle to aim, let go to launch', 'Slide the paddle to move it']
+        : ['Move Mouse or A / D to steer · Drag to aim · Click or Space to launch'];
+      const fontSize = isTouch() ? Math.min(26, 13 / view.scale) : 14;
+      // Two lines start higher, clear of the launch arrow
+      const top = state.arenaHeight * (lines.length > 1 ? 0.68 : 0.72);
+      lines.forEach((line, i) => {
+        drawLabel(c, line, state.arenaWidth / 2, top + i * fontSize * 1.6, {
           color: theme.inkMuted,
-          fontSize: isTouch() ? Math.min(26, 13 / view.scale) : 14,
+          fontSize,
           fontWeight: '600',
           align: 'center',
           baseline: 'middle',
           alpha: hintAlpha,
-        }
-      );
+        });
+      });
     }
 
     c.restore();
@@ -983,6 +1072,14 @@ export function createGame(ctx: GameContext): GameInstance {
       waveBannerTimer = Math.max(0, waveBannerTimer - rawDt);
     }
 
+    if (noticeTimer > 0) {
+      noticeTimer = Math.max(0, noticeTimer - rawDt);
+      if (noticeTimer === 0) {
+        notices.shift();
+        showNextNotice();
+      }
+    }
+
     if (state.hasStarted && hintAlpha > 0) {
       hintAlpha = Math.max(0, hintAlpha - rawDt * 2.2);
     }
@@ -998,7 +1095,7 @@ export function createGame(ctx: GameContext): GameInstance {
           keyboardAimed = true;
           setLaunchAngle(state, state.launchAngle + dir * 1.15 * simDt);
         }
-      } else if (aimAnchorX === null && !keyboardAimed && hasStuckBall()) {
+      } else if (aimAnchorX === null && touchPress?.mode !== 'aim' && !keyboardAimed && hasStuckBall()) {
         // Gentle idle aim sweep until player aims
         setLaunchAngle(state, Math.sin(animClock * 1.45) * 0.52);
       }
@@ -1034,6 +1131,7 @@ export function createGame(ctx: GameContext): GameInstance {
       keyRight = false;
       pointerDown = false;
       aimAnchorX = null;
+      touchPress = null;
       spaceHeld = false;
       loop.stop();
     },
