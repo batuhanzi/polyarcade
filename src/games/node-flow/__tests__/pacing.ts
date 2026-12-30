@@ -1,3 +1,4 @@
+import { CONTRACT_REWARD_SECONDS, CONTRACT_WAIT_AFTER_CLAIM, CONTRACT_WAIT_AFTER_SKIP } from '../contracts';
 import {
   MAX_HOP_DEPTH,
   MAX_UPGRADE_LEVEL,
@@ -19,9 +20,10 @@ const SPLITTER_GAIN = 1.618;
 /**
  * A player with a perfect layout who always buys the best value next, one purchase every three
  * seconds at most. They prestige at `ahead` squared times the goal, which gives `ahead` times the
- * gain. Returns the seconds each run took.
+ * gain. With `buildSeconds` they also finish every contract that long after it is offered, without
+ * losing any flow to the rebuilding. Returns the seconds each run took.
  */
-export function simulateRuns(runs: number, ahead = 1): number[] {
+export function simulateRuns(runs: number, ahead = 1, buildSeconds = Infinity): number[] {
   const took: number[] = [];
   let mult = 1;
   for (let count = 0; count < runs; count++) {
@@ -30,6 +32,8 @@ export function simulateRuns(runs: number, ahead = 1): number[] {
     let currency = STARTING_CURRENCY;
     let earned = 0;
     let time = 0;
+    let offerAt = CONTRACT_WAIT_AFTER_SKIP;
+    let reward: number | null = null;
     const rate = (): number =>
       nodes.generator *
       getGeneratorBaseOutput(upgrades) *
@@ -59,11 +63,24 @@ export function simulateRuns(runs: number, ahead = 1): number[] {
       const pick = best! as { cost: number; score: number; buy: () => void };
       const toGoal = (goal - earned) / now;
       const toBuy = Math.max(3, (pick.cost - currency) / now);
-      const wait = Math.min(toGoal, toBuy);
+      const contractAt = buildSeconds === Infinity ? Infinity : reward === null ? offerAt : offerAt + buildSeconds;
+      const toContract = Math.max(0, contractAt - time);
+      const wait = Math.min(toGoal, toBuy, toContract);
       time += wait;
       earned += now * wait;
       currency += now * wait;
-      if (toGoal <= toBuy) break;
+      if (toGoal <= Math.min(toBuy, toContract)) break;
+      if (toContract < toBuy) {
+        if (reward === null) {
+          reward = now * CONTRACT_REWARD_SECONDS;
+        } else {
+          // Contract pulses do not count towards the prestige goal
+          currency += reward;
+          reward = null;
+          offerAt = time + CONTRACT_WAIT_AFTER_CLAIM;
+        }
+        continue;
+      }
       currency -= pick.cost;
       pick.buy();
     }
