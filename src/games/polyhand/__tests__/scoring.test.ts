@@ -5,6 +5,7 @@ import {
   createDeck,
   drawCards,
   getCardById,
+  getCardPlaces,
   sortCards,
   type Card,
 } from '../deck';
@@ -397,10 +398,10 @@ describe('PolyHand Modifiers & Score Breakdown', () => {
 
   it('computes passive discards, round targets, clear rewards, and non-duplicate shop rolls', () => {
     expect(getBonusDiscards([mustMod('extra-cycle')])).toBe(1);
-    expect(ROUND_TARGETS).toEqual([120, 260, 480, 950, 1850, 3400, 5800, 9500]);
+    expect(ROUND_TARGETS).toEqual([120, 260, 480, 950, 1850, 3400, 5800, 9200]);
     expect(getRoundTarget(1)).toBe(120);
-    expect(getRoundTarget(8)).toBe(9500);
-    expect(getRoundTarget(9)).toBeGreaterThan(9500);
+    expect(getRoundTarget(8)).toBe(9200);
+    expect(getRoundTarget(9)).toBeGreaterThan(9200);
     expect(getRoundTarget(10)).toBeGreaterThan(getRoundTarget(9));
 
     const reward = getRoundClearReward(1, 2, 2);
@@ -413,5 +414,13 @@ describe('PolyHand Modifiers & Score Breakdown', () => {
     for (const o of offers) {
       expect(owned).not.toContain(o.id);
     }
+  });
+
+  it('tells where each of the 36 cards is', () => {
+    const { drawn, drawPile } = drawCards(createDeck(), [], 8);
+    const places = getCardPlaces(drawPile.slice(0, 20), drawn);
+    const count = (place: string) => [...places.values()].filter((p) => p === place).length;
+    expect([count('deck'), count('hand'), count('gone')]).toEqual([20, 8, 8]);
+    expect(places.get(drawn[0].id)).toBe('hand');
   });
 });

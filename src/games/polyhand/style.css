@@ -213,6 +213,76 @@
   background: var(--ink-muted);
 }
 
+.ph-deck-btn {
+  margin: -5px -8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.ph-deck-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.ph-deck-btn:disabled {
+  cursor: default;
+}
+
+/* Boss rule: in the round panel during the round, and in the shop before it */
+
+.ph-boss {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--warning);
+  background: var(--surface-alt);
+  font-size: 0.74rem;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.ph-boss.ph-is-hit {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.ph-boss-tag {
+  flex: none;
+  font-size: 0.66rem;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--warning);
+}
+
+.ph-boss.ph-is-hit .ph-boss-tag {
+  color: var(--danger);
+}
+
+.ph-shop .ph-boss {
+  font-size: 0.84rem;
+  padding: 7px 11px;
+}
+
+.ph-half-tag {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.73rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
 /* Rule Modifiers Rack */
 
 .ph-mods-head {
@@ -892,6 +962,10 @@
   z-index: 5;
 }
 
+.ph-card.ph-is-muted .ph-card-center {
+  opacity: 0.22;
+}
+
 .ph-card-corner {
   display: flex;
   align-items: flex-start;
@@ -1391,6 +1465,94 @@
   color: var(--ink-muted);
 }
 
+.ph-deck-modal {
+  max-width: 480px;
+  padding: 16px;
+}
+
+.ph-deck-grid {
+  display: grid;
+  grid-template-columns: 20px repeat(9, minmax(0, 1fr)) 18px;
+  align-items: center;
+  gap: 5px;
+}
+
+.ph-deck-shape {
+  display: inline-flex;
+}
+
+.ph-deck-shape svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ph-deck-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border-radius: 7px;
+  border: 1.5px solid var(--ph-card-color, var(--ink-muted));
+  background: var(--ph-card-soft, var(--surface-alt));
+  color: var(--ph-card-color, var(--ink-muted));
+  font-size: 0.95rem;
+  font-weight: 850;
+}
+
+.ph-deck-cell.ph-in-hand {
+  background: var(--ph-card-color, var(--ink-muted));
+  color: var(--accent-ink);
+}
+
+.ph-deck-cell.ph-in-gone {
+  border: 1.5px dashed var(--border);
+  background: none;
+  color: var(--ink-muted);
+  opacity: 0.55;
+}
+
+.ph-deck-left {
+  text-align: right;
+  font-size: 0.86rem;
+}
+
+.ph-deck-colors,
+.ph-deck-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin-top: 12px;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.ph-deck-legend {
+  margin-top: 8px;
+  color: var(--ink-muted);
+}
+
+.ph-deck-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ph-deck-legend strong {
+  color: var(--ink);
+}
+
+.ph-deck-legend .ph-deck-cell {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+}
+
+.ph-deck-modal .ph-deck-note {
+  margin: 10px 0 0;
+}
+
 .ph-summary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1503,7 +1665,7 @@
 /* Phone portrait: wrap the toolbar, show the hand as 4x2, scroll if still too tall */
 @media (max-width: 640px) {
   .ph-root {
-    padding: 6px 8px 8px;
+    padding: 6px 8px 4px;
     gap: 6px;
     overflow-y: auto;
     touch-action: pan-y;
@@ -1526,9 +1688,40 @@
   .ph-panel:not(:has(.ph-is-filled)) > .ph-mods-grid,
   .ph-top > .ph-panel:nth-child(2):not(:has(.ph-is-filled)),
   .ph-actions .arcade-kbd,
+  .ph-half-tag,
   .ph-card-key,
   .ph-idle-keys {
     display: none;
+  }
+
+  /* The bar shares a line with the score, so a boss rule still leaves room for the hand */
+  .ph-top > .ph-panel:first-child {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 5px 10px;
+  }
+
+  .ph-round-head,
+  .ph-stats-row,
+  .ph-panel > .ph-boss {
+    grid-column: 1 / -1;
+  }
+
+  .ph-top {
+    gap: 6px;
+  }
+
+  .ph-top > .ph-panel:nth-child(2) {
+    padding: 4px 6px;
+  }
+
+  .ph-panel > .ph-boss {
+    padding: 2px 8px;
+  }
+
+  .ph-root:has(.ph-boss) .ph-card:not(.ph-is-stage) {
+    height: 62px;
   }
 
   .ph-mods-grid {
@@ -1536,13 +1729,13 @@
   }
 
   .ph-mod-slot {
-    min-height: 50px;
-    padding: 4px;
+    min-height: 44px;
+    padding: 2px 4px;
   }
 
   .ph-engine {
-    padding: 8px;
-    gap: 6px;
+    padding: 6px 8px;
+    gap: 5px;
   }
 
   .ph-engine-head {
@@ -1553,7 +1746,7 @@
   .ph-counter-box.ph-box-total {
     min-width: 0;
     flex: 1 1 0;
-    padding: 6px 4px;
+    padding: 4px;
   }
 
   .ph-score-stage {
@@ -1589,7 +1782,7 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px 6px;
-    padding: 10px 2px 4px;
+    padding: 10px 2px 0;
   }
 
   .ph-card:not(.ph-is-stage) {
@@ -1664,8 +1857,39 @@
     display: none;
   }
 
-  .ph-round-badge {
+  .ph-round-head,
+  .ph-round-left {
+    gap: 4px;
+  }
+
+  .ph-round-badge,
+  .ph-credits-pill {
+    padding: 3px 6px;
+    font-size: 0.66rem;
+    letter-spacing: 0;
+  }
+
+  .ph-panel > .ph-boss {
+    display: block;
     padding: 3px 7px;
+    font-size: 0.7rem;
+  }
+
+  .ph-panel > .ph-boss > .ph-boss-tag {
+    margin-right: 5px;
+  }
+
+  .ph-deck-modal {
+    max-width: 540px;
+    padding: 10px 14px;
+  }
+
+  .ph-deck-cell {
+    height: 34px;
+  }
+
+  .ph-deck-colors {
+    margin-top: 8px;
   }
 
   .ph-mod-slot {
@@ -1674,8 +1898,9 @@
   }
 
   .ph-engine {
-    padding: 8px;
-    gap: 6px;
+    flex: none;
+    padding: 6px 8px;
+    gap: 5px;
     border-radius: 14px;
   }
 
@@ -1703,6 +1928,7 @@
   .ph-counter-label {
     font-size: 0.56rem;
     letter-spacing: 0;
+    white-space: nowrap;
   }
 
   .ph-stats-row {
@@ -1712,6 +1938,7 @@
 
   .ph-stat-dot,
   .ph-ranks-btn svg,
+  .ph-half-tag,
   .ph-sel-info > span {
     display: none;
   }
@@ -1797,7 +2024,7 @@
 
   .ph-card.ph-is-stage {
     width: 100%;
-    height: 62px;
+    height: 50px;
     padding: 3px;
   }
 
@@ -1816,7 +2043,7 @@
   }
 
   .ph-root:has(.ph-shop) .ph-mods-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 3px;
   }
 
@@ -1832,17 +2059,22 @@
   }
 
   .ph-shop {
-    padding: 8px 10px;
-    gap: 8px;
+    padding: 6px 10px;
+    gap: 6px;
   }
 
   .ph-shop-header {
     flex-wrap: nowrap;
-    padding-bottom: 6px;
+    padding-bottom: 4px;
   }
 
   .ph-shop-title {
-    font-size: 0.95rem;
+    font-size: 0.88rem;
+  }
+
+  .ph-shop .ph-boss {
+    padding: 3px 8px;
+    font-size: 0.74rem;
   }
 
   .ph-shop-sub {
@@ -1859,11 +2091,12 @@
   }
 
   .ph-shop-card {
-    padding: 8px;
-    gap: 6px;
+    padding: 6px 8px;
+    gap: 4px;
   }
 
   .ph-shop-icon,
+  .ph-shop-badges,
   .ph-shop-footer {
     display: none;
   }

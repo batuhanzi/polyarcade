@@ -1,3 +1,4 @@
+import type { BossDef } from './bosses';
 import type { Card } from './deck';
 import type { HandRankId, ModifierDef, ScoringContext } from './modifiers';
 
@@ -262,7 +263,7 @@ export function evaluateHand(cards: readonly Card[]): HandEvaluation {
 }
 
 export interface ScoreStep {
-  readonly kind: 'base' | 'card' | 'card-mod' | 'hand-mod';
+  readonly kind: 'base' | 'card' | 'card-mod' | 'hand-mod' | 'boss';
   readonly cardId?: string;
   readonly modifierId?: string;
   readonly label: string;
@@ -283,6 +284,8 @@ export interface ScoreBreakdown {
   readonly total: number;
   readonly steps: ScoreStep[];
   readonly triggeredModifierIds: string[];
+  /** The round's boss lowers this hand's score. */
+  readonly bossHit: boolean;
 }
 
 export interface ScoreOptions {
@@ -290,6 +293,9 @@ export interface ScoreOptions {
   discardsRemaining?: number;
   credits?: number;
   round?: number;
+  boss?: BossDef | null;
+  /** Ranks of the hands already played this round. */
+  ranksPlayed?: readonly HandRankId[];
 }
 
 function roundMult(val: number): number {
@@ -333,6 +339,7 @@ export function scoreHand(
       total: 0,
       steps,
       triggeredModifierIds: [],
+      bossHit: false,
     };
   }
 
@@ -345,6 +352,10 @@ export function scoreHand(
     credits: opts.credits ?? 0,
     round: opts.round ?? 1,
   };
+
+  const boss = opts.boss ?? null;
+  const isMuted = (card: Card): boolean => card.shape === boss?.mutedShape;
+  let bossHit = evaluation.scoredCards.some(isMuted);
 
   // Collect per-card retrigger sources
   const retriggerSources = new Map<string, string[]>();
@@ -364,6 +375,8 @@ export function scoreHand(
 
   // Score each contributing card (+ retriggers) and per-card modifiers
   for (const card of evaluation.scoredCards) {
+    const muted = isMuted(card);
+    const value = muted ? 0 : card.value;
     const sources = retriggerSources.get(card.id) ?? [];
     const totalTriggers = 1 + sources.length;
 
@@ -371,13 +384,13 @@ export function scoreHand(
       const isRetrigger = pass > 0;
       const retriggerModId = isRetrigger ? sources[pass - 1] : undefined;
 
-      chips += card.value;
+      chips += value;
       steps.push({
         kind: 'card',
         cardId: card.id,
         modifierId: retriggerModId,
-        label: isRetrigger ? `Echo +${card.value}` : `+${card.value}`,
-        chipsDelta: card.value,
+        label: muted ? 'No chips' : isRetrigger ? `Echo +${value}` : `+${value}`,
+        chipsDelta: value,
         multDelta: 0,
         multFactor: 1,
         chipsAfter: chips,
@@ -390,9 +403,10 @@ export function scoreHand(
         const effect = mod.perCard(card, ctx);
         if (!effect) continue;
 
-        const chipsDelta = effect.chips ?? 0;
+        const chipsDelta = muted ? 0 : (effect.chips ?? 0);
         const multDelta = effect.mult ?? 0;
         const multFactor = effect.multFactor ?? 1;
+        if (chipsDelta === 0 && multDelta === 0 && multFactor === 1) continue;
 
         chips += chipsDelta;
         mult = roundMult((mult + multDelta) * multFactor);
@@ -402,7 +416,7 @@ export function scoreHand(
           kind: 'card-mod',
           cardId: card.id,
           modifierId: mod.id,
-          label: effect.label,
+          label: muted && effect.chips ? `+${multDelta} Mult` : effect.label,
           chipsDelta,
           multDelta,
           multFactor,
@@ -440,6 +454,26 @@ export function scoreHand(
     });
   }
 
+  if (
+    boss?.halves?.({
+      handRank: evaluation.rank.id,
+      scoredCount: evaluation.scoredCards.length,
+      ranksPlayed: opts.ranksPlayed ?? [],
+    })
+  ) {
+    bossHit = true;
+    mult = roundMult(mult / 2);
+    steps.push({
+      kind: 'boss',
+      label: 'Half score',
+      chipsDelta: 0,
+      multDelta: 0,
+      multFactor: 0.5,
+      chipsAfter: chips,
+      multAfter: mult,
+    });
+  }
+
   const finalChips = Math.round(chips);
   const finalMult = roundMult(mult);
   const total = Math.round(finalChips * finalMult);
@@ -453,12 +487,13 @@ export function scoreHand(
     total,
     steps,
     triggeredModifierIds: Array.from(triggeredSet),
+    bossHit,
   };
 }
 
 /** Out of reach from round 4 or 5 on without modifiers; good shopping wins about 3 runs in 4 */
 export const ROUND_TARGETS: readonly number[] = [
-  120, 260, 480, 950, 1850, 3400, 5800, 9500,
+  120, 260, 480, 950, 1850, 3400, 5800, 9200,
 ] as const;
 
 export const VICTORY_ROUND = ROUND_TARGETS.length;
