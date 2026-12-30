@@ -8,6 +8,8 @@ export type UpgradeId =
   | 'vitality'
   | 'haste';
 
+export type WeaponId = 'pulse' | 'blades' | 'nova' | 'ricochet';
+
 export type UpgradeCategory = 'weapon' | 'passive';
 
 export interface UpgradeDef {
@@ -24,6 +26,21 @@ export interface UpgradeDef {
 
 export type UpgradeLevels = Record<UpgradeId, number>;
 
+/** Each weapon can evolve once, at its top level and with its passive at EVOLVE_PASSIVE_LEVEL. */
+export interface EvolutionDef {
+  weapon: WeaponId;
+  passive: UpgradeId;
+  name: string;
+  shortName: string;
+  description: string;
+}
+
+/** One card of a level-up draft: the next level of an upgrade, or a weapon's evolution */
+export interface DraftCard {
+  def: UpgradeDef;
+  evolution: EvolutionDef | null;
+}
+
 export interface PulseWeaponStats {
   level: number;
   projectiles: number;
@@ -32,6 +49,8 @@ export interface PulseWeaponStats {
   speed: number;
   pierce: number;
   range: number;
+  /** Seeker Swarm: how fast bolts turn towards the nearest enemy, in radians per second */
+  homing: number;
 }
 
 export interface BladesWeaponStats {
@@ -41,6 +60,8 @@ export interface BladesWeaponStats {
   radius: number;
   angularSpeed: number;
   bladeSize: number;
+  /** Twin Halo: radius of the second ring, which spins the other way; 0 without it */
+  outerRadius: number;
 }
 
 export interface NovaWeaponStats {
@@ -50,6 +71,11 @@ export interface NovaWeaponStats {
   cooldown: number;
   knockback: number;
   echo: boolean;
+  /** Afterglow: how long a blast leaves its field behind, in seconds; 0 without it */
+  fieldTime: number;
+  fieldRadius: number;
+  /** Damage of a field to each enemy inside, every FIELD_TICK seconds */
+  fieldDamage: number;
 }
 
 export interface RicochetWeaponStats {
@@ -59,6 +85,8 @@ export interface RicochetWeaponStats {
   cooldown: number;
   range: number;
   bounceRange: number;
+  /** Targets the beam jumps to from each one it hits */
+  forks: number;
 }
 
 export interface PlayerBuildStats {
@@ -74,6 +102,7 @@ export interface PlayerBuildStats {
 
 export interface PlayerBuildState {
   levels: UpgradeLevels;
+  evolved: readonly WeaponId[];
   stats: PlayerBuildStats;
   hp: number;
 }
@@ -83,6 +112,44 @@ export const BASE_MOVE_SPEED = 225;
 export const BASE_PICKUP_RADIUS = 72;
 export const VITALITY_HP_PER_LEVEL = 25;
 export const VITALITY_HEAL_ON_PICK = 35;
+
+/** Keeps the first evolution of a focused run at around three minutes */
+export const EVOLVE_PASSIVE_LEVEL = 3;
+/** Fields hurt at this interval, in seconds */
+export const FIELD_TICK = 0.4;
+/** Speed of enemies and their shots inside a field */
+export const FIELD_SLOW = 0.5;
+
+export const EVOLUTIONS: readonly EvolutionDef[] = [
+  {
+    weapon: 'pulse',
+    passive: 'magnet',
+    name: 'Seeker Swarm',
+    shortName: 'Seeker',
+    description: 'Bolts steer themselves and curve from one enemy to the next.',
+  },
+  {
+    weapon: 'blades',
+    passive: 'speed',
+    name: 'Twin Halo',
+    shortName: 'Twin Halo',
+    description: 'A second, wider ring of blades spins the other way.',
+  },
+  {
+    weapon: 'nova',
+    passive: 'vitality',
+    name: 'Afterglow',
+    shortName: 'Afterglow',
+    description: 'Each blast leaves a field that burns enemies and slows them and their shots.',
+  },
+  {
+    weapon: 'ricochet',
+    passive: 'haste',
+    name: 'Forked Storm',
+    shortName: 'Storm',
+    description: 'The beam splits in two at every enemy it hits.',
+  },
+];
 
 export const UPGRADE_DEFS: readonly UpgradeDef[] = [
   {
@@ -233,6 +300,35 @@ export function getUpgradeDef(id: UpgradeId): UpgradeDef {
   return def;
 }
 
+export function getEvolution(weapon: UpgradeId): EvolutionDef | null {
+  return EVOLUTIONS.find((evo) => evo.weapon === weapon) ?? null;
+}
+
+/** Evolutions the player can take now */
+export function getReadyEvolutions(state: PlayerBuildState): EvolutionDef[] {
+  return EVOLUTIONS.filter(
+    (evo) =>
+      !state.evolved.includes(evo.weapon) &&
+      state.levels[evo.weapon] >= getUpgradeDef(evo.weapon).maxLevel &&
+      state.levels[evo.passive] >= EVOLVE_PASSIVE_LEVEL
+  );
+}
+
+/** Says which passive belongs to which weapon, or null when it no longer matters */
+export function evolutionHint(state: PlayerBuildState, id: UpgradeId): string | null {
+  const evo = EVOLUTIONS.find((e) => e.weapon === id || e.passive === id);
+  if (!evo || state.evolved.includes(evo.weapon)) return null;
+  const passiveReady = state.levels[evo.passive] >= EVOLVE_PASSIVE_LEVEL;
+  if (id === evo.weapon) {
+    return passiveReady
+      ? 'Evolves after max level'
+      : `Evolves with ${getUpgradeDef(evo.passive).name} Lv.${EVOLVE_PASSIVE_LEVEL}`;
+  }
+  return passiveReady
+    ? null
+    : `Lv.${EVOLVE_PASSIVE_LEVEL} lets ${getUpgradeDef(evo.weapon).name} evolve`;
+}
+
 export function createInitialLevels(): UpgradeLevels {
   return {
     pulse: 1,
@@ -246,7 +342,10 @@ export function createInitialLevels(): UpgradeLevels {
   };
 }
 
-export function computeBuildStats(levels: UpgradeLevels): PlayerBuildStats {
+export function computeBuildStats(
+  levels: UpgradeLevels,
+  evolved: readonly WeaponId[] = []
+): PlayerBuildStats {
   const hasteLv = Math.max(0, levels.haste);
   const fireRateMultiplier = 1 + hasteLv * 0.12;
 
@@ -296,6 +395,7 @@ export function computeBuildStats(levels: UpgradeLevels): PlayerBuildStats {
       speed: pulseSpeedTable[pIdx],
       pierce: pulsePierceTable[pIdx],
       range: 340 + pIdx * 18,
+      homing: evolved.includes('pulse') ? 5.5 : 0,
     },
     blades: {
       level: bIdx,
@@ -304,6 +404,7 @@ export function computeBuildStats(levels: UpgradeLevels): PlayerBuildStats {
       radius: bladesRadiusTable[bIdx],
       angularSpeed: bladesSpeedTable[bIdx] * fireRateMultiplier,
       bladeSize: bladesSizeTable[bIdx],
+      outerRadius: evolved.includes('blades') ? 158 : 0,
     },
     nova: {
       level: nIdx,
@@ -312,14 +413,18 @@ export function computeBuildStats(levels: UpgradeLevels): PlayerBuildStats {
       cooldown: nIdx > 0 ? novaCooldownTable[nIdx] / fireRateMultiplier : 99,
       knockback: novaKnockbackTable[nIdx],
       echo: nIdx >= 5,
+      fieldTime: evolved.includes('nova') ? 2.5 : 0,
+      fieldRadius: 130,
+      fieldDamage: 16,
     },
     ricochet: {
       level: rIdx,
       damage: ricoDamageTable[rIdx],
-      bounces: ricoBouncesTable[rIdx],
+      bounces: evolved.includes('ricochet') ? 14 : ricoBouncesTable[rIdx],
       cooldown: rIdx > 0 ? ricoCooldownTable[rIdx] / fireRateMultiplier : 99,
       range: ricoRangeTable[rIdx],
       bounceRange: ricoBounceRangeTable[rIdx],
+      forks: evolved.includes('ricochet') ? 2 : 1,
     },
   };
 }
@@ -329,6 +434,7 @@ export function createInitialBuildState(): PlayerBuildState {
   const stats = computeBuildStats(levels);
   return {
     levels,
+    evolved: [],
     stats,
     hp: stats.maxHp,
   };
@@ -336,6 +442,37 @@ export function createInitialBuildState(): PlayerBuildState {
 
 export function getAvailableUpgrades(levels: UpgradeLevels): UpgradeDef[] {
   return UPGRADE_DEFS.filter((def) => (levels[def.id] ?? 0) < def.maxLevel);
+}
+
+/**
+ * Deals up to `count` cards. Evolutions that are ready always come first, so taking one never
+ * waits on luck. `avoid` names the cards a reroll replaces: they only return to fill gaps.
+ */
+export function dealDraft(
+  state: PlayerBuildState,
+  count = 3,
+  rng: () => number = Math.random,
+  avoid: readonly UpgradeId[] = []
+): DraftCard[] {
+  const cards: DraftCard[] = getReadyEvolutions(state)
+    .slice(0, count)
+    .map((evolution) => ({ def: getUpgradeDef(evolution.weapon), evolution }));
+  // A maxed level takes an upgrade out of the pool
+  const pool: UpgradeLevels = { ...state.levels };
+  for (const id of avoid) pool[id] = getUpgradeDef(id).maxLevel;
+  const fresh = generateUpgradeChoices(pool, count - cards.length, rng);
+  const old = getAvailableUpgrades(state.levels).filter((def) => avoid.includes(def.id));
+  const upgrades = [...fresh, ...old].slice(0, count - cards.length);
+  return [...cards, ...upgrades.map((def) => ({ def, evolution: null }))];
+}
+
+/** True if a reroll of this draft would show at least one new card */
+export function canReroll(state: PlayerBuildState, cards: readonly DraftCard[]): boolean {
+  const shown = cards.filter((card) => !card.evolution).map((card) => card.def.id);
+  return (
+    shown.length > 0 &&
+    getAvailableUpgrades(state.levels).some((def) => !shown.includes(def.id))
+  );
 }
 
 /**
@@ -406,7 +543,7 @@ export function applyUpgrade(
     ...state.levels,
     [id]: currentLevel + 1,
   };
-  const nextStats = computeBuildStats(nextLevels);
+  const nextStats = computeBuildStats(nextLevels, state.evolved);
   let nextHp = Math.min(state.hp, nextStats.maxHp);
   if (id === 'vitality') {
     nextHp = Math.min(nextStats.maxHp, state.hp + VITALITY_HEAL_ON_PICK);
@@ -414,9 +551,16 @@ export function applyUpgrade(
 
   return {
     levels: nextLevels,
+    evolved: state.evolved,
     stats: nextStats,
     hp: nextHp,
   };
+}
+
+export function applyEvolution(state: PlayerBuildState, weapon: WeaponId): PlayerBuildState {
+  if (!getReadyEvolutions(state).some((evo) => evo.weapon === weapon)) return state;
+  const evolved = [...state.evolved, weapon];
+  return { ...state, evolved, stats: computeBuildStats(state.levels, evolved) };
 }
 
 /** XP required to advance from `level` to `level + 1`. */
