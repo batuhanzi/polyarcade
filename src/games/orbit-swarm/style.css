@@ -296,6 +296,16 @@
   font-size: 0.68rem;
 }
 
+.os-badge.is-evolved {
+  border-color: var(--os-card-accent, var(--accent));
+  background: color-mix(in srgb, var(--os-card-accent, var(--accent)) 16%, var(--surface));
+}
+
+.os-badge.is-evolved .os-badge-lv {
+  color: var(--ink);
+  font-weight: 800;
+}
+
 .os-badge-lv.is-max {
   color: var(--warning);
   font-weight: 800;
@@ -460,11 +470,38 @@
   color: var(--warning);
 }
 
-.os-upgrade-desc {
+.os-upgrade-card .os-upgrade-desc {
   margin: 0;
   font-size: 0.8rem;
   line-height: 1.42;
   color: var(--ink-muted);
+}
+
+.os-upgrade-card .os-upgrade-hint {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.os-upgrade-card.is-evolution {
+  border-color: var(--os-card-accent, var(--accent));
+  background: color-mix(in srgb, var(--os-card-accent, var(--accent)) 14%, var(--surface));
+}
+
+.os-upgrade-card.is-evolution .os-upgrade-icon {
+  border-width: 3px;
+}
+
+.os-upgrade-tier.is-evolve {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+
+.os-reroll-btn {
+  margin-top: 12px;
 }
 
 .os-upgrade-footer {
@@ -546,24 +583,44 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Phone on its side: three short cards */
+/* Phone on its side: three short cards, with the reroll next to the title */
 @media (max-height: 480px) {
+  .os-draft-overlay {
+    padding: 6px;
+  }
+
   .os-draft-modal {
-    padding: 8px 12px 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 6px 10px 8px;
   }
 
   .os-draft-modal h2 {
-    margin-bottom: 2px;
-    font-size: 1.1rem;
+    margin: 0;
+    font-size: 1.05rem;
+    text-align: left;
   }
 
   .os-draft-sub {
-    margin-bottom: 6px;
+    display: none;
+  }
+
+  .os-reroll-btn {
+    grid-area: 1 / 2;
+    min-height: 40px;
+    margin: 0;
+  }
+
+  .os-draft-grid {
+    grid-column: 1 / -1;
+    gap: 8px;
   }
 
   .os-upgrade-card {
-    gap: 5px;
-    padding: 8px 10px;
+    gap: 4px;
+    padding: 7px 9px;
   }
 
   .os-upgrade-icon {
@@ -571,15 +628,38 @@
     height: 28px;
   }
 
+  .os-upgrade-title-row {
+    flex-wrap: wrap;
+  }
+
+  /* The badge already shows the level */
   .os-upgrade-footer {
-    padding-top: 5px;
+    display: none;
   }
 }
 
 /* Upright phone: one wide card per row, icon on the left */
 @media (max-width: 640px) {
+  .os-draft-overlay {
+    padding: 10px;
+  }
+
   .os-draft-modal {
-    padding: 14px 12px;
+    padding: 10px;
+  }
+
+  .os-draft-modal h2 {
+    margin: 0 0 8px;
+    font-size: 1.05rem;
+  }
+
+  .os-draft-sub {
+    display: none;
+  }
+
+  .os-reroll-btn {
+    min-height: 40px;
+    margin-top: 8px;
   }
 
   .os-draft-grid {
@@ -591,12 +671,16 @@
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr);
     gap: 4px 10px;
-    padding: 10px 12px;
+    padding: 8px 10px;
   }
 
   .os-upgrade-card-top {
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
     align-self: center;
+  }
+
+  .os-upgrade-card > :not(.os-upgrade-card-top) {
+    grid-column: 2;
   }
 
   .os-upgrade-card-top > :not(.os-upgrade-icon) {
