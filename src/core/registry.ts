@@ -680,10 +680,15 @@ export const GAMES: readonly GameMeta[] = [
     id: 'orbit-miner',
     title: 'Orbit Miner',
     genre: 'Idle',
-    tagline: 'Command autonomous mining drones, intercept golden comets, and warp to richer sectors.',
+    tagline: 'Command autonomous mining drones, catch golden comets, and warp to sectors that each play differently.',
     controls: 'Drones harvest automatically · Click golden comets for bonus crystals · Upgrade in dock',
     touchControls:
       'Drones harvest by themselves · Tap golden comets for bonus crystals · Buy upgrades',
+    rules: [
+      'Drones mine by themselves, also while you are away (up to 8 hours). A manual pause earns nothing.',
+      'When a sector is done, jump: crystals and upgrades start over, the multiplier stays higher.',
+      'From sector 2 on, each sector has a twist that changes which upgrade is worth most.',
+    ],
     scoreLabel: 'Rate',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
@@ -692,7 +697,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Click Comets', action: 'Intercept golden comets for bonus haul' },
       { keys: 'Upgrade Dock', action: 'Buy drones, laser power, and cargo speed' },
-      { keys: 'Sector Jump', action: 'Prestige to denser crystal sectors' },
+      { keys: 'Sector Jump', action: 'Move on to a richer sector with its own twist' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
