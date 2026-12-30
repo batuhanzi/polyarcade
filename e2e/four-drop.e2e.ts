@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, pauseOverlay, unlock } from './helpers';
+import { openGame, pauseOverlay, unlock, widenText } from './helpers';
 
 const column = (page: Page, n: number) => page.locator(`[data-col="${n - 1}"]`);
 const moves = (page: Page) => page.locator('.bd-move');
@@ -209,6 +209,7 @@ test.describe('touch', () => {
 for (const [width, height] of [[360, 640], [740, 360]]) {
   test(`Four Drop: everything is reachable at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await widenText(page);
     await openGame(page, 'Four Drop');
     const start = page.getByRole('button', { name: 'Start Game', exact: true });
     await expect(start).toBeInViewport({ ratio: 1 });

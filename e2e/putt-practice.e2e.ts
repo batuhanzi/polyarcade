@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, pauseOverlay, unlock } from './helpers';
+import { openGame, pauseOverlay, unlock, widenText } from './helpers';
 
 const KEY = 'polyarcade:v1:state:vector-putt';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -143,6 +143,7 @@ for (const size of [
     test.use({ viewport: size, hasTouch: true, isMobile: true });
 
     test('every practice button is reachable', async ({ page }) => {
+      await widenText(page);
       await openGame(page, 'Vector Putt');
       await expect(button(page, 'Practice')).toBeInViewport({ ratio: 1 });
       await button(page, 'Practice').tap();

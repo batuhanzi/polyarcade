@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, pauseOverlay, unlock } from './helpers';
+import { openGame, pauseOverlay, unlock, widenText } from './helpers';
 
 const square = (page: Page, name: string) => page.locator(`[data-sq="${name}"]`);
 const moves = (page: Page) => page.locator('.bd-move');
@@ -202,6 +202,7 @@ test('Chess: can be played from the keyboard', async ({ page }) => {
 for (const [width, height] of [[360, 640], [740, 360]]) {
   test(`Chess: everything is reachable at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await widenText(page);
     await openGame(page, 'Chess');
     const start = page.getByRole('button', { name: 'Start Game', exact: true });
     await expect(start).toBeInViewport({ ratio: 1 });
@@ -373,6 +374,7 @@ test.describe('buttons on touch', () => {
   for (const [width, height, board] of [[360, 640, 344], [740, 360, 299], [412, 732, 396], [412, 860, 396], [768, 1024, 0]]) {
     test(`Chess: take back and resign fit at ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await widenText(page);
       await openSaved(page, 'e2e4 e7e5 g1f3 b8c6', 1);
       const nav = (await page.locator('.bd-nav').boundingBox())!;
       for (const btn of await page.locator('.bd-nav button').all()) {

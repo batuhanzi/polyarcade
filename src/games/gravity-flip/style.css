@@ -290,7 +290,20 @@
   }
 
   .arcade-modal.gf-chooser {
-    padding: 16px 12px;
+    padding: 14px 10px;
+  }
+
+  .gf-chooser .gf-modal-sub {
+    display: none;
+  }
+
+  .gf-chooser-cell {
+    min-height: 64px;
+    padding: 5px 2px;
+  }
+
+  .gf-chooser-name {
+    font-size: 0.68rem;
   }
 
   .gf-chooser-grid {
@@ -387,12 +400,17 @@
   }
 
   .arcade-modal.gf-chooser {
-    max-width: 640px;
-    padding: 10px 14px;
+    max-width: 660px;
+    padding: 8px 14px;
+  }
+
+  .gf-chooser .gf-modal-sub {
+    display: none;
   }
 
   .gf-chooser-cell {
     min-height: 66px;
+    padding: 5px 2px;
   }
 
   .gf-chooser-grid {

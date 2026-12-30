@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pauseOverlay, unlock } from './helpers';
+import { pauseOverlay, unlock, widenText } from './helpers';
 
 const STATE_KEY = 'polyarcade:v1:state:gravity-flip';
 const BEST_KEY = 'polyarcade:v1:best:gravity-flip';
@@ -156,6 +156,7 @@ for (const [width, height] of [
     test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
 
     test('the chooser and the practice result fit the screen', async ({ page }) => {
+      await widenText(page);
       await openGravityFlip(page, 12, { pbTime: 50, ghost: [] });
       const fits = async () => {
         const box = (await page.locator('.arcade-modal:visible').boundingBox())!;

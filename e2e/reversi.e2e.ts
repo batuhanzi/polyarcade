@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, pauseOverlay, unlock } from './helpers';
+import { openGame, pauseOverlay, unlock, widenText } from './helpers';
 
 const square = (page: Page, name: string) => page.locator(`[data-sq="${name}"]`);
 const moves = (page: Page) => page.locator('.bd-move');
@@ -188,6 +188,7 @@ test('Reversi: a damaged save starts a new game', async ({ page }) => {
 for (const [width, height] of [[360, 640], [740, 360]]) {
   test(`Reversi: everything is reachable at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await widenText(page);
     await openGame(page, 'Reversi');
     const start = page.getByRole('button', { name: 'Start Game', exact: true });
     await expect(start).toBeInViewport({ ratio: 1 });

@@ -338,6 +338,8 @@
 
   .bd-nav.has-actions .arcade-btn {
     min-height: 38px;
+    padding-inline: 2px;
+    font-size: 0.76rem;
   }
 }
 

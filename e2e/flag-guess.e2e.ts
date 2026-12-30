@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, pauseOverlay, unlock } from './helpers';
+import { openGame, pauseOverlay, unlock, widenText } from './helpers';
 
 const TITLE = 'Flag Guess';
 interface Round {
@@ -198,6 +198,7 @@ for (const [width, height] of [[360, 640], [740, 360], [1280, 720]]) {
   for (const mode of ['Classic', 'Reverse'] as const) {
     test(`Flag Guess ${mode} fits at ${width}×${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
+      await widenText(page);
       await openGame(page, TITLE);
       const modes = page.locator('.fg-mode-btn');
       for (let i = 0; i < 3; i++) await expect(modes.nth(i)).toBeInViewport({ ratio: 1 });
@@ -239,6 +240,7 @@ const LONG_NAMES = ['st', 'cf', 'vc', 'ag', 'cd', 'pg', 'td', 'ro', 'ba', 'tt', 
 for (const [width, height] of [[360, 640], [740, 360], [1280, 720]]) {
   test(`Flag Guess: missed flags lead to practice at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await widenText(page);
     await openGame(page, TITLE);
     await expect(practiceBtn(page)).toBeDisabled();
     await expect(practiceBtn(page)).toContainText('Nothing to practise now');
@@ -277,6 +279,7 @@ for (const [width, height] of [[360, 640], [740, 360], [1280, 720]]) {
 
   test(`Flag Guess: a full practice summary can be read at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await widenText(page);
     await openWithMissed(page, LONG_NAMES);
     await practiceBtn(page).click();
     for (let i = 0; i < LONG_NAMES.length; i++) {

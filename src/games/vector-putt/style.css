@@ -386,6 +386,8 @@
 
 .vp-picker-name {
   grid-area: name;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .vp-picker-best {
@@ -466,8 +468,8 @@
   }
 
   .arcade-btn.vp-picker-tile {
-    padding: 9px 6px;
-    font-size: 0.72rem;
+    padding: 9px 5px;
+    font-size: 0.68rem;
   }
 
   .vp-card-table,
