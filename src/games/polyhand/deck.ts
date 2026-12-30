@@ -74,6 +74,20 @@ export function shuffleCards(cards: readonly Card[], rng: () => number = Math.ra
   return copy;
 }
 
+export type CardPlace = 'deck' | 'hand' | 'gone';
+
+/** Where each of the 36 cards is, by id. Cards in neither pile were played or discarded. */
+export function getCardPlaces(
+  drawPile: readonly Card[],
+  hand: readonly Card[]
+): Map<string, CardPlace> {
+  const places = new Map<string, CardPlace>();
+  for (const id of CARD_MAP.keys()) places.set(id, 'gone');
+  for (const card of drawPile) places.set(card.id, 'deck');
+  for (const card of hand) places.set(card.id, 'hand');
+  return places;
+}
+
 export interface DrawResult {
   drawn: Card[];
   drawPile: Card[];

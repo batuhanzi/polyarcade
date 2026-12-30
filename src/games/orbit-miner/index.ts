@@ -16,13 +16,11 @@ import {
   formatCompactRateLocal,
   formatElapsedDuration,
   formatMultiplier,
-  getBeamPower,
-  getCargoCapacity,
   getCometSpawnInterval,
   getCometValueMultiplier,
-  getFlightSpeed,
   getSectorJumpPreview,
   getSectorMultiplier,
+  getSectorTwist,
   getUpgradeCost,
   purchaseUpgrade,
   resetCurrentSector,
@@ -109,7 +107,7 @@ interface UpgradeDef {
   label: string;
   hotkey: string;
   iconSvg: string;
-  formatEffect: (state: OrbitMinerSaveState) => string;
+  formatEffect: (state: OrbitMinerSaveState, metrics: FleetMetrics) => string;
 }
 
 const UPGRADE_DEFS: readonly UpgradeDef[] = [
@@ -125,28 +123,28 @@ const UPGRADE_DEFS: readonly UpgradeDef[] = [
     label: 'Beam Power',
     hotkey: '2',
     iconSvg: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="2.5" y1="13.5" x2="12.5" y2="3.5"/><path d="M9.5 2.5L13.5 2.5L13.5 6.5"/></svg>`,
-    formatEffect: (s) => `${formatCompactNumber(getBeamPower(s.upgrades.beamPower))}/s`,
+    formatEffect: (_s, m) => `${formatCompactNumber(m.beamPower)}/s`,
   },
   {
     key: 'thrusterSpeed',
     label: 'Thrusters',
     hotkey: '3',
     iconSvg: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11L7.5 8L3 5"/><path d="M8.5 11L13 8L8.5 5"/></svg>`,
-    formatEffect: (s) => `${Math.round(getFlightSpeed(s.upgrades.thrusterSpeed))} u/s`,
+    formatEffect: (_s, m) => `${Math.round(m.flightSpeed)} u/s`,
   },
   {
     key: 'cargoBay',
     label: 'Cargo Bay',
     hotkey: '4',
     iconSvg: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><polygon points="8,2 13.5,5 13.5,11 8,14 2.5,11 2.5,5"/><line x1="2.5" y1="5" x2="13.5" y2="5"/></svg>`,
-    formatEffect: (s) => `${formatCompactNumber(getCargoCapacity(s.upgrades.cargoBay))} cap`,
+    formatEffect: (_s, m) => `${formatCompactNumber(m.cargoCapacity)} cap`,
   },
   {
     key: 'cometScanner',
     label: 'Comet Scan',
     hotkey: '5',
     iconSvg: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="5.5" r="3"/><path d="M2.5 13.5L7.5 8.5M2.5 9.5L5.5 6.5M6.5 13.5L9.5 10.5"/></svg>`,
-    formatEffect: (s) => `×${getCometValueMultiplier(s.upgrades.cometScanner).toFixed(2)}`,
+    formatEffect: (s) => `×${getCometValueMultiplier(s.upgrades.cometScanner, s.sector).toFixed(2)}`,
   },
 ];
 
@@ -264,7 +262,10 @@ export function createGame(ctx: GameContext): GameInstance {
   hintEl.className = 'om-hint';
   hintEl.textContent = `Drones harvest automatically · ${isTouch() ? 'Tap' : 'Click'} golden comets for bonus bursts`;
 
-  topLeft.append(sectorPill, hintEl);
+  const twistEl = document.createElement('div');
+  twistEl.className = 'om-twist';
+
+  topLeft.append(sectorPill, twistEl, hintEl);
 
   // Top-right Crystals & Rate pill
   const statusPill = document.createElement('div');
@@ -410,6 +411,20 @@ export function createGame(ctx: GameContext): GameInstance {
   let modalOverlayEl: HTMLElement | null = null;
   let toastEl: HTMLElement | null = null;
   let toastTimer = 0;
+  /** Waits until the current toast has gone */
+  let twistToastDue = false;
+
+  /** The sector's twist takes the place of the first-sector hint */
+  function refreshTwist(): void {
+    const twist = getSectorTwist(state.sector);
+    twistEl.hidden = !twist;
+    hintEl.hidden = !!twist;
+    if (!twist) return;
+    const name = document.createElement('strong');
+    name.textContent = twist.name;
+    twistEl.replaceChildren(name, ` ${twist.text}`);
+  }
+  refreshTwist();
 
   ctx.container.appendChild(root);
 
@@ -473,6 +488,14 @@ export function createGame(ctx: GameContext): GameInstance {
     toastTimer = durationSec;
   }
 
+  function showTwistToast(): void {
+    twistToastDue = false;
+    const twist = getSectorTwist(state.sector);
+    if (!twist) return;
+    state.twistSeen = state.sector;
+    showToast(`New: sector twists. Here: ${twist.name}`, 7);
+  }
+
   function persistState(): void {
     state.savedAtMs = awaySinceMs ?? Date.now();
     ctx.saveState(state);
@@ -522,7 +545,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
       refs.lvEl.textContent = def.key === 'drones' ? `×${lv}` : `Lv.${lv}`;
       refs.costEl.textContent = `${formatCompactNumber(cost)} ◈`;
-      refs.effEl.textContent = def.formatEffect(state);
+      refs.effEl.textContent = def.formatEffect(state, metrics);
 
       refs.btn.classList.toggle('is-affordable', canAfford);
       refs.btn.classList.toggle('is-unaffordable', !canAfford);
@@ -680,7 +703,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const p = document.createElement('p');
     p.textContent =
-      'Resets your current sector crystals and fleet upgrades in exchange for a permanent Sector Multiplier boost.';
+      'Your crystals and upgrades start over. The higher multiplier is permanent.';
 
     const stats = document.createElement('div');
     stats.className = 'om-modal-stats';
@@ -707,6 +730,10 @@ export function createGame(ctx: GameContext): GameInstance {
         dismissHint();
         ctx.audio.playLevelUp();
         closeModal();
+        twistToastDue = false;
+        state.twistSeen = state.sector;
+        refreshTwist();
+        bounds = measureBounds();
         initAsteroids();
         drones.length = 0;
         comets.length = 0;
@@ -728,7 +755,11 @@ export function createGame(ctx: GameContext): GameInstance {
           life: 0.7,
           shape: 'triangle',
         });
-        showToast(`Warped to Sector ${state.sector} (×${formatMultiplier(getSectorMultiplier(state.sector), 1)} yield)`);
+        const twist = getSectorTwist(state.sector);
+        showToast(
+          `Warped to Sector ${state.sector} (×${formatMultiplier(getSectorMultiplier(state.sector), 1)} yield)` +
+            (twist ? `: ${twist.name}` : '')
+        );
       }
     });
 
@@ -741,6 +772,19 @@ export function createGame(ctx: GameContext): GameInstance {
     });
 
     actions.append(confirmBtn, cancelBtn);
+    const twist = getSectorTwist(preview.nextSector);
+    if (twist) {
+      const box = document.createElement('div');
+      box.className = 'om-modal-stat om-modal-twist';
+      const label = document.createElement('span');
+      label.className = 'om-modal-stat-k';
+      label.textContent = 'Twist there';
+      const name = document.createElement('span');
+      name.className = 'om-modal-stat-v';
+      name.textContent = twist.name;
+      box.append(label, name, twist.text);
+      stats.append(box);
+    }
     modal.append(h2, p, stats, actions);
     overlay.appendChild(modal);
     root.appendChild(overlay);
@@ -795,7 +839,10 @@ export function createGame(ctx: GameContext): GameInstance {
       ctx.clearState();
       state = createInitialSaveState(Date.now());
       lastSubmittedPeak = -1;
+      twistToastDue = false;
       closeModal();
+      refreshTwist();
+      bounds = measureBounds();
       drones.length = 0;
       comets.length = 0;
       shardMotes.length = 0;
@@ -956,6 +1003,8 @@ export function createGame(ctx: GameContext): GameInstance {
         toastEl.remove();
         toastEl = null;
       }
+    } else if (twistToastDue) {
+      showTwistToast();
     }
 
     if (shellPaused) return;
@@ -999,7 +1048,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // Update autonomous drones
     const visualSpeed = Math.min(340, metrics.flightSpeed * 0.92);
-    const mineDuration = Math.max(0.55, Math.min(2.6, metrics.mineTimeSec));
+    const maxMineSec = 2.6 / (getSectorTwist(state.sector)?.beam ?? 1);
+    const mineDuration = Math.max(0.55, Math.min(maxMineSec, metrics.mineTimeSec));
     const dockRadius = 24;
 
     for (let i = 0; i < drones.length; i++) {
@@ -1103,11 +1153,15 @@ export function createGame(ctx: GameContext): GameInstance {
 
         if (dist <= dockRadius + visualSpeed * simDt) {
           d.state = 'unloading';
-          d.unloadTimer = 0.22;
+          d.unloadTimer = metrics.unloadSec * 0.88;
           stationPulse = 1;
           if (unloadFloatCooldown <= 0) {
             unloadFloatCooldown = 0.65;
-            const haul = metrics.cargoCapacity * metrics.sectorMultiplier * metrics.fleetTierMultiplier;
+            const haul =
+              metrics.cargoCapacity *
+              metrics.sectorMultiplier *
+              metrics.fleetTierMultiplier *
+              metrics.oreMultiplier;
             fx.floatText(
               bounds.cx + (Math.random() - 0.5) * 24,
               bounds.cy - 28,
@@ -1140,9 +1194,10 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // Spawn & update golden comets
     cometSpawnTimer -= simDt;
-    if (cometSpawnTimer <= 0 && comets.length < 2) {
+    const maxComets = 2 * (getSectorTwist(state.sector)?.cometRate ?? 1);
+    if (cometSpawnTimer <= 0 && comets.length < maxComets) {
       spawnComet();
-      const interval = getCometSpawnInterval(state.upgrades.cometScanner);
+      const interval = getCometSpawnInterval(state.upgrades.cometScanner, state.sector);
       cometSpawnTimer = interval * (0.85 + Math.random() * 0.3);
     }
 
@@ -1183,6 +1238,7 @@ export function createGame(ctx: GameContext): GameInstance {
   function render(): void {
     const { ctx: c, width, height } = surface;
     const isLight = theme.mode === 'light';
+    const twistId = getSectorTwist(state.sector)?.id;
 
     // 1. Background fill
     c.fillStyle = theme.canvasBg;
@@ -1191,15 +1247,16 @@ export function createGame(ctx: GameContext): GameInstance {
     c.save();
     fx.shake.apply(c);
 
-    // 2. Orbital dot-grid (dark: 0.18 / light: 0.55 for Daylight Office crispness)
+    // 2. Orbital dot-grid (dark: 0.18 / light: 0.55 for Daylight Office crispness), blown into streaks by solar wind
     const dotStep = 28;
+    const dotW = twistId === 'solar-wind' ? 11 : 2;
     c.fillStyle = isLight ? theme.border : theme.inkMuted;
     c.globalAlpha = isLight ? 0.55 : 0.18;
     const startX = (bounds.cx % dotStep) - dotStep;
     const startY = (bounds.cy % dotStep) - dotStep;
     for (let x = startX; x < width + dotStep; x += dotStep) {
       for (let y = startY; y < height + dotStep; y += dotStep) {
-        c.fillRect(x - 1, y - 1, 2, 2);
+        c.fillRect(x - 1, y - 1, dotW, 2);
       }
     }
     c.globalAlpha = 1;
@@ -1301,14 +1358,15 @@ export function createGame(ctx: GameContext): GameInstance {
       c.fillStyle = theme.surface;
       c.fill();
       c.strokeStyle = ast.hitFlash > 0.1 ? accentColor : theme.border;
-      c.lineWidth = ast.hitFlash > 0.1 ? 2.2 : 1.6;
+      c.lineWidth = twistId === 'hard-rock' ? 4 : ast.hitFlash > 0.1 ? 2.2 : 1.6;
       c.stroke();
 
       // Inner crystal mineral vein facet
+      const vein = twistId === 'rich-ore' ? 1.45 : 1;
       c.beginPath();
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + 0.35;
-        const vr = r * (i % 2 === 0 ? 0.52 : 0.28);
+        const vr = r * vein * (i % 2 === 0 ? 0.52 : 0.28);
         const px = Math.cos(a) * vr;
         const py = Math.sin(a) * vr;
         if (i === 0) c.moveTo(px, py);
@@ -1443,7 +1501,11 @@ export function createGame(ctx: GameContext): GameInstance {
       c.stroke();
 
       // Cargo indicator dot when carrying ore
-      if (d.state === 'returning' || (d.state === 'mining' && d.mineProgress > 0.35)) {
+      if (
+        d.state === 'returning' ||
+        d.state === 'unloading' ||
+        (d.state === 'mining' && d.mineProgress > 0.35)
+      ) {
         c.fillStyle = droneColor;
         c.beginPath();
         c.arc(1.5, 0, 2.5, 0, Math.PI * 2);
@@ -1522,6 +1584,7 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   // Initialize entities & HUD
+  twistToastDue = getSectorTwist(state.sector) !== null && state.twistSeen !== state.sector;
   initAsteroids();
   syncScoreHud(true);
   syncVisualDrones();

@@ -365,9 +365,15 @@ export const GAMES: readonly GameMeta[] = [
     title: 'PolyHand',
     genre: 'Card',
     tagline: '36-card geometric deckbuilder with shape/color flushes and rule modifiers.',
-    controls: 'Click up to 5 cards to form a hand · Play Hand or Discard · Shop between rounds',
+    controls: 'Click up to 5 cards to form a hand · Play Hand or Discard · Click the deck count to see what is left · Shop between rounds',
     touchControls:
-      'Tap up to 5 cards to form a hand · Play Hand or Discard · Tap a modifier to see what it does',
+      'Tap up to 5 cards to form a hand · Play Hand or Discard · Tap a modifier to see what it does · Tap the deck count to see what is left',
+    rules: [
+      'Play up to 5 cards as a hand. Its chips times its mult is added to your round score.',
+      'Reach the target before you run out of hands. Discards swap cards you do not want.',
+      'Between rounds, buy modifiers that raise your score.',
+      'Rounds 4 and 8 are boss rounds with one extra rule. The shop shows which boss comes next.',
+    ],
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#a78bfa',
@@ -376,6 +382,7 @@ export const GAMES: readonly GameMeta[] = [
       { keys: 'Click Cards', action: 'Select up to 5 cards to score' },
       { keys: 'Play / Discard', action: 'Score selected hand or redraw' },
       { keys: '1–8 / Enter / D', action: 'Select card / Play / Discard' },
+      { keys: 'V', action: 'See which cards are left in the deck' },
       { keys: 'Sort Pills', action: 'Order hand by value, shape, or color' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
@@ -620,10 +627,15 @@ export const GAMES: readonly GameMeta[] = [
     id: 'node-flow',
     title: 'Node Flow',
     genre: 'Idle',
-    tagline: 'Minimalist graph automation factory with amplifiers, splitters, and prestige.',
+    tagline: 'Minimalist graph automation factory with amplifiers, splitters, contracts and prestige.',
     controls: 'Select a node to place · Drag or click nodes to wire · Right-click or Eraser to refund',
     touchControls:
       'Pick a node and tap the grid to place it · Drag from node to node to wire them · Eraser gives a full refund',
+    rules: [
+      'Generators make pulses, Amplifiers multiply them, Sinks collect them.',
+      'Contracts ask for a flow with a certain network. Removing nodes refunds everything, so rebuild freely.',
+      'Contract pulses can be spent, but do not count towards Prestige.',
+    ],
     scoreLabel: 'Flow',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
@@ -652,9 +664,9 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Micro Ledger',
     genre: 'Idle',
     tagline: 'Sleek geometric incremental dashboard with live sparklines, tech tree, and prestige.',
-    controls: 'Click Core Pulse · Buy Generators (×1/×10/Max) & Research Tech · Prestige for multipliers',
+    controls: 'Click Core Pulse · Buy Generators (×1/×10/Max) & Research Tech · Prestige for multipliers and shop Seals',
     touchControls:
-      'Tap Core Pulse · Buy generators and research · Prestige for multipliers',
+      'Tap Core Pulse · Buy generators and research · Prestige for multipliers and shop Seals',
     scoreLabel: 'Rate',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
@@ -663,8 +675,9 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Click Core', action: 'Generate manual pulses & ripple' },
       { keys: '×1 / ×10 / Max', action: 'Bulk-buy tiered generators' },
-      { keys: 'Research', action: 'Unlock synergy tech (cleared by prestige)' },
-      { keys: 'Prestige', action: 'Reset ledger for permanent multiplier' },
+      { keys: 'Research', action: 'Unlock synergy tech (cleared by prestige unless kept by the shop)' },
+      { keys: 'Prestige', action: 'Reset ledger for permanent multiplier and Seals' },
+      { keys: 'Shop', action: 'Spend Seals on upgrades that outlive resets' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
       <rect x="18" y="16" width="144" height="68" rx="10" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.8"/>
@@ -680,10 +693,15 @@ export const GAMES: readonly GameMeta[] = [
     id: 'orbit-miner',
     title: 'Orbit Miner',
     genre: 'Idle',
-    tagline: 'Command autonomous mining drones, intercept golden comets, and warp to richer sectors.',
+    tagline: 'Command autonomous mining drones, catch golden comets, and warp to sectors that each play differently.',
     controls: 'Drones harvest automatically · Click golden comets for bonus crystals · Upgrade in dock',
     touchControls:
       'Drones harvest by themselves · Tap golden comets for bonus crystals · Buy upgrades',
+    rules: [
+      'Drones mine by themselves, also while you are away (up to 8 hours). A manual pause earns nothing.',
+      'When a sector is done, jump: crystals and upgrades start over, the multiplier stays higher.',
+      'From sector 2 on, each sector has a twist that changes which upgrade is worth most.',
+    ],
     scoreLabel: 'Rate',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
@@ -692,7 +710,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Click Comets', action: 'Intercept golden comets for bonus haul' },
       { keys: 'Upgrade Dock', action: 'Buy drones, laser power, and cargo speed' },
-      { keys: 'Sector Jump', action: 'Prestige to denser crystal sectors' },
+      { keys: 'Sector Jump', action: 'Move on to a richer sector with its own twist' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">

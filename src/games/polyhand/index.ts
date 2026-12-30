@@ -3,14 +3,25 @@ import { createGameLoop } from '../../core/loop';
 import { isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
+  getBossById,
+  getNextBossRound,
+  isBossRound,
+  rollBoss,
+  type BossDef,
+} from './bosses';
+import {
   COLOR_LABELS,
+  DECK_VALUES,
+  SHAPES,
   SHAPE_LABELS,
   createDeck,
   drawCards,
   getCardById,
+  getCardPlaces,
   shuffleCards,
   sortCards,
   type Card,
+  type CardPlace,
   type ShapeType,
   type SortMode,
 } from './deck';
@@ -23,6 +34,7 @@ import {
   getModifierCategory,
   getModifierSellValue,
   rollShopOffers,
+  type HandRankId,
   type ModifierDef,
 } from './modifiers';
 import {
@@ -32,6 +44,7 @@ import {
   getRoundTarget,
   scoreHand,
   type ScoreBreakdown,
+  type ScoreOptions,
 } from './scoring';
 
 const BASE_HANDS = 4;
@@ -63,6 +76,10 @@ interface PersistedRunState {
   shopSoldIds: string[];
   rerollCost: number;
   lastRewardSummary: string;
+  /** Boss of the current or next boss round. Empty for a boss round begun before bosses existed. */
+  bossId?: string;
+  /** Hand ranks played this round */
+  ranksPlayed?: string[];
 }
 
 interface RunState {
@@ -84,6 +101,8 @@ interface RunState {
   shopSoldIds: Set<string>;
   rerollCost: number;
   lastRewardSummary: string;
+  boss: BossDef | null;
+  ranksPlayed: HandRankId[];
   selectedIds: Set<string>;
   isNewBest: boolean;
 }
@@ -257,6 +276,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let disposed = false;
   let shellPaused = false;
   let ranksOpen = false;
+  let bossRolledOnLoad = false;
   let toastTimer: number | null = null;
   let anim: ScoringAnimState | null = null;
 
@@ -285,6 +305,10 @@ export function createGame(ctx: GameContext): GameInstance {
   ranksOverlay.className = 'arcade-overlay';
   ranksOverlay.hidden = true;
 
+  const deckOverlay = document.createElement('div');
+  deckOverlay.className = 'arcade-overlay';
+  deckOverlay.hidden = true;
+
   const endOverlay = document.createElement('div');
   endOverlay.className = 'arcade-overlay';
   endOverlay.hidden = true;
@@ -297,7 +321,7 @@ export function createGame(ctx: GameContext): GameInstance {
   confirmOverlay.className = 'arcade-overlay';
   confirmOverlay.hidden = true;
 
-  root.append(topEl, arenaEl, dockEl, ranksOverlay, endOverlay, confirmOverlay, toastEl);
+  root.append(topEl, arenaEl, dockEl, ranksOverlay, deckOverlay, endOverlay, confirmOverlay, toastEl);
   ctx.container.replaceChildren(root);
 
   const applyThemeVars = (palette: ThemePalette): void => {
@@ -328,9 +352,15 @@ export function createGame(ctx: GameContext): GameInstance {
     }, 1800);
   };
 
-  const makeFreshRoundDeck = (sortMode: SortMode): { hand: Card[]; drawPile: Card[] } => {
+  /** A card lies over the table: play keys and buttons under it must not act */
+  const isCovered = (): boolean => ranksOpen || !deckOverlay.hidden || !confirmOverlay.hidden;
+
+  const makeFreshRoundDeck = (
+    sortMode: SortMode,
+    handSize = HAND_SIZE
+  ): { hand: Card[]; drawPile: Card[] } => {
     const shuffled = shuffleCards(createDeck());
-    const { drawn, drawPile } = drawCards(shuffled, [], HAND_SIZE);
+    const { drawn, drawPile } = drawCards(shuffled, [], handSize);
     return {
       hand: sortCards(drawn, sortMode),
       drawPile,
@@ -359,6 +389,8 @@ export function createGame(ctx: GameContext): GameInstance {
       shopSoldIds: new Set(),
       rerollCost: BASE_REROLL_COST,
       lastRewardSummary: '',
+      boss: rollBoss(null),
+      ranksPlayed: [],
       selectedIds: new Set(),
       isNewBest: false,
     };
@@ -444,9 +476,20 @@ export function createGame(ctx: GameContext): GameInstance {
     const sortMode: SortMode =
       saved.sortMode === 'shape' || saved.sortMode === 'color' ? saved.sortMode : 'value';
 
+    const round = Math.max(1, Math.floor(saved.round || 1));
+    let boss = (typeof saved.bossId === 'string' && getBossById(saved.bossId)) || null;
+    // A boss round already under way keeps the rules it began with
+    if (!boss && !(saved.phase === 'play' && isBossRound(round))) {
+      boss = rollBoss(null);
+      bossRolledOnLoad = true;
+    }
+    const ranksPlayed = Array.isArray(saved.ranksPlayed)
+      ? HAND_RANKS.map((r) => r.id).filter((id) => saved.ranksPlayed?.includes(id))
+      : [];
+
     return {
       phase: saved.phase,
-      round: Math.max(1, Math.floor(saved.round || 1)),
+      round,
       endless: Boolean(saved.endless),
       roundScore: Math.max(0, Math.floor(saved.roundScore || 0)),
       totalRunScore: Math.max(0, Math.floor(saved.totalRunScore || 0)),
@@ -463,6 +506,8 @@ export function createGame(ctx: GameContext): GameInstance {
       shopSoldIds,
       rerollCost: Math.max(BASE_REROLL_COST, Math.floor(saved.rerollCost || BASE_REROLL_COST)),
       lastRewardSummary: typeof saved.lastRewardSummary === 'string' ? saved.lastRewardSummary : '',
+      boss,
+      ranksPlayed,
       selectedIds: new Set(),
       isNewBest: false,
     };
@@ -491,9 +536,31 @@ export function createGame(ctx: GameContext): GameInstance {
       shopSoldIds: Array.from(state.shopSoldIds),
       rerollCost: state.rerollCost,
       lastRewardSummary: state.lastRewardSummary,
+      bossId: state.boss?.id ?? '',
+      ranksPlayed: state.ranksPlayed,
     };
     ctx.saveState(payload);
   };
+
+  // An older run has just been given its boss: keep it, so reopening does not roll again
+  if (bossRolledOnLoad) saveRun();
+
+  /** The boss whose rule applies right now */
+  const activeBoss = (): BossDef | null =>
+    isBossRound(state.round) && (state.phase === 'play' || state.phase === 'gameover')
+      ? state.boss
+      : null;
+
+  const getHandSize = (): number => HAND_SIZE + (activeBoss()?.handSizeDelta ?? 0);
+
+  const getScoreOptions = (): ScoreOptions => ({
+    handsRemaining: state.handsLeft,
+    discardsRemaining: state.discardsLeft,
+    credits: state.credits,
+    round: state.round,
+    boss: activeBoss(),
+    ranksPlayed: state.ranksPlayed,
+  });
 
   const syncStageHud = (displayedTotal = state.totalRunScore): void => {
     const label = state.endless
@@ -509,12 +576,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const getPreviewBreakdown = (): ScoreBreakdown | null => {
     const selected = getSelectedCards();
     if (selected.length === 0) return null;
-    return scoreHand(selected, state.modifiers, {
-      handsRemaining: state.handsLeft,
-      discardsRemaining: state.discardsLeft,
-      credits: state.credits,
-      round: state.round,
-    });
+    return scoreHand(selected, state.modifiers, getScoreOptions());
   };
 
   // ============================================================================
@@ -531,6 +593,7 @@ export function createGame(ctx: GameContext): GameInstance {
     state.totalRunScore += breakdown.total;
     state.handsLeft = Math.max(0, state.handsLeft - 1);
     state.handsPlayed += 1;
+    state.ranksPlayed.push(breakdown.evaluation.rank.id);
 
     const playedSet = new Set(playedCards.map((c) => c.id));
     const remainingHand = state.hand.filter((c) => !playedSet.has(c.id));
@@ -567,6 +630,7 @@ export function createGame(ctx: GameContext): GameInstance {
         state.rerollCost = BASE_REROLL_COST;
         ctx.audio.playLevelUp();
       }
+      if (isBossRound(state.round)) state.boss = rollBoss(state.boss);
       state.hand = remainingHand;
       state.discardPile = nextDiscard;
     } else if (state.handsLeft <= 0) {
@@ -576,7 +640,7 @@ export function createGame(ctx: GameContext): GameInstance {
       state.isNewBest = ctx.submitScore(state.totalRunScore);
       ctx.audio.playFail();
     } else {
-      const need = Math.max(0, HAND_SIZE - remainingHand.length);
+      const need = Math.max(0, getHandSize() - remainingHand.length);
       const drawRes = drawCards(state.drawPile, nextDiscard, need);
       state.hand = sortCards(remainingHand.concat(drawRes.drawn), state.sortMode);
       state.drawPile = drawRes.drawPile;
@@ -601,7 +665,7 @@ export function createGame(ctx: GameContext): GameInstance {
     a.activeBadgeText = step.kind === 'base' ? null : step.label;
 
     const hitChips = step.chipsDelta > 0;
-    const hitMult = step.multDelta > 0 || step.multFactor > 1;
+    const hitMult = step.multDelta > 0 || step.multFactor !== 1;
     if (hitChips && hitMult) {
       a.popTarget = 'both';
     } else if (hitMult) {
@@ -619,7 +683,9 @@ export function createGame(ctx: GameContext): GameInstance {
     } else {
       a.activeBadgeKind = 'chips';
     }
-    if (step.kind !== 'base') {
+    if (step.kind === 'boss') {
+      ctx.audio.playBounce(0.4);
+    } else if (step.kind !== 'base') {
       a.comboCount += 1;
       ctx.audio.playScore(a.comboCount);
     }
@@ -669,7 +735,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // ============================================================================
 
   const toggleCardSelection = (cardId: string): void => {
-    if (state.phase !== 'play' || anim || ranksOpen || shellPaused) return;
+    if (state.phase !== 'play' || anim || isCovered() || shellPaused) return;
     if (state.selectedIds.has(cardId)) {
       state.selectedIds.delete(cardId);
       ctx.audio.playClick();
@@ -702,16 +768,11 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const playSelectedHand = (): void => {
-    if (state.phase !== 'play' || anim || ranksOpen || shellPaused) return;
+    if (state.phase !== 'play' || anim || isCovered() || shellPaused) return;
     const playedCards = getSelectedCards();
     if (playedCards.length === 0 || state.handsLeft <= 0) return;
 
-    const breakdown = scoreHand(playedCards, state.modifiers, {
-      handsRemaining: state.handsLeft,
-      discardsRemaining: state.discardsLeft,
-      credits: state.credits,
-      round: state.round,
-    });
+    const breakdown = scoreHand(playedCards, state.modifiers, getScoreOptions());
 
     const actionSteps = Math.max(1, breakdown.steps.length - 1);
     const stepDuration = Math.max(0.055, Math.min(0.12, 0.52 / actionSteps));
@@ -750,7 +811,7 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const discardSelectedCards = (): void => {
-    if (state.phase !== 'play' || anim || ranksOpen || shellPaused) return;
+    if (state.phase !== 'play' || anim || isCovered() || shellPaused) return;
     const toDiscard = getSelectedCards();
     if (toDiscard.length === 0 || state.discardsLeft <= 0) return;
 
@@ -865,9 +926,13 @@ export function createGame(ctx: GameContext): GameInstance {
     state.round += 1;
     state.phase = 'play';
     state.roundScore = 0;
-    state.handsLeft = BASE_HANDS + getBonusHands(state.modifiers);
-    state.discardsLeft = BASE_DISCARDS + getBonusDiscards(state.modifiers);
-    const { hand, drawPile } = makeFreshRoundDeck(state.sortMode);
+    state.ranksPlayed = [];
+    const boss = activeBoss();
+    state.handsLeft = BASE_HANDS + getBonusHands(state.modifiers) + (boss?.extraHands ?? 0);
+    state.discardsLeft = boss?.noDiscards
+      ? 0
+      : BASE_DISCARDS + getBonusDiscards(state.modifiers) + (boss?.extraDiscards ?? 0);
+    const { hand, drawPile } = makeFreshRoundDeck(state.sortMode, getHandSize());
     state.hand = hand;
     state.drawPile = drawPile;
     state.discardPile = [];
@@ -876,6 +941,7 @@ export function createGame(ctx: GameContext): GameInstance {
     state.shopSoldIds.clear();
     state.rerollCost = BASE_REROLL_COST;
 
+    if (boss) showToast(`Boss round: ${boss.name}`);
     ctx.audio.playClick();
     syncStageHud();
     saveRun();
@@ -901,6 +967,7 @@ export function createGame(ctx: GameContext): GameInstance {
     anim = null;
     loop.stop();
     ranksOpen = false;
+    closeDeck();
     confirmOverlay.hidden = true;
     ctx.clearState();
     state = createFreshRun();
@@ -978,7 +1045,22 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   };
 
-  const renderRoundPanel = (): void => {
+  const buildBossStrip = (boss: BossDef, tagText: string, hit = false): HTMLElement => {
+    const strip = document.createElement('div');
+    strip.className = `ph-boss${hit ? ' ph-is-hit' : ''}`;
+    const tag = document.createElement('span');
+    tag.className = 'ph-boss-tag';
+    tag.textContent = tagText;
+    const text = document.createElement('span');
+    text.className = 'ph-boss-text';
+    const name = document.createElement('strong');
+    name.textContent = `${boss.name}:`;
+    text.append(name, ` ${boss.rule}`);
+    strip.append(tag, text);
+    return strip;
+  };
+
+  const renderRoundPanel = (preview: ScoreBreakdown | null): void => {
     const target = getRoundTarget(state.round);
     const displayedRoundScore = anim ? anim.prevRoundScore : state.roundScore;
     const pct = Math.min(100, (displayedRoundScore / target) * 100);
@@ -1048,12 +1130,26 @@ export function createGame(ctx: GameContext): GameInstance {
     discardsChip.className = `ph-stat-chip${state.discardsLeft === 0 ? ' ph-is-low' : ''}`;
     discardsChip.innerHTML = `<span class="ph-stat-dot ph-dot-discard"></span>Discards <strong>${state.discardsLeft}</strong>`;
 
-    const deckChip = document.createElement('span');
-    deckChip.className = 'ph-stat-chip';
-    deckChip.innerHTML = `<span class="ph-stat-dot ph-dot-deck"></span>Deck <strong>${state.drawPile.length}/36</strong>`;
+    const deckBtn = document.createElement('button');
+    deckBtn.type = 'button';
+    deckBtn.className = 'ph-stat-chip ph-deck-btn';
+    const deckCount = state.phase === 'shop' ? 36 : state.drawPile.length;
+    deckBtn.innerHTML = `<span class="ph-stat-dot ph-dot-deck"></span>Deck <strong>${deckCount}/36</strong>`;
+    deckBtn.title = 'See which cards are left';
+    deckBtn.disabled = Boolean(anim);
+    deckBtn.addEventListener('click', () => {
+      deckBtn.blur();
+      openDeck();
+    });
 
-    statsRow.append(handsChip, discardsChip, deckChip);
+    statsRow.append(handsChip, discardsChip, deckBtn);
     roundPanelEl.append(head, targetRow, barTrack, statsRow);
+
+    const boss = activeBoss();
+    if (boss) {
+      const hit = anim ? anim.breakdown.bossHit : Boolean(preview?.bossHit);
+      roundPanelEl.append(buildBossStrip(boss, 'Boss', hit));
+    }
   };
 
   const renderModifiersPanel = (preview: ScoreBreakdown | null): void => {
@@ -1156,6 +1252,7 @@ export function createGame(ctx: GameContext): GameInstance {
       dimmed?: boolean;
       stage?: boolean;
       unscored?: boolean;
+      muted?: boolean;
       popping?: boolean;
       tiltDeg?: number;
     }
@@ -1167,6 +1264,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (opts.dimmed) btn.classList.add('ph-is-dimmed');
     if (opts.stage) btn.classList.add('ph-is-stage');
     if (opts.unscored) btn.classList.add('ph-is-unscored');
+    if (opts.muted) btn.classList.add('ph-is-muted');
     if (opts.popping) btn.classList.add('ph-is-popping');
 
     const cIdx = card.colorIndex;
@@ -1239,6 +1337,7 @@ export function createGame(ctx: GameContext): GameInstance {
     arenaEl.innerHTML = '';
 
     const target = getRoundTarget(state.round);
+    const mutedShape = activeBoss()?.mutedShape;
     const engine = document.createElement('section');
 
     if (anim) {
@@ -1258,7 +1357,13 @@ export function createGame(ctx: GameContext): GameInstance {
             <span class="ph-rank-badge">${anim.breakdown.evaluation.rank.name}</span>
             <span class="ph-rank-meta">Base ${anim.breakdown.baseChips} × ${anim.breakdown.baseMult}</span>
           </div>
-          ${willClear ? `<span class="ph-clear-tag">Target Met</span>` : ''}
+          ${
+            anim.breakdown.steps[anim.stepIndex]?.multFactor === 0.5
+              ? `<span class="ph-half-tag">Half score</span>`
+              : willClear
+              ? `<span class="ph-clear-tag">Target Met</span>`
+              : ''
+          }
         </div>
         <div class="ph-eq-row">
           <div class="ph-counter-box ph-box-chips${popChips ? ' ph-is-popping' : ''}">
@@ -1293,6 +1398,7 @@ export function createGame(ctx: GameContext): GameInstance {
         const cardEl = buildCardElement(card, {
           stage: true,
           unscored: !scoredSet.has(card.id),
+          muted: card.shape === mutedShape,
           popping: isPopping,
         });
         cardEl.disabled = true;
@@ -1352,6 +1458,14 @@ export function createGame(ctx: GameContext): GameInstance {
       const synergyStrip = document.createElement('div');
       synergyStrip.className = 'ph-synergy-strip';
 
+      const boss = activeBoss();
+      if (boss && preview.bossHit) {
+        const tag = document.createElement('span');
+        tag.className = 'ph-half-tag';
+        tag.textContent = `${boss.name} · ${mutedShape ? 'no chips' : 'half score'}`;
+        synergyStrip.append(tag);
+      }
+
       if (preview.triggeredModifierIds.length > 0) {
         for (const modId of preview.triggeredModifierIds) {
           const mod = getModifierById(modId);
@@ -1363,7 +1477,7 @@ export function createGame(ctx: GameContext): GameInstance {
           tag.textContent = `${mod.name} · ${mod.shortTag}`;
           synergyStrip.append(tag);
         }
-      } else {
+      } else if (!preview.bossHit) {
         const note = document.createElement('span');
         note.className = 'ph-synergy-pill';
         note.textContent =
@@ -1419,6 +1533,7 @@ export function createGame(ctx: GameContext): GameInstance {
           <span class="ph-idle-key-pair"><kbd class="arcade-kbd">1–8</kbd> Toggle</span>
           <span class="ph-idle-key-pair"><kbd class="arcade-kbd">Enter</kbd> Play</span>
           <span class="ph-idle-key-pair"><kbd class="arcade-kbd">D</kbd> Discard</span>
+          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">V</kbd> Deck</span>
         </span>
       </div>
     `;
@@ -1475,6 +1590,16 @@ export function createGame(ctx: GameContext): GameInstance {
 
     controls.append(rerollBtn, nextBtn);
     header.append(titleWrap, controls);
+
+    const bossRound = getNextBossRound(state.round + 1);
+    const bossStrip = state.boss
+      ? [
+          buildBossStrip(
+            state.boss,
+            bossRound === state.round + 1 ? 'Next round: boss' : `Boss in round ${bossRound}`
+          ),
+        ]
+      : [];
 
     const grid = document.createElement('div');
     grid.className = 'ph-shop-grid';
@@ -1543,7 +1668,7 @@ export function createGame(ctx: GameContext): GameInstance {
     footer.className = 'ph-shop-footer';
     footer.innerHTML = `<span>36-Card Latin Deck resets &amp; shuffles each round</span><span>Credits available: <strong>$${state.credits}</strong></span>`;
 
-    shop.append(header, grid, footer);
+    shop.append(header, ...bossStrip, grid, footer);
     arenaEl.append(shop);
   };
 
@@ -1634,6 +1759,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const previewScoredSet = preview
       ? new Set(preview.evaluation.scoredCards.map((c) => c.id))
       : null;
+    const mutedShape = activeBoss()?.mutedShape;
     const atMax = selCount >= MAX_PLAY_CARDS;
     const mid = (state.hand.length - 1) / 2;
 
@@ -1652,6 +1778,7 @@ export function createGame(ctx: GameContext): GameInstance {
         index: idx,
         selected: isSelected,
         dimmed: !anim && atMax && !isSelected,
+        muted: card.shape === mutedShape,
         tiltDeg,
       });
       cardEl.disabled = Boolean(anim);
@@ -1665,7 +1792,7 @@ export function createGame(ctx: GameContext): GameInstance {
         const pill = document.createElement('span');
         pill.className = 'ph-scoring-pill';
         pill.style.setProperty('--ph-card-color', `var(--ph-c${card.colorIndex})`);
-        pill.textContent = 'SCORING';
+        pill.textContent = card.shape === mutedShape ? 'NO CHIPS' : 'SCORING';
         slot.append(pill);
       }
 
@@ -1702,13 +1829,17 @@ export function createGame(ctx: GameContext): GameInstance {
     const list = document.createElement('div');
     list.className = 'ph-ranks-list';
 
+    const boss = activeBoss();
     for (const rank of HAND_RANKS) {
+      const isHalved = boss?.id === 'no-repeats' && state.ranksPlayed.includes(rank.id);
       const row = document.createElement('div');
       row.className = 'ph-rank-row';
       row.innerHTML = `
         <span class="ph-rank-row-name">${rank.name}</span>
         <span class="ph-rank-row-desc">${rank.description}</span>
-        <span class="ph-rank-row-val">${rank.baseChips} × ${rank.baseMult}</span>
+        <span class="ph-rank-row-val">${rank.baseChips} × ${rank.baseMult}${
+          isHalved ? ' · half' : ''
+        }</span>
       `;
       list.append(row);
     }
@@ -1727,6 +1858,113 @@ export function createGame(ctx: GameContext): GameInstance {
       ranksOpen = false;
       ctx.audio.playClick();
       renderRanksModal();
+    }
+  });
+
+  const closeDeck = (): void => {
+    deckOverlay.hidden = true;
+    for (const el of [topEl, arenaEl, dockEl]) el.inert = false;
+  };
+
+  const openDeck = (): void => {
+    if (anim || isCovered() || shellPaused || (state.phase !== 'play' && state.phase !== 'shop')) return;
+    const inShop = state.phase === 'shop';
+    const places = inShop
+      ? getCardPlaces(createDeck(), [])
+      : getCardPlaces(state.drawPile, state.hand);
+    const placeLabels: Record<CardPlace, string> = {
+      deck: 'In deck',
+      hand: 'In hand',
+      gone: 'Used',
+    };
+    const cards = createDeck();
+    const inDeck = cards.filter((c) => places.get(c.id) === 'deck');
+
+    const modal = document.createElement('div');
+    modal.className = 'arcade-modal ph-deck-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-label', 'Your deck');
+
+    const head = document.createElement('div');
+    head.className = 'ph-ranks-modal-head';
+    const h3 = document.createElement('h3');
+    h3.textContent = 'Your deck';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'arcade-btn arcade-btn-sm';
+    closeBtn.textContent = 'Close';
+    closeBtn.addEventListener('click', () => {
+      ctx.audio.playClick();
+      closeDeck();
+    });
+    head.append(h3, closeBtn);
+
+    const grid = document.createElement('div');
+    grid.className = 'ph-deck-grid';
+    for (const shape of SHAPES) {
+      const icon = document.createElement('span');
+      icon.className = 'ph-deck-shape';
+      icon.title = SHAPE_LABELS[shape];
+      icon.innerHTML = shapeSvg(shape, 'var(--ink-muted)', 'transparent', true);
+      grid.append(icon);
+      for (const value of DECK_VALUES) {
+        const card = getCardById(`${shape}-${value}`)!;
+        const place = places.get(card.id)!;
+        const cell = document.createElement('span');
+        cell.className = `ph-deck-cell ph-in-${place}`;
+        cell.style.setProperty('--ph-card-color', `var(--ph-c${card.colorIndex})`);
+        cell.style.setProperty('--ph-card-soft', `var(--ph-c${card.colorIndex}-soft)`);
+        cell.textContent = String(value);
+        cell.setAttribute('role', 'img');
+        cell.setAttribute(
+          'aria-label',
+          `${COLOR_LABELS[card.colorIndex]} ${SHAPE_LABELS[shape]} ${value}: ${placeLabels[place]}`
+        );
+        grid.append(cell);
+      }
+      const left = document.createElement('strong');
+      left.className = 'ph-deck-left';
+      left.textContent = String(inDeck.filter((c) => c.shape === shape).length);
+      left.title = `${SHAPE_LABELS[shape]}s left in the deck`;
+      grid.append(left);
+    }
+
+    const colors = document.createElement('div');
+    colors.className = 'ph-deck-colors';
+    colors.innerHTML = COLOR_LABELS.map((label, i) => {
+      const count = inDeck.filter((c) => c.colorIndex === i).length;
+      return `<span style="color: var(--ph-c${i})">${label} <strong>${count}</strong></span>`;
+    }).join('');
+
+    modal.append(head, grid, colors);
+    if (inShop) {
+      const note = document.createElement('p');
+      note.className = 'ph-deck-note';
+      note.textContent = 'Every round starts with all 36 cards, freshly shuffled.';
+      modal.append(note);
+    } else {
+      const legend = document.createElement('div');
+      legend.className = 'ph-deck-legend';
+      for (const place of ['deck', 'hand', 'gone'] as const) {
+        const count = cards.filter((c) => places.get(c.id) === place).length;
+        const item = document.createElement('span');
+        item.innerHTML = `<i class="ph-deck-cell ph-in-${place}"></i>${placeLabels[place]} <strong>${count}</strong>`;
+        legend.append(item);
+      }
+      modal.append(legend);
+    }
+
+    deckOverlay.replaceChildren(modal);
+    deckOverlay.hidden = false;
+    // Tab must not reach the table underneath
+    for (const el of [topEl, arenaEl, dockEl]) el.inert = true;
+    ctx.audio.playClick();
+  };
+
+  deckOverlay.addEventListener('click', (e) => {
+    if (e.target === deckOverlay) {
+      ctx.audio.playClick();
+      closeDeck();
     }
   });
 
@@ -1827,7 +2065,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const renderAll = (): void => {
     const preview = state.phase === 'play' && !anim ? getPreviewBreakdown() : null;
-    renderRoundPanel();
+    renderRoundPanel(preview);
     renderModifiersPanel(preview);
     if (state.phase === 'shop') {
       renderShopArena();
@@ -1839,12 +2077,17 @@ export function createGame(ctx: GameContext): GameInstance {
     renderEndModal();
   };
 
-  // Keyboard shortcuts: 1-8 toggle cards, Enter Play Hand, D Discard
+  // Keyboard shortcuts: 1-8 toggle cards, Enter Play Hand, D Discard, V deck
   const onKeyDown = (e: KeyboardEvent): void => {
     if (disposed || shellPaused || anim) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (isEditableElement(e.target)) return;
-    if (ranksOpen || !confirmOverlay.hidden || state.phase !== 'play') return;
+    if (e.code === 'KeyV' && !e.repeat) {
+      if (deckOverlay.hidden) openDeck();
+      else if (confirmOverlay.hidden) closeDeck();
+      return;
+    }
+    if (isCovered() || state.phase !== 'play') return;
 
     if (e.key >= '1' && e.key <= '8' && !e.repeat) {
       const idx = Number(e.key) - 1;
@@ -1894,8 +2137,16 @@ export function createGame(ctx: GameContext): GameInstance {
       requestRestart();
     },
     onEscape() {
-      if (confirmOverlay.hidden) return false;
-      confirmOverlay.hidden = true;
+      if (!confirmOverlay.hidden) {
+        confirmOverlay.hidden = true;
+      } else if (!deckOverlay.hidden) {
+        closeDeck();
+      } else if (ranksOpen) {
+        ranksOpen = false;
+        renderRanksModal();
+      } else {
+        return false;
+      }
       return true;
     },
     onThemeChange(palette: ThemePalette) {
