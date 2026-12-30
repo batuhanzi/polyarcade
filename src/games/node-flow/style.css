@@ -310,6 +310,137 @@
   background: var(--surface-alt);
 }
 
+/* Contract card: one row on wide screens. Its height never follows its content */
+.nf-contract {
+  position: absolute;
+  top: 66px;
+  left: 14px;
+  right: 14px;
+  z-index: 11;
+  height: 40px;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.nf-contract[hidden],
+.nf-contract [hidden] {
+  display: none;
+}
+
+.nf-contract-toggle,
+.nf-contract-body {
+  pointer-events: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  color: var(--ink);
+}
+
+.nf-contract-toggle {
+  flex: none;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--ink-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nf-contract-toggle::after {
+  content: '▾';
+  margin-left: 6px;
+}
+
+.nf-contract.is-open .nf-contract-toggle::after {
+  content: '▴';
+}
+
+.nf-contract-toggle:hover {
+  color: var(--ink);
+}
+
+.nf-contract-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  min-width: 0;
+}
+
+.nf-contract.is-done .nf-contract-body,
+.nf-contract.is-done:not(.is-open) .nf-contract-toggle {
+  border-color: var(--success);
+}
+
+.nf-contract.is-done:not(.is-open) .nf-contract-toggle {
+  color: var(--success);
+}
+
+.nf-contract.is-done:not(.is-open) .nf-contract-toggle::after {
+  content: none;
+}
+
+.nf-contract-goal {
+  padding-right: 4px;
+}
+
+.nf-contract-check {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: 0.71rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.nf-contract-check.is-met {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.nf-contract-check.is-met::before {
+  content: '✓ ';
+}
+
+.nf-contract-reward {
+  color: var(--success);
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.nf-contract.is-done .nf-contract-reward {
+  display: none;
+}
+
+.nf-contract-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nf-contract-btn:hover {
+  color: var(--ink);
+}
+
+.nf-contract-claim {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
 /* Bottom Floating Upgrades & Contextual Whisper Dock */
 .nf-upgrades-list {
   display: inline-flex;
@@ -442,6 +573,71 @@
   }
 }
 
+/* Not enough width for one row: the goal above, the progress below */
+@media (max-width: 980px) {
+  .nf-contract {
+    left: 8px;
+    right: 8px;
+  }
+
+  .nf-contract.is-open {
+    height: 78px;
+  }
+
+  .nf-contract.is-open .nf-contract-toggle {
+    position: absolute;
+    right: max(0px, 50% - 230px);
+    z-index: 1;
+    width: 44px;
+    height: 38px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+    font-size: 0;
+  }
+
+  .nf-contract.is-open .nf-contract-toggle::after {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+
+  .nf-contract-body {
+    flex: 1;
+    max-width: 460px;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 3px 6px;
+    padding: 2px 8px 4px 10px;
+  }
+
+  .nf-contract-goal {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 32px 0 0;
+    font-size: 0.74rem;
+    line-height: 1.2;
+  }
+
+  .nf-contract-reward {
+    margin-right: auto;
+  }
+
+  .nf-contract.is-done .nf-contract-check {
+    display: none;
+  }
+
+  .nf-contract-btn {
+    min-height: 32px;
+  }
+
+  .nf-contract-claim {
+    margin-left: auto;
+  }
+}
+
 @media (max-width: 820px) {
   .nf-dock-top {
     top: 8px;
@@ -498,6 +694,37 @@
     justify-content: space-between;
     flex-wrap: wrap;
   }
+
+  .nf-island-upgrades {
+    width: 100%;
+  }
+
+  .nf-contract-body {
+    column-gap: 4px;
+  }
+
+  .nf-contract-check {
+    padding: 2px 5px;
+    font-size: 0.66rem;
+  }
+
+  .nf-contract-reward {
+    font-size: 0.72rem;
+  }
+
+  .nf-upgrades-list {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+  }
+
+  .nf-upgrade-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 5px 2px;
+    font-size: 0.72rem;
+  }
 }
 
 /* Phone on its side: tools stand left of the grid, status and upgrades right */
@@ -521,7 +748,7 @@
   }
 
   .nf-tool-btn {
-    min-height: 40px;
+    min-height: 37px;
   }
 
   .nf-island-status {
@@ -575,6 +802,60 @@
     padding: 4px 8px;
   }
 
+  /* Folded: a button under the tools. Open: in the place of the upgrades */
+  .nf-contract,
+  .nf-contract.is-open {
+    position: static;
+    height: auto;
+  }
+
+  .nf-contract-toggle,
+  .nf-contract.is-open .nf-contract-toggle {
+    position: absolute;
+    left: 8px;
+    bottom: 6px;
+    z-index: 12;
+    right: auto;
+    width: 129px;
+    height: 38px;
+    padding: 0 4px;
+    border-color: var(--border);
+    background: var(--hud-surface);
+    font-size: 0.74rem;
+  }
+
+  .nf-contract.is-open .nf-contract-toggle::after {
+    margin-left: 6px;
+  }
+
+  .nf-contract-body {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 12;
+    width: 180px;
+    padding: 10px;
+    gap: 8px 6px;
+  }
+
+  .nf-contract-goal {
+    min-height: 0;
+    padding: 0;
+  }
+
+  .nf-contract-btn {
+    min-height: 40px;
+    flex: 1 0 auto;
+  }
+
+  .nf-contract-claim {
+    margin-left: 0;
+  }
+
+  .is-contract-open .nf-island-upgrades {
+    visibility: hidden;
+  }
+
   .nf-hint {
     top: 8px;
     max-width: calc(100% - 350px);
@@ -586,9 +867,9 @@
   }
 }
 
-/* Keep the message clear of the upgrade buttons, which stand three rows high here */
+/* Keep the message clear of the upgrade buttons */
 @media (max-width: 640px) {
   .nf-toast {
-    bottom: 142px;
+    bottom: 96px;
   }
 }
