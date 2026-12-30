@@ -83,7 +83,14 @@ export function createGame(ctx: GameContext): GameInstance {
   function renderTop(): void {
     const { run } = save;
     layout.hidden = !run;
-    if (!run) return;
+    if (!run) {
+      // The menu belongs to neither mode, so it shows the higher best. Without one, the header
+      // keeps what it has: a best stored without its mode is still worth showing.
+      const top = Math.max(save.best.classic, save.best.reverse);
+      if (top > 0) ctx.showBest(top);
+      return;
+    }
+    ctx.showBest(save.best[run.mode] || null);
     find('.fg-mode').textContent = MODE_TEXT[run.mode].name;
     livesEl.setAttribute('aria-label', `${run.lives} of ${LIVES} lives left`);
     livesEl.innerHTML = Array.from({ length: LIVES }, (_, i) =>
@@ -201,6 +208,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const isBest = run.score > best[run.mode];
     if (isBest) best[run.mode] = run.score;
     ctx.submitScore(run.score);
+    ctx.showBest(best[run.mode]);
     return isBest;
   }
 
