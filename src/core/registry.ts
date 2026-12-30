@@ -223,7 +223,7 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Gravity Flip',
     genre: 'Physics',
     tagline: 'Invert gravity through 12 precision chambers and race your personal-best ghost.',
-    controls: 'A/D or Arrows to run · Space / W / Click to invert gravity · L to practice a chamber · R to restart',
+    controls: 'A/D or Arrows to run · Space / W / Click to invert gravity · L to practise a chamber · R to restart',
     touchControls:
       'Hold ◀ or ▶ to run · Tap the chamber to flip gravity · Practice replays one chamber',
     scoreLabel: 'Time',
@@ -234,7 +234,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'A D / ← →', action: 'Run along floor or ceiling' },
       { keys: 'Space / W / Click', action: 'Invert gravity (or use flip orbs)' },
-      { keys: 'L', action: 'Practice a chamber you have reached' },
+      { keys: 'L', action: 'Practise a chamber you have reached' },
       { keys: 'R', action: 'Restart the run (or the practice chamber)' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
@@ -580,9 +580,9 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Flag Guess',
     genre: 'Quiz',
     tagline: 'Name the flags of 195 countries, from the famous ones to the really tricky ones.',
-    controls: 'Tap an answer, or press 1–4 · Three lives · Classic and Reverse modes',
+    controls: 'Tap an answer, or press 1–4 · Three lives · Classic, Reverse and Practice modes',
     touchControls:
-      'Tap an answer · Three lives · Classic and Reverse modes',
+      'Tap an answer · Three lives · Classic, Reverse and Practice modes',
     scoreLabel: 'Flags',
     formatScore: formatInteger,
     describeBest: describeFlagBests,
@@ -591,7 +591,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Tap / 1–4', action: 'Choose an answer' },
       { keys: 'Enter / Space', action: 'Next flag' },
-      { keys: 'R', action: 'New game: Classic or Reverse' },
+      { keys: 'R', action: 'New game: Classic, Reverse or Practice' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">

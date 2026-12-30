@@ -50,7 +50,7 @@ test('a run opens chambers, and entering practice asks before it ends the run', 
   await expect(cell(page, 1)).toBeEnabled();
   await expect(cell(page, 2)).toBeDisabled();
   await page.keyboard.press('Escape');
-  await expect(heading(page, 'Practice a Chamber')).toBeHidden();
+  await expect(heading(page, 'Practise a Chamber')).toBeHidden();
   await expect(pauseOverlay(page)).toBeHidden();
 
   await step(page);

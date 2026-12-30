@@ -4,7 +4,7 @@ import type { GhostSample } from './physics';
 export interface SavedGravityFlipState {
   pbTime: number | null;
   ghost: GhostSample[];
-  /** How many chambers can be practiced: the furthest one ever entered, counted from 1 */
+  /** How many chambers can be practised: the furthest one ever entered, counted from 1 */
   reached: number;
   /**
    * Best seconds per chamber, from runs and practice alike. A chamber always starts at rest on its

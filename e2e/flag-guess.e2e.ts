@@ -241,7 +241,7 @@ for (const [width, height] of [[360, 640], [740, 360], [1280, 720]]) {
     await page.setViewportSize({ width, height });
     await openGame(page, TITLE);
     await expect(practiceBtn(page)).toBeDisabled();
-    await expect(practiceBtn(page)).toContainText('No missed flags yet');
+    await expect(practiceBtn(page)).toContainText('Nothing to practise now');
     await page.getByRole('button', { name: /Classic/ }).click();
     for (let i = 0; i < 3; i++) {
       await choose(page, false);

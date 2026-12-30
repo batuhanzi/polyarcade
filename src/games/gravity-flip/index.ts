@@ -592,7 +592,7 @@ export function createGame(ctx: GameContext): GameInstance {
     chooser.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     const title = document.createElement('h2');
-    title.textContent = 'Practice a Chamber';
+    title.textContent = 'Practise a Chamber';
     const sub = document.createElement('p');
     sub.className = 'gf-modal-sub';
     sub.textContent = 'Reach a chamber to unlock it. Best times come from runs and practice.';

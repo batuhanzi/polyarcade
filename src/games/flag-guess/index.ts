@@ -291,7 +291,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const waiting = save.missed.length;
     buttons.push(`<button type="button" class="fg-mode-btn" data-act="practice" ${waiting ? '' : 'disabled'}>
         <span class="fg-art is-practice" aria-hidden="true">${waiting ? flagImg(save.missed[0].code, '') : '<i class="is-flag"></i>'}</span>
-        <span><b>Practice</b><small>Flags you got wrong, no lives</small><small>${waiting ? `${count(waiting)} waiting` : 'No missed flags yet'}</small></span></button>`);
+        <span><b>Practice</b><small>Flags you got wrong, no lives</small><small>${waiting ? `${count(waiting)} waiting` : 'Nothing to practise now'}</small></span></button>`);
     openCard(
       'New Flag Guess game',
       `<h2>Flag Guess</h2><p>Three lives. The flags get harder as you go.</p>
