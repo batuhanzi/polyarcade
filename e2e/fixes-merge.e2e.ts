@@ -96,24 +96,19 @@ test('Hex Shift: points undone on the game-over card do not count, and a closed 
 
 test('Geo Merge: Space cannot skip the result right after the game ends', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.setViewportSize({ width: 360, height: 640 }); // Small, so it draws fast
+  await page.setViewportSize({ width: 360, height: 640 });
   await page.clock.install();
   await openGame(page, 'Geo Merge');
   const card = page.getByRole('heading', { name: 'Container Overflow' });
-  // Stopped clock and fixed random numbers, so every run of this test plays the same game
-  await page.clock.pauseAt(Date.now() + 60_000);
+  // Drawing takes most of the time: 21 frames a second play the same game three times as fast
   await page.evaluate(() => {
-    let state = 12;
-    Math.random = () => {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-      return state / 4294967296;
-    };
+    window.requestAnimationFrame = (tick) => window.setTimeout(() => tick(performance.now()), 48);
+    window.cancelAnimationFrame = (id) => window.clearTimeout(id);
   });
-  await page.keyboard.press('r');
-  // About 190 drops
-  for (let i = 0; i < 400 && !(await card.isVisible()); i++) {
+  // Usually ends after about 200 drops, sometimes after 400
+  for (let i = 0; i < 900 && !(await card.isVisible()); i++) {
     await page.keyboard.press('Space');
-    await page.clock.runFor(460);
+    await page.clock.runFor(480);
   }
   await expect(card).toBeVisible();
   await page.keyboard.press('Space');
