@@ -332,6 +332,101 @@
   margin: 0 8px;
 }
 
+.fg-mode-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fg-mode-btn:disabled:hover {
+  border-color: var(--border);
+}
+
+.fg-art.is-practice {
+  grid-template-columns: 1fr;
+}
+
+.fg-art.is-practice i.is-flag {
+  height: 36px;
+  margin: 0 4px;
+}
+
+/* ---- Flags on the result cards ---- */
+.fg-missed,
+.fg-group {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  line-height: 1.2;
+}
+
+/* Wide enough for its three buttons in one row */
+.fg-overlay .arcade-modal:has(.fg-missed) {
+  max-width: 470px;
+}
+
+.fg-missed {
+  gap: 8px;
+}
+
+.fg-missed li,
+.fg-group li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.fg-missed li {
+  gap: 12px;
+}
+
+.fg-missed li > .fg-flag {
+  flex: none;
+  width: 60px;
+}
+
+.fg-missed b,
+.fg-missed small {
+  display: block;
+}
+
+.fg-missed small {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+}
+
+.fg-missed small .fg-flag {
+  display: inline-block;
+  width: 20px;
+  margin: 0 2px;
+  border-radius: 3px;
+  vertical-align: -3px;
+}
+
+.fg-overlay .arcade-modal h3 {
+  margin: 12px 0 6px;
+  font-size: 0.9rem;
+  letter-spacing: 0;
+  text-align: left;
+}
+
+.fg-group {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 6px 10px;
+  font-size: 0.85rem;
+}
+
+.fg-group li {
+  gap: 8px;
+}
+
+.fg-group .fg-flag {
+  flex: none;
+  width: 32px;
+  border-radius: 4px;
+}
+
 /* ---- Phone held upright ---- */
 @container (max-width: 480px) {
   /* One name per row leaves room for its flag after a mistake */
@@ -389,7 +484,8 @@
     font-size: 0.85rem;
   }
 
-  .fg-overlay .arcade-modal {
+  .fg-overlay .arcade-modal,
+  .fg-overlay .arcade-modal:has(.fg-missed) {
     max-width: 620px;
     padding: 12px 16px;
   }
@@ -399,6 +495,36 @@
   }
 
   .fg-modes {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .fg-mode-btn {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .fg-art {
+    height: 39px;
+    align-content: center;
+  }
+
+  .fg-missed {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .fg-missed li {
+    gap: 8px;
+  }
+
+  .fg-missed li > .fg-flag {
+    width: 48px;
+  }
+
+  .fg-overlay .arcade-modal h3 {
+    margin: 6px 0 4px;
   }
 }

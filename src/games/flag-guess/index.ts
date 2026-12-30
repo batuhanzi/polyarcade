@@ -4,13 +4,20 @@ import { COUNTRIES } from './countries';
 import {
   LIVES,
   MODES,
+  addMissed,
   answer,
+  answerPractice,
   countryOf,
   isOver,
+  nextPractice,
   nextQuestion,
+  practiceResult,
   readSave,
+  startPractice,
   startRun,
   type Mode,
+  type Round,
+  type Run,
 } from './quiz';
 import './style.css';
 
@@ -39,6 +46,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let destroyed = false;
   let shellPaused = false;
   const save = readSave(ctx.loadState<unknown>(null));
+  const current = (): Run | Round | null => save.run ?? save.practice;
 
   let nextTimer: number | null = null;
   /** The restart question; the menu and the result card are part of the screen instead */
@@ -81,8 +89,19 @@ export function createGame(ctx: GameContext): GameInstance {
   // Rendering
   // =========================================================================
   function renderTop(): void {
-    const { run } = save;
-    layout.hidden = !run;
+    const { run, practice } = save;
+    layout.hidden = !run && !practice;
+    if (practice) {
+      const { learnt, once } = practiceResult(practice, save.missed);
+      const at = `${practice.index + 1} of ${practice.deck.length}`;
+      find('.fg-mode').textContent = 'Practice';
+      livesEl.setAttribute('aria-label', `Flag ${at}`);
+      livesEl.textContent = at;
+      // Practice has no best
+      ctx.showBest(null);
+      ctx.onScoreUpdate(learnt.length + once.length);
+      return;
+    }
     if (!run) {
       // The menu belongs to neither mode, so it shows the higher best. Without one, the header
       // keeps what it has: a best stored without its mode is still worth showing.
@@ -101,9 +120,9 @@ export function createGame(ctx: GameContext): GameInstance {
 
   /** Draws a new question. After an answer, showAnswer adds to it. */
   function renderQuestion(): void {
-    const { run } = save;
-    if (!run) return;
-    const { question, mode } = run;
+    const round = current();
+    if (!round) return;
+    const { question, mode } = round;
     layout.classList.toggle('is-reverse', mode === 'reverse');
     askEl.innerHTML =
       mode === 'classic'
@@ -122,14 +141,14 @@ export function createGame(ctx: GameContext): GameInstance {
     nextBtn.hidden = true;
     if (question.picked !== null) showAnswer();
     // Larger flags are separate files: fetch the ones that may be needed next
-    for (const code of [...question.choices, run.deck[run.index + 1]]) {
+    for (const code of [...question.choices, round.deck[round.index + 1]]) {
       if (code) new Image().src = flagUrl(code);
     }
   }
 
   function showAnswer(): void {
-    const run = save.run!;
-    const { question, mode } = run;
+    const round = current()!;
+    const { question, mode } = round;
     const isRight = question.picked === question.answer;
     choicesEl.querySelectorAll<HTMLButtonElement>('.fg-choice').forEach((btn) => {
       const code = btn.dataset.code!;
@@ -145,12 +164,12 @@ export function createGame(ctx: GameContext): GameInstance {
     const right = countryOf(question.answer).name;
     const picked = countryOf(question.picked!).name;
     statusEl.textContent = isRight
-      ? `Yes, ${right}!`
+      ? `Yes, ${right}!${save.practice && !save.missed.some((m) => m.code === question.answer) ? ' Learnt.' : ''}`
       : mode === 'classic'
         ? `That is ${right}, not ${picked}.`
         : `You picked ${picked}.`;
-    nextBtn.hidden = isRight && !isOver(run);
-    nextBtn.textContent = isOver(run) ? 'See Result' : 'Next';
+    nextBtn.hidden = isRight && !isOver(round);
+    nextBtn.textContent = isOver(round) ? 'See Result' : 'Next';
   }
 
   // =========================================================================
@@ -163,10 +182,11 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function pick(code: string): void {
-    const { run } = save;
-    if (isBlocked() || !run) return;
-    const isRight = answer(run, code);
+    const { run, practice, missed } = save;
+    if (isBlocked()) return;
+    const isRight = run ? answer(run, code) : practice && answerPractice(practice, missed, code);
     if (isRight === null) return;
+    if (run && !isRight) addMissed(missed, run.question.answer, run.mode);
     store();
     renderTop();
     showAnswer();
@@ -178,8 +198,8 @@ export function createGame(ctx: GameContext): GameInstance {
   /** Right answers move on by themselves; after a mistake the player decides when. */
   function scheduleNext(): void {
     stopNext();
-    const { run } = save;
-    if (isBlocked() || !run || run.question.picked !== run.question.answer || isOver(run)) return;
+    const round = current();
+    if (isBlocked() || !round || round.question.picked !== round.question.answer || isOver(round)) return;
     nextTimer = window.setTimeout(goNext, NEXT_DELAY_MS);
   }
 
@@ -190,14 +210,18 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function goNext(): void {
     stopNext();
-    const { run } = save;
-    if (isBlocked() || !run || run.question.picked === null) return;
-    if (isOver(run)) {
-      finish();
+    const { run, practice } = save;
+    const round = current();
+    if (isBlocked() || !round || round.question.picked === null) return;
+    if (isOver(round)) {
+      if (run) finish();
+      else finishPractice();
       return;
     }
-    nextQuestion(run);
+    if (run) nextQuestion(run);
+    else nextPractice(round, save.missed);
     store();
+    if (practice) renderTop();
     renderQuestion();
   }
 
@@ -212,9 +236,10 @@ export function createGame(ctx: GameContext): GameInstance {
     return isBest;
   }
 
-  function begin(mode: Mode): void {
+  function begin(mode: Mode | 'practice'): void {
     closeCard();
-    save.run = startRun(mode);
+    if (mode === 'practice') save.practice = startPractice(save.missed);
+    else save.run = startRun(mode);
     store();
     renderTop();
     renderQuestion();
@@ -248,6 +273,7 @@ export function createGame(ctx: GameContext): GameInstance {
   function openMenu(): void {
     stopNext();
     save.run = null;
+    save.practice = null;
     store();
     renderTop();
     ctx.onScoreUpdate(0);
@@ -262,18 +288,22 @@ export function createGame(ctx: GameContext): GameInstance {
         <span class="fg-art is-${mode}" aria-hidden="true">${art}</span>
         <span><b>${name}</b><small>${hint}</small><small>${best}</small></span></button>`;
     });
+    const waiting = save.missed.length;
+    buttons.push(`<button type="button" class="fg-mode-btn" data-act="practice" ${waiting ? '' : 'disabled'}>
+        <span class="fg-art is-practice" aria-hidden="true">${waiting ? flagImg(save.missed[0].code, '') : '<i class="is-flag"></i>'}</span>
+        <span><b>Practice</b><small>Flags you got wrong, no lives</small><small>${waiting ? `${count(waiting)} waiting` : 'No missed flags yet'}</small></span></button>`);
     openCard(
       'New Flag Guess game',
       `<h2>Flag Guess</h2><p>Three lives. The flags get harder as you go.</p>
       <div class="fg-modes">${buttons.join('')}</div>`,
-      (act) => begin(act as Mode)
+      (act) => begin(act as Mode | 'practice')
     );
   }
 
   function finish(): void {
     const { run } = save;
     if (!run) return;
-    const { mode, score, lives } = run;
+    const { mode, score, lives, mistakes } = run;
     const before = save.best[mode];
     const isBest = recordScore();
     // The run is over, so reopening the game starts at the menu
@@ -287,27 +317,65 @@ export function createGame(ctx: GameContext): GameInstance {
         ? `All ${total} flags seen, and you knew ${score} of them.`
         : `You knew ${count(score)} in ${MODE_TEXT[mode].name} mode.`;
     const bestLine = isBest || before === 0 ? '' : ` Your best is ${before}.`;
+    const rows = mistakes.map(({ code, picked }) => {
+      const wrong = countryOf(picked).name;
+      return `<li>${flagImg(code, '')}<span><b>${countryOf(code).name}</b>
+        <small>You picked ${flagImg(picked, '')} ${wrong}</small></span></li>`;
+    });
+    const missedList = rows.length ? `<ul class="fg-missed" aria-label="Flags you missed">${rows.join('')}</ul>` : '';
     openCard(
       title,
       `${isBest ? '<span class="arcade-badge-best">New best</span>' : ''}
       <h2>${title}</h2><p>${text}${bestLine}</p>
+      ${missedList}
       <div class="arcade-modal-actions">
         <button type="button" class="arcade-btn" data-act="menu">Change Mode</button>
+        ${mistakes.length ? '<button type="button" class="arcade-btn" data-act="practice">Practise Missed Flags</button>' : ''}
         <button type="button" class="arcade-btn arcade-btn-primary" data-act="again">Play Again</button>
       </div>`,
-      (act) => (act === 'again' ? begin(mode) : openMenu())
+      (act) => (act === 'again' ? begin(mode) : act === 'practice' ? begin(act) : openMenu())
+    );
+  }
+
+  function finishPractice(): void {
+    const { practice, missed } = save;
+    if (!practice) return;
+    const { learnt, once, wrong } = practiceResult(practice, missed);
+    save.practice = null;
+    store();
+    if (learnt.length > 0) ctx.audio.playWin();
+    const title = missed.length === 0 ? 'No missed flags left!' : 'Practice done';
+    const right = learnt.length + once.length;
+    const total = practice.deck.length;
+    const waiting = missed.length === 0 ? '' : ` ${count(missed.length)} still on your list.`;
+    const group = (label: string, codes: readonly string[]): string =>
+      codes.length === 0
+        ? ''
+        : `<h3>${label}</h3><ul class="fg-group">${codes
+            .map((code) => `<li>${flagImg(code, '')}<span>${countryOf(code).name}</span></li>`)
+            .join('')}</ul>`;
+    openCard(
+      title,
+      `<h2>${title}</h2><p>You knew ${right} of ${count(total)}.${waiting}</p>
+      ${group('Learnt', learnt)}${group('Right, once more to go', once)}${group('Not yet', wrong)}
+      <div class="arcade-modal-actions">
+        <button type="button" class="arcade-btn" data-act="menu">Change Mode</button>
+        ${missed.length ? '<button type="button" class="arcade-btn arcade-btn-primary" data-act="practice">Practise Again</button>' : ''}
+      </div>`,
+      (act) => (act === 'practice' ? begin(act) : openMenu())
     );
   }
 
   function requestNewGame(): void {
     if (closeConfirm) return;
     const { run } = save;
-    if (!run || (run.index === 0 && run.question.picked === null)) {
+    const round = current();
+    if (!round || (round.index === 0 && round.question.picked === null)) {
       openMenu();
       return;
     }
-    // The last answer already ended this run, so there is nothing to lose
-    if (isOver(run)) {
+    // The last answer already ended this round, so there is nothing to lose
+    if (isOver(round)) {
       recordScore();
       openMenu();
       return;
@@ -324,8 +392,10 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     };
     closeConfirm = openConfirm(root, {
-      title: 'Start a new game?',
-      message: `This run ends here. Your score of ${count(run.score)} still counts.`,
+      title: run ? 'Start a new game?' : 'End this practice?',
+      message: run
+        ? `This run ends here. Your score of ${count(run.score)} still counts.`
+        : 'Your answers so far are kept. The other flags stay on your list.',
       cancelLabel: 'Keep Playing',
       confirmLabel: 'New Game',
       onCancel: done(false),
@@ -351,7 +421,7 @@ export function createGame(ctx: GameContext): GameInstance {
     (e) => {
       const img = e.target;
       if (!(img instanceof HTMLImageElement)) return;
-      if (save.run?.question.picked === null) statusEl.textContent = 'Loading the flag…';
+      if (current()?.question.picked === null) statusEl.textContent = 'Loading the flag…';
       window.setTimeout(() => {
         if (!destroyed && img.isConnected) img.src = String(img.src);
       }, 2000);
@@ -361,7 +431,8 @@ export function createGame(ctx: GameContext): GameInstance {
   layout.addEventListener(
     'load',
     () => {
-      if (save.run?.question.picked === null) statusEl.textContent = askText(save.run.mode);
+      const round = current();
+      if (round?.question.picked === null) statusEl.textContent = askText(round.mode);
     },
     true
   );
@@ -374,7 +445,7 @@ export function createGame(ctx: GameContext): GameInstance {
   function onKeyDown(e: KeyboardEvent): void {
     if (isBlocked() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^[1-4]$/.test(e.key)) {
-      const code = save.run?.question.choices[Number(e.key) - 1];
+      const code = current()?.question.choices[Number(e.key) - 1];
       if (code) pick(code);
     } else if (e.key === 'Enter' || e.key === ' ') {
       // A focused button already gets its own press
@@ -384,9 +455,9 @@ export function createGame(ctx: GameContext): GameInstance {
   window.addEventListener('keydown', onKeyDown);
 
   // =========================================================================
-  // Start: carry on with a saved run, or choose a mode
+  // Start: carry on with a saved run or practice, or choose a mode
   // =========================================================================
-  if (save.run) {
+  if (current()) {
     renderTop();
     renderQuestion();
     scheduleNext();
