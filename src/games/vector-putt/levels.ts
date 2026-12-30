@@ -92,11 +92,11 @@ export const HOLES: readonly HoleDef[] = [
     cup: { x: 745, y: 170 },
   },
 
-  // Hole 3 — Diamond Pinball (Par 3)
+  // Hole 3 — Diamond Pinball (Par 2)
   {
     id: 3,
     name: 'Diamond Pinball',
-    par: 3,
+    par: 2,
     outlines: [
       [
         { x: 110, y: 175 },
@@ -175,11 +175,11 @@ export const HOLES: readonly HoleDef[] = [
     cup: { x: 785, y: 190 },
   },
 
-  // Hole 5 — Turbo Alley (Par 3)
+  // Hole 5 — Turbo Alley (Par 4)
   {
     id: 5,
     name: 'Turbo Alley',
-    par: 3,
+    par: 4,
     outlines: [
       [
         { x: 120, y: 95 },
@@ -234,11 +234,11 @@ export const HOLES: readonly HoleDef[] = [
     cup: { x: 205, y: 390 },
   },
 
-  // Hole 6 — Warp Gate (Par 2)
+  // Hole 6 — Warp Gate (Par 3)
   {
     id: 6,
     name: 'Warp Gate',
-    par: 2,
+    par: 3,
     outlines: [
       // Left island chamber
       [
@@ -283,11 +283,11 @@ export const HOLES: readonly HoleDef[] = [
     cup: { x: 785, y: 280 },
   },
 
-  // Hole 7 — Split Choice (Par 3)
+  // Hole 7 — Split Choice (Par 2)
   {
     id: 7,
     name: 'Split Choice',
-    par: 3,
+    par: 2,
     outlines: [
       [
         { x: 100, y: 185 },
@@ -344,7 +344,7 @@ export const HOLES: readonly HoleDef[] = [
       {
         id: 'h7-p1',
         a: { x: 315, y: 405 },
-        b: { x: 695, y: 405 },
+        b: { x: 750, y: 380 },
         radius: 19,
         colorIndex: 5,
       },
@@ -353,11 +353,11 @@ export const HOLES: readonly HoleDef[] = [
     cup: { x: 790, y: 280 },
   },
 
-  // Hole 8 — Prism Relay (Par 4)
+  // Hole 8 — Prism Relay (Par 3)
   {
     id: 8,
     name: 'Prism Relay',
-    par: 4,
+    par: 3,
     outlines: [
       [
         { x: 100, y: 325 },
@@ -422,11 +422,11 @@ export const HOLES: readonly HoleDef[] = [
     cup: { x: 760, y: 155 },
   },
 
-  // Hole 9 — Grand Citadel (Par 4)
+  // Hole 9 — Grand Citadel (Par 3)
   {
     id: 9,
     name: 'Grand Citadel',
-    par: 4,
+    par: 3,
     outlines: [
       [
         { x: 95, y: 330 },
