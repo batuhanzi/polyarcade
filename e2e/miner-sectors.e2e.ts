@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame } from './helpers';
+import { openGame, widenText } from './helpers';
 
 const KEY = 'polyarcade:v1:state:orbit-miner';
 
@@ -71,18 +71,6 @@ test('the jump screen shows the next twist, and the jump brings it', async ({ pa
   await expect(page.locator('.om-upg-btn').nth(2)).toContainText('68 u/s');
   expect((await save(page)).twistSeen).toBe(2);
 });
-
-/** Some machines and phones have wider fonts than the one here */
-async function widenText(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const style = document.createElement('style');
-      style.textContent =
-        '.stage-shell, .stage-shell * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
-      document.head.append(style);
-    });
-  });
-}
 
 // Sectors with the longest texts, on the field or on the jump screen
 for (const sector of [2, 6, 7]) {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, unlock } from './helpers';
+import { openGame, unlock, widenText } from './helpers';
 
 const KEY = 'polyarcade:v1:state:polyhand';
 
@@ -47,18 +47,6 @@ async function openWith(page: Page, over: Record<string, unknown>): Promise<void
   await unlock(page);
   await page.getByRole('button', { name: 'Play PolyHand', exact: true }).click();
   await page.locator('.stage-loading-overlay').waitFor({ state: 'hidden' });
-}
-
-/** GitHub's machine and many phones have a wider font than this one */
-async function widenText(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const style = document.createElement('style');
-      style.textContent =
-        '.stage-shell, .stage-shell * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
-      document.head.append(style);
-    });
-  });
 }
 
 const stored = (page: Page) =>

@@ -1,19 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, unlock } from './helpers';
+import { openGame, unlock, widenText } from './helpers';
 
 const node = (id: string, type: string, gx: number, gy: number) => ({ id, type, gx, gy });
 const wire = (id: string, from: string, to: string) => ({ id, from, to });
-
-/** Phones without Inter fall back to a wider font */
-const widenText = (page: Page) =>
-  page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const style = document.createElement('style');
-      style.textContent =
-        '.stage-shell, .stage-shell * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
-      document.head.append(style);
-    });
-  });
 
 /** Two generators, two amplifiers, one sink: 8 pulses per second */
 const SAVE = {
