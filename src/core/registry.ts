@@ -263,7 +263,7 @@ export const GAMES: readonly GameMeta[] = [
       { keys: 'Click Tile', action: 'Rotate mirror or splitter 90°' },
       { keys: 'Match Colors', action: 'Route colored beams to matching targets' },
       { keys: 'R-Click', action: 'Rotate the other way' },
-      { keys: 'Z / R', action: 'Undo turn / Reset current puzzle' },
+      { keys: 'Z / R', action: 'Undo turn (move still counts) / Reset current puzzle' },
       { keys: '[ / ]', action: 'Previous / next level' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
