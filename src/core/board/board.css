@@ -144,6 +144,32 @@
   flex: 1;
 }
 
+/* With a game's own buttons: four arrows, then three buttons */
+.bd-nav.has-actions {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+}
+
+.bd-nav.has-actions .arcade-btn {
+  grid-column: span 4;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+
+.bd-nav.has-actions [data-nav]:not([data-nav='new']) {
+  grid-column: span 3;
+}
+
+.bd-action-icon {
+  display: none;
+}
+
+.bd-action-icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
 /* ---- Prompts ---- */
 .bd-overlay {
   align-items: safe center;
@@ -309,6 +335,10 @@
     min-height: 34px;
     padding: 4px 8px;
   }
+
+  .bd-nav.has-actions .arcade-btn {
+    min-height: 38px;
+  }
 }
 
 /* ---- Small phone held upright ---- */
@@ -327,6 +357,35 @@
 
   .bd-moves {
     padding: 2px 6px;
+  }
+}
+
+/* ---- Upright without room for two rows of buttons: all in one ---- */
+@container (max-aspect-ratio: 1/1) and ((max-height: 700px) or (min-width: 500px)) {
+  .bd-nav.has-actions {
+    display: flex;
+  }
+
+  .bd-nav.has-actions [data-action] {
+    flex: 1;
+  }
+}
+
+@container (max-aspect-ratio: 1/1) and (max-height: 700px) and (max-width: 499.98px) {
+  .bd-nav.has-actions {
+    gap: 5px;
+  }
+
+  .bd-nav.has-actions [data-action] {
+    flex: none;
+  }
+
+  .bd-action-icon {
+    display: block;
+  }
+
+  .bd-action-label {
+    display: none;
   }
 }
 

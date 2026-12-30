@@ -10,7 +10,7 @@ import {
   type Move,
 } from './rules';
 
-export type EndReason = 'checkmate' | 'stalemate' | 'material' | 'repetition' | 'fifty';
+export type EndReason = 'checkmate' | 'resign' | 'stalemate' | 'material' | 'repetition' | 'fifty';
 
 export interface Outcome {
   /** null = draw */
@@ -80,6 +80,32 @@ export class ChessGame {
     return played;
   }
 
+  /** How many moves this side has played */
+  movesBy(color: Color): number {
+    return (this.history.length + (color === WHITE ? 1 : 0)) >> 1;
+  }
+
+  /** Undoes this side's last move and any reply to it. Returns false if there is none. */
+  takeBack(color: Color): boolean {
+    if (this.movesBy(color) === 0) return false;
+    const count = this.turn === color ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      this.position.undo();
+      this.history.pop();
+      this.keys.pop();
+    }
+    this.legal = this.position.legalMoves();
+    this.outcome = null;
+    return true;
+  }
+
+  /** Only a game this side has begun, and that is not over, can be resigned. */
+  resign(color: Color): boolean {
+    if (this.outcome || this.movesBy(color) === 0) return false;
+    this.outcome = { winner: -color as Color, reason: 'resign' };
+    return true;
+  }
+
   private findOutcome(): Outcome | null {
     const pos = this.position;
     if (this.legal.length === 0) {
@@ -103,12 +129,15 @@ export interface SavedChess {
   level: number;
   color: Color;
   moves: string[];
+  resigned?: true;
+  /** A move was taken back, so the result does not count */
+  practice?: true;
 }
 
 /** Rebuilds a saved game by replaying it. Returns null if any part of it is not valid. */
 export function restoreGame(
   raw: unknown
-): { level: number; color: Color; game: ChessGame } | null {
+): { level: number; color: Color; game: ChessGame; practice: boolean } | null {
   if (!raw || typeof raw !== 'object') return null;
   const s = raw as Partial<Record<keyof SavedChess, unknown>>;
   if (s.v !== 1 || !Array.isArray(s.moves)) return null;
@@ -116,9 +145,11 @@ export function restoreGame(
   if (!Number.isInteger(s.level) || (s.level as number) < 1 || (s.level as number) > MAX_LEVEL) {
     return null;
   }
+  const color = s.color as Color;
   const game = new ChessGame();
   for (const uci of s.moves as unknown[]) {
     if (typeof uci !== 'string' || !game.play(uci)) return null;
   }
-  return { level: s.level as number, color: s.color as Color, game };
+  if (s.resigned === true) game.resign(color);
+  return { level: s.level as number, color, game, practice: s.practice === true };
 }
