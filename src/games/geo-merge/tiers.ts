@@ -12,7 +12,10 @@ export interface TierSpec {
   readonly radius: number;
   /** Visual radius multiplier so regular polygons fill their collider naturally */
   readonly visualScale: number;
-  /** Base score awarded when this tier is formed by a merge */
+  /**
+   * Base score awarded when this tier is formed by a merge. About 2.5x per tier, so a big shape is worth
+   * more than the small merges it is made of. Check __tests__/balance.test.ts after changing it.
+   */
   readonly mergePoints: number;
   readonly colorIndex: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
   readonly particleShape: ParticleShape;
@@ -39,7 +42,7 @@ export const TIERS: readonly TierSpec[] = [
     isStar: false,
     radius: 22,
     visualScale: 1.18,
-    mergePoints: 10,
+    mergePoints: 2,
     colorIndex: 1,
     particleShape: 'triangle',
   },
@@ -51,7 +54,7 @@ export const TIERS: readonly TierSpec[] = [
     isStar: false,
     radius: 29,
     visualScale: 1.12,
-    mergePoints: 25,
+    mergePoints: 5,
     colorIndex: 2,
     particleShape: 'square',
   },
@@ -63,7 +66,7 @@ export const TIERS: readonly TierSpec[] = [
     isStar: false,
     radius: 37,
     visualScale: 1.08,
-    mergePoints: 50,
+    mergePoints: 15,
     colorIndex: 3,
     particleShape: 'triangle',
   },
@@ -75,7 +78,7 @@ export const TIERS: readonly TierSpec[] = [
     isStar: false,
     radius: 46,
     visualScale: 1.05,
-    mergePoints: 100,
+    mergePoints: 40,
     colorIndex: 4,
     particleShape: 'square',
   },
@@ -87,7 +90,7 @@ export const TIERS: readonly TierSpec[] = [
     isStar: false,
     radius: 56,
     visualScale: 1.04,
-    mergePoints: 180,
+    mergePoints: 100,
     colorIndex: 5,
     particleShape: 'circle',
   },
@@ -99,7 +102,7 @@ export const TIERS: readonly TierSpec[] = [
     isStar: false,
     radius: 68,
     visualScale: 1.03,
-    mergePoints: 320,
+    mergePoints: 250,
     colorIndex: 6,
     particleShape: 'square',
   },

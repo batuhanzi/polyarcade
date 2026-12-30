@@ -5,6 +5,7 @@ import {
   DANGER_DWELL_SEC,
   hasDangerViolation,
   MergeQueue,
+  nextChain,
   resolveSimultaneousMerges,
   stepDangerDwell,
 } from '../merge-logic';
@@ -158,6 +159,15 @@ describe('geo-merge deduplication & progression', () => {
       basePoints: SUPERNOVA_BONUS_POINTS,
     });
     expect('resultTier' in supernova).toBe(false);
+  });
+
+  it('extends a chain only from a shape that merged moments ago', () => {
+    const dropped = { chain: 0, chainLeft: 0 };
+    expect(nextChain(dropped, dropped)).toBe(1);
+    expect(nextChain({ chain: 2, chainLeft: 0.5 }, dropped)).toBe(3);
+    expect(nextChain({ chain: 2, chainLeft: 0.5 }, { chain: 4, chainLeft: 0.1 })).toBe(5);
+    // Too late: the shape counts as an ordinary one again
+    expect(nextChain({ chain: 4, chainLeft: 0 }, dropped)).toBe(1);
   });
 
   it('computes chain score multipliers and continuous 2.0s danger dwell fairly', () => {
