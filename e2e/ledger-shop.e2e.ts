@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, pauseOverlay } from './helpers';
+import { openGame, pauseOverlay, widenText } from './helpers';
 
 const KEY = 'polyarcade:v1:state:micro-ledger';
 
@@ -28,18 +28,6 @@ async function openWithSave(page: Page, extra: Record<string, unknown>): Promise
     [KEY, extra] as const
   );
   await openGame(page, 'Micro Ledger');
-}
-
-/** Some phones, and GitHub's machine, have a wider font than this one */
-async function widenText(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const style = document.createElement('style');
-      style.textContent =
-        '.stage-shell, .stage-shell * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
-      document.head.append(style);
-    });
-  });
 }
 
 const shopBtn = (page: Page) => page.locator('.ml-shop-btn');

@@ -664,9 +664,9 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Micro Ledger',
     genre: 'Idle',
     tagline: 'Sleek geometric incremental dashboard with live sparklines, tech tree, and prestige.',
-    controls: 'Click Core Pulse · Buy Generators (×1/×10/Max) & Research Tech · Prestige for multipliers',
+    controls: 'Click Core Pulse · Buy Generators (×1/×10/Max) & Research Tech · Prestige for multipliers and shop Seals',
     touchControls:
-      'Tap Core Pulse · Buy generators and research · Prestige for multipliers',
+      'Tap Core Pulse · Buy generators and research · Prestige for multipliers and shop Seals',
     scoreLabel: 'Rate',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
@@ -675,8 +675,9 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Click Core', action: 'Generate manual pulses & ripple' },
       { keys: '×1 / ×10 / Max', action: 'Bulk-buy tiered generators' },
-      { keys: 'Research', action: 'Unlock synergy tech (cleared by prestige)' },
-      { keys: 'Prestige', action: 'Reset ledger for permanent multiplier' },
+      { keys: 'Research', action: 'Unlock synergy tech (cleared by prestige unless kept by the shop)' },
+      { keys: 'Prestige', action: 'Reset ledger for permanent multiplier and Seals' },
+      { keys: 'Shop', action: 'Spend Seals on upgrades that outlive resets' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
       <rect x="18" y="16" width="144" height="68" rx="10" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.8"/>
