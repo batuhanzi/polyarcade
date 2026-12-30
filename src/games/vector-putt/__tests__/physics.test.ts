@@ -3,6 +3,7 @@ import { HOLES, TOTAL_PAR } from '../levels';
 import {
   BALL_RADIUS,
   CUP_RADIUS,
+  MAX_LAUNCH_SPEED,
   MIN_STOP_SPEED,
   PORTAL_COOLDOWN,
   WORLD_HEIGHT,
@@ -468,6 +469,34 @@ describe('Vector Putt — 9-Hole Course Structural Validation', () => {
     expect(warped).toBe(true);
     expect(b6.x).toBeGreaterThan(505);
     expect(isPointInHoleBounds(b6.x, b6.y, h6)).toBe(true);
+  });
+});
+
+describe('Vector Putt — Hole 7 hole-in-one', () => {
+  const aces = (degrees: number, power: number): boolean => {
+    const hole = HOLES[6];
+    const ball = createBall(hole.start.x, hole.start.y);
+    const speed = (0.12 + 0.88 * Math.pow(power, 1.15)) * MAX_LAUNCH_SPEED;
+    ball.vx = Math.cos((degrees * Math.PI) / 180) * speed;
+    ball.vy = Math.sin((degrees * Math.PI) / 180) * speed;
+    for (let i = 0; i < 60 * 20 && isBallMoving(ball, hole); i++) stepBallPhysics(ball, hole, 1 / 60);
+    return ball.inCup;
+  };
+
+  it('has no wide range of shots through the warp that all drop in', () => {
+    let sunk = 0;
+    let shots = 0;
+    for (let degrees = 40; degrees <= 65; degrees++) {
+      for (let power = 0.5; power <= 1; power += 0.05) {
+        shots++;
+        if (aces(degrees, power)) sunk++;
+      }
+    }
+    expect(sunk / shots).toBeLessThan(0.1);
+  });
+
+  it('still allows one along the boost lane', () => {
+    expect([-37, -36.5, -36, -35.5, -35].some((degrees) => aces(degrees, 1))).toBe(true);
   });
 });
 
