@@ -27,7 +27,8 @@ export const widenText = (page: Page): Promise<void> =>
   page.addInitScript(() => {
     document.addEventListener('DOMContentLoaded', () => {
       const style = document.createElement('style');
-      style.textContent = '.stage-shell, .stage-shell * { letter-spacing: 0.04em !important; }';
+      style.textContent =
+        '.stage-shell, .stage-shell * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
       document.head.append(style);
     });
   });
