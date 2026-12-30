@@ -395,7 +395,7 @@ export function computeBuildStats(
       speed: pulseSpeedTable[pIdx],
       pierce: pulsePierceTable[pIdx],
       range: 340 + pIdx * 18,
-      homing: evolved.includes('pulse') ? 7 : 0,
+      homing: evolved.includes('pulse') ? 5.5 : 0,
     },
     blades: {
       level: bIdx,

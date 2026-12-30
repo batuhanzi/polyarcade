@@ -213,10 +213,6 @@ const VIEW_AREA = 500_000;
 const SPAWN_DISTANCE = 540;
 /** Enemies left further behind than this come back in from the edge */
 const RELOCATE_DISTANCE = 1300;
-/** In a full endless swarm, enemies further than this are out of the fight and may be moved */
-const RECYCLE_DISTANCE = 420;
-/** Shortest time between groups of new enemies in endless mode, in seconds */
-const ENDLESS_SPAWN_INTERVAL = 0.28;
 
 export function createGame(ctx: GameContext): GameInstance {
   let theme: ThemePalette = ctx.getTheme();
@@ -600,10 +596,13 @@ export function createGame(ctx: GameContext): GameInstance {
       iconBox.className = 'os-upgrade-icon';
       iconBox.innerHTML = getUpgradeIconSvg(def.id, accentColor);
 
-      const keyChip = document.createElement('kbd');
-      keyChip.className = 'arcade-kbd';
-      keyChip.textContent = String(idx + 1);
-      top.append(iconBox, keyChip);
+      top.append(iconBox);
+      if (!isTouch()) {
+        const keyChip = document.createElement('kbd');
+        keyChip.className = 'arcade-kbd';
+        keyChip.textContent = String(idx + 1);
+        top.append(keyChip);
+      }
 
       const titleRow = document.createElement('div');
       titleRow.className = 'os-upgrade-title-row';
@@ -738,7 +737,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (evolution) {
       build = applyEvolution(build, evolution.weapon);
       ctx.audio.playLevelUp();
-      showBanner(`${chosen.name} evolved: ${evolution.name}`, false, 2.8);
+      showBanner(`Evolved: ${evolution.name}`, false, 2.8);
     } else {
       build = applyUpgrade(build, chosen.id);
     }
@@ -1024,26 +1023,20 @@ export function createGame(ctx: GameContext): GameInstance {
     return 'charger';
   };
 
-  /** Index of the enemy furthest from the player, bosses aside; -1 if there is none */
-  const findFarthestEnemy = (): number => {
-    let farIdx = -1;
-    let farDistSq = -1;
-    for (let i = 0; i < enemies.length; i++) {
-      if (enemies[i].kind === 'boss') continue;
-      const dx = enemies[i].x - playerX;
-      const dy = enemies[i].y - playerY;
-      const d2 = dx * dx + dy * dy;
-      if (d2 > farDistSq) {
-        farDistSq = d2;
-        farIdx = i;
-      }
-    }
-    return farIdx;
-  };
-
   const spawnMiniBoss = (): void => {
     if (enemies.length >= MAX_ENEMIES) {
-      const farIdx = findFarthestEnemy();
+      let farIdx = -1;
+      let farDistSq = -1;
+      for (let i = 0; i < enemies.length; i++) {
+        if (enemies[i].kind === 'boss') continue;
+        const dx = enemies[i].x - playerX;
+        const dy = enemies[i].y - playerY;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > farDistSq) {
+          farDistSq = d2;
+          farIdx = i;
+        }
+      }
       if (farIdx >= 0) {
         enemies.splice(farIdx, 1);
       }
@@ -1329,7 +1322,7 @@ export function createGame(ctx: GameContext): GameInstance {
         vy: Math.sin(a) * pStats.speed,
         radius: pStats.level >= 5 ? 5.6 : 4.6,
         damage: pStats.damage,
-        life: pStats.homing > 0 ? 1.4 : 0.95,
+        life: pStats.homing > 0 ? 1.15 : 0.95,
         pierceLeft: pStats.pierce,
         level: pStats.level,
         homing: pStats.homing,
@@ -1666,26 +1659,14 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // Enemy Spawning (hard-capped at MAX_ENEMIES)
     spawnTimer -= dt;
-    if (spawnTimer <= 0 && (enemies.length < MAX_ENEMIES || endlessMode)) {
+    if (spawnTimer <= 0 && enemies.length < MAX_ENEMIES) {
       const waveFactor = currentWave + (endlessMode ? (currentWave - 10) * 0.6 : 0);
-      const baseInterval = Math.max(
-        endlessMode ? ENDLESS_SPAWN_INTERVAL : 0.24,
-        1.05 - waveFactor * 0.075
-      );
+      const baseInterval = Math.max(0.24, 1.05 - waveFactor * 0.075);
       const batchSize = waveFactor >= 8 ? 3 : waveFactor >= 4 ? 2 : 1;
-      for (let i = 0; i < batchSize; i++) {
+      const toSpawn = Math.min(batchSize, MAX_ENEMIES - enemies.length);
+      for (let i = 0; i < toSpawn; i++) {
         const pos = getSpawnPosOutsideView(56);
-        if (enemies.length < MAX_ENEMIES) {
-          spawnEnemyAt(pickWaveEnemyKind(currentWave), pos.x, pos.y, currentWave);
-        } else if (endlessMode) {
-          // A full swarm would stop new arrivals and make a weak build safer than a strong one,
-          // so enemies left behind come back in from the edge instead
-          const far = enemies[findFarthestEnemy()];
-          if (!far || Math.hypot(far.x - playerX, far.y - playerY) < RECYCLE_DISTANCE) break;
-          far.x = pos.x;
-          far.y = pos.y;
-          far.lungeTrail.length = 0;
-        }
+        spawnEnemyAt(pickWaveEnemyKind(currentWave), pos.x, pos.y, currentWave);
       }
       spawnTimer = baseInterval * (0.85 + Math.random() * 0.3);
     }
