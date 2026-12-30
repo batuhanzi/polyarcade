@@ -188,6 +188,16 @@
   margin-left: 5px;
 }
 
+.fd-root .bd-wins {
+  margin-left: auto;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
 /* ---- Same breakpoints as the shared layout ---- */
 @container (max-aspect-ratio: 1/1) {
   .fd-root .bd-layout {

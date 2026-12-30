@@ -57,6 +57,33 @@
   background: color-mix(in srgb, var(--ink) 14%, transparent);
 }
 
+/* ---- Preview: the new disc see-through, and a dot of its colour on each disc it turns ---- */
+.rv-root .bd-board {
+  --rv-mine: var(--rv-black);
+  --rv-mine-rim: var(--rv-black-line);
+}
+
+.rv-root .bd-board.is-white {
+  --rv-mine: var(--rv-white);
+  --rv-mine-rim: var(--rv-white-line);
+}
+
+.rv-sq.is-aimed::after {
+  inset: 9%;
+  border: 2px dashed var(--ink);
+  background: color-mix(in srgb, var(--rv-mine) 60%, transparent);
+  opacity: 1;
+}
+
+.rv-disc.is-turning::before {
+  content: '';
+  position: absolute;
+  inset: 27%;
+  border: 1.5px solid var(--rv-mine-rim);
+  border-radius: 50%;
+  background: var(--rv-mine);
+}
+
 .rv-sq:focus-visible {
   outline: 3px solid var(--bd-mark);
   outline-offset: -3px;
@@ -172,4 +199,13 @@
 
 .bd-color-icon .rv-disc + .rv-disc {
   margin-left: -8px;
+}
+
+.rv-root .bd-wins {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
 }

@@ -127,6 +127,8 @@ describe('Reversi game', () => {
   it('restores a saved game, and rejects a damaged one', () => {
     const good = { v: 1, level: 3, color: WHITE, moves: WIPEOUT.split(' ') };
     expect(restoreGame(good)).toMatchObject({ level: 3, color: WHITE, game: { outcome: BLACK } });
+    expect(restoreGame(good)!.earlier).toBeNull();
+    expect(restoreGame({ ...good, match: [1, 0] })!.earlier).toEqual([1, 0]);
     expect(restoreGame({ ...good, moves: [] })!.game.history).toHaveLength(0);
     for (const bad of [
       null,
@@ -137,6 +139,7 @@ describe('Reversi game', () => {
       { ...good, level: 6 },
       { ...good, level: 2.5 },
       { ...good, color: 0 },
+      { ...good, match: [1, 1] },
       { ...good, moves: 'd3' },
       { ...good, moves: ['a1'] },
       { ...good, moves: ['d3', 7] },
@@ -144,5 +147,18 @@ describe('Reversi game', () => {
     ]) {
       expect(restoreGame(bad), JSON.stringify(bad)).toBeNull();
     }
+  });
+
+  it('knows what a move would turn over, without playing it', () => {
+    const game = play('f5 f6 d3 e3 f3 f4 g7');
+    const { lo, hi } = game.position;
+    for (const sq of game.legalMoves()) {
+      const after = play('f5 f6 d3 e3 f3 f4 g7');
+      after.play(squareName(sq));
+      expect(game.wouldFlip(sq)).toEqual(after.flippedBy(8));
+    }
+    expect(game.wouldFlip(squareFrom('a1'))).toEqual([]);
+    expect(game.wouldFlip(squareFrom('f5'))).toEqual([]);
+    expect([game.position.lo, game.position.hi]).toEqual([lo, hi]);
   });
 });

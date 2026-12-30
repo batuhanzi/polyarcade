@@ -124,6 +124,8 @@ describe('Four Drop rules', () => {
     const live = restoreGame({ v: 1, level: 4, color: PURPLE, moves: [3, 3, 2] })!;
     expect(live).toMatchObject({ level: 4, color: PURPLE });
     expect(live.game.moves).toEqual([3, 3, 2]);
+    expect(live.earlier).toBeNull();
+    expect(restoreGame({ v: 1, level: 4, color: PURPLE, moves: [3], match: [-1] })!.earlier).toEqual([-1]);
     const over = restoreGame({ v: 1, level: 1, color: YELLOW, moves: [0, 1, 0, 1, 0, 1, 0] })!;
     expect(over.game.outcome?.winner).toBe(YELLOW);
   });
@@ -137,6 +139,7 @@ describe('Four Drop rules', () => {
     ['no moves', { v: 1, level: 1, color: 1 }],
     ['a column that does not exist', { v: 1, level: 1, color: 1, moves: [7] }],
     ['a move as text', { v: 1, level: 1, color: 1, moves: ['3'] }],
+    ['a match that is already over', { v: 1, level: 1, color: 1, moves: [], match: [1, 1] }],
     ['an overfull column', { v: 1, level: 1, color: 1, moves: [0, 0, 0, 0, 0, 0, 0] }],
     ['moves after the end', { v: 1, level: 1, color: 1, moves: [0, 1, 0, 1, 0, 1, 0, 1] }],
   ])('rejects a save with %s', (_name, raw) => {
