@@ -50,6 +50,8 @@ export interface GameContext {
   onScoreUpdate: (score: number, sublabel?: string) => void;
   /** Scoped to meta.id & meta.lowerIsBetter; persists PB if beaten and returns true if new best */
   submitScore: (finalScore: number) => boolean;
+  /** The stored best, to compare with before a score is final */
+  getBest: () => number | null;
   /** Shows this in the header instead of the stored best, for a game whose modes have their own */
   showBest: (best: number | null) => void;
   /** Game-scoped state persistence (auto-namespaced to meta.id) */

@@ -153,6 +153,8 @@ function unlock(): void {
     storage.resetGamesOnce('idle-balance-2', ['node-flow', 'micro-ledger', 'orbit-miner']);
     // Every screen now shows the same arena; scores from before cannot be compared
     storage.resetGamesOnce('same-arena', ['ricochet-dash', 'orbit-swarm']);
+    // Geo Merge pays small merges less and planned chains more; old scores are out of reach
+    storage.resetGamesOnce('geo-merge-points', ['geo-merge']);
     renderRoute();
   } else {
     activeStageHandle?.syncViewport();

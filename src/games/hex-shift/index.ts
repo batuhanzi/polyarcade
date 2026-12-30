@@ -1,7 +1,6 @@
 import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
-import { storage } from '../../core/storage';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
@@ -640,7 +639,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   /** The card still offers Undo, so it only compares the score; leaving the card submits it */
   function showGameOver(): void {
-    isNewBestModal = score > (storage.getBest('hex-shift') ?? 0);
+    isNewBestModal = score > (ctx.getBest() ?? 0);
     setModal('gameover');
   }
 

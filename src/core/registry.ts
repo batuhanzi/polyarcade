@@ -191,6 +191,12 @@ export const GAMES: readonly GameMeta[] = [
     controls: 'Move pointer or A/D to aim · Click or Space to drop',
     touchControls:
       'Drag to aim · Let go to drop · Match two equal shapes to merge them',
+    rules: [
+      'Drop a shape onto an equal one: they merge into the next bigger shape.',
+      'If the new shape touches its equal right away, that is a chain: ×2, ×3, up to ×6 points.',
+      'Big shapes are worth far more than small ones, so plan where they grow.',
+      'The game ends when a shape stays above the line at the top for 2 seconds.',
+    ],
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#fbbf24',

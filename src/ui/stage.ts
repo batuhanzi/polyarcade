@@ -849,6 +849,7 @@ export function mountStage(
       }
       return isNewBest;
     },
+    getBest: () => storage.getBest(meta.id),
     showBest: (best) => {
       if (disposed) return;
       ownBest = best;

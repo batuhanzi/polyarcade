@@ -40,6 +40,7 @@ Each game exports `createGame(ctx): GameInstance`.
 - `onEscape()` (optional) closes an open prompt or selection and returns true; otherwise Esc pauses.
 - `destroy()` stops loops and timers, removes window/document listeners and clears the DOM.
 - `onScoreUpdate` is live HUD only; `submitScore` persists a best and respects `lowerIsBetter`.
+- `showBest(n)` replaces the header's best for a game whose modes have their own; `describeBest` in the registry does the same for the games page. `getBest()` reads the stored best.
 - Never call `loop.stop()` then `loop.start()` inside the loop's own tick: it schedules two frame chains and doubles the speed.
 
 **Idle games:** locked time is credited on resume (or next open), capped at 8 hours. A manual pause earns nothing. While away, `savedAtMs` must stay at the moment of locking so closing the tab does not lose the time.
