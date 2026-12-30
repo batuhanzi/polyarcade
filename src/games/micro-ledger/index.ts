@@ -11,8 +11,11 @@ import {
   TECH_NODES,
   applyCoreClick,
   applyOfflineProgress,
+  autoBuy,
   buyGenerator,
+  buyShop,
   buyTech,
+  canBuyShop,
   canBuyTech,
   computeClickPower,
   computeTotalRate,
@@ -22,6 +25,9 @@ import {
   getGeneratorTotalRate,
   getMilestoneProgress,
   getPrestigePreview,
+  getSealBalance,
+  getShopPrice,
+  getTechCost,
   hasTech,
   isTechUnlocked,
   performPrestige,
@@ -34,8 +40,9 @@ import {
   type LedgerState,
   type TechId,
 } from './ledger-engine';
+import { SEALS_PER_ARTIFACT, SHOP_ITEMS, getAutoPulses } from './ledger-shop';
 
-type ActiveModal = null | 'restart' | 'prestige';
+type ActiveModal = null | 'restart' | 'prestige' | 'shop';
 
 const SPARKLINE_POINTS = 60;
 const SPARKLINE_SAMPLE_SEC = 0.5;
@@ -66,6 +73,8 @@ interface TechBtnRefs {
   btn: HTMLButtonElement;
   footerEl: HTMLSpanElement;
 }
+
+const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -226,7 +235,10 @@ export function createGame(ctx: GameContext): GameInstance {
   const prestigeMultEl = document.createElement('span');
   prestigeMultEl.className = 'ml-prestige-mult';
   prestigeMultEl.textContent = '×1.00';
-  prestigeTop.append(prestigeTitleWrap, prestigeMultEl);
+  const shopBtn = document.createElement('button');
+  shopBtn.type = 'button';
+  shopBtn.className = 'ml-shop-btn';
+  prestigeTop.append(prestigeTitleWrap, prestigeMultEl, shopBtn);
 
   const prestigeBody = document.createElement('div');
   prestigeBody.className = 'ml-prestige-body';
@@ -575,15 +587,23 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   // Modals (Restart & Prestige)
   // =========================================================================
+  function showModal(kind: ActiveModal): void {
+    activeModal = kind;
+    modalBox.innerHTML = '';
+    modalBox.className = kind === 'shop' ? 'arcade-modal ml-shop' : 'arcade-modal';
+    modalOverlay.hidden = false;
+    dashboard.inert = true;
+  }
+
   function closeModal(): void {
     activeModal = null;
     modalOverlay.hidden = true;
+    dashboard.inert = false;
     modalBox.innerHTML = '';
   }
 
   function openRestartModal(): void {
-    activeModal = 'restart';
-    modalBox.innerHTML = '';
+    showModal('restart');
 
     const title = document.createElement('h2');
     title.textContent = 'Reset Micro Ledger?';
@@ -591,7 +611,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const desc = document.createElement('p');
     desc.textContent =
       state.artifacts > 0
-        ? `You hold ${state.artifacts} Prestige Artifact${state.artifacts === 1 ? '' : 's'} (×${getPrestigePreview(state).currentMultiplier.toFixed(2)}). Choose whether to keep Prestige or wipe all progress.`
+        ? `You hold ${state.artifacts} Prestige Artifact${state.artifacts === 1 ? '' : 's'} (×${getPrestigePreview(state).currentMultiplier.toFixed(2)}). Choose whether to keep Prestige and the shop or wipe all progress.`
         : 'Reset your current run energy, generators, and researched tech nodes.';
 
     const actions = document.createElement('div');
@@ -609,13 +629,13 @@ export function createGame(ctx: GameContext): GameInstance {
       closeModal();
       syncUI();
       saveNow();
-      showToast('Current run reset (Prestige preserved)');
+      showToast('Current run reset (Prestige and shop kept)');
     });
 
     const fullWipeBtn = document.createElement('button');
     fullWipeBtn.type = 'button';
     fullWipeBtn.className = 'arcade-btn arcade-btn-danger';
-    fullWipeBtn.textContent = 'Full Wipe (incl. Prestige)';
+    fullWipeBtn.textContent = 'Full Wipe (incl. Prestige and shop)';
     fullWipeBtn.addEventListener('click', () => {
       const fresh = createInitialState(Date.now());
       Object.assign(state, fresh);
@@ -641,15 +661,13 @@ export function createGame(ctx: GameContext): GameInstance {
 
     actions.append(resetRunBtn, fullWipeBtn, cancelBtn);
     modalBox.append(title, desc, actions);
-    modalOverlay.hidden = false;
   }
 
   function openPrestigeModal(): void {
     const preview = getPrestigePreview(state);
     if (preview.pendingArtifacts <= 0) return;
 
-    activeModal = 'prestige';
-    modalBox.innerHTML = '';
+    showModal('prestige');
 
     const title = document.createElement('h2');
     title.textContent = 'Forge Prestige Artifacts';
@@ -658,9 +676,13 @@ export function createGame(ctx: GameContext): GameInstance {
     stat.className = 'ml-modal-stat';
     stat.textContent = `+${preview.pendingArtifacts} Artifact${preview.pendingArtifacts === 1 ? '' : 's'} · ×${preview.currentMultiplier.toFixed(2)} → ×${preview.nextMultiplier.toFixed(2)}`;
 
+    const seals = document.createElement('div');
+    seals.className = 'ml-modal-stat';
+    seals.textContent = `+${plural(preview.pendingArtifacts * SEALS_PER_ARTIFACT, 'Seal')} for the shop`;
+
     const desc = document.createElement('p');
     desc.textContent =
-      'Resets energy, generators, and research tech in exchange for a permanent multiplier to all clicks and generator output.';
+      'Resets energy, generators, and research tech in exchange for a permanent multiplier to all output and Seals for permanent upgrades.';
 
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
@@ -679,7 +701,7 @@ export function createGame(ctx: GameContext): GameInstance {
         syncUI();
         saveNow();
         showToast(
-          `+${gained} Artifact${gained === 1 ? '' : 's'} forged! Permanent ×${getPrestigePreview(state).currentMultiplier.toFixed(2)}`
+          `+${plural(gained, 'Artifact')} and ${plural(gained * SEALS_PER_ARTIFACT, 'Seal')} forged! Permanent ×${getPrestigePreview(state).currentMultiplier.toFixed(2)}`
         );
       } else {
         closeModal();
@@ -696,8 +718,89 @@ export function createGame(ctx: GameContext): GameInstance {
     });
 
     actions.append(confirmBtn, cancelBtn);
-    modalBox.append(title, stat, desc, actions);
-    modalOverlay.hidden = false;
+    modalBox.append(title, stat, seals, desc, actions);
+  }
+
+  function openShop(): void {
+    showModal('shop');
+
+    const header = document.createElement('div');
+    header.className = 'ml-shop-header';
+    const title = document.createElement('h2');
+    title.textContent = 'Seal shop';
+    const balanceEl = document.createElement('span');
+    balanceEl.className = 'ml-shop-balance';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'arcade-btn';
+    closeBtn.textContent = 'Close';
+    closeBtn.addEventListener('click', () => {
+      ctx.audio.playClick();
+      closeModal();
+    });
+    header.append(title, balanceEl, closeBtn);
+
+    const intro = document.createElement('p');
+    intro.textContent = `Every artifact gives ${SEALS_PER_ARTIFACT} Seals. What you buy here is yours for good, resets included.`;
+
+    const listEl = document.createElement('div');
+    listEl.className = 'ml-shop-list';
+    const refreshers = SHOP_ITEMS.map((def) => {
+      const card = document.createElement('div');
+      card.className = 'ml-shop-item';
+      const top = document.createElement('div');
+      top.className = 'ml-shop-item-top';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'ml-shop-name';
+      nameEl.textContent = def.name;
+      const levelEl = document.createElement('span');
+      levelEl.className = 'ml-shop-level';
+      top.append(nameEl, levelEl);
+      const nowEl = document.createElement('p');
+      nowEl.className = 'ml-shop-now';
+      const nextEl = document.createElement('p');
+      nextEl.className = 'ml-shop-next';
+      const buyBtn = document.createElement('button');
+      buyBtn.type = 'button';
+      buyBtn.className = 'arcade-btn ml-shop-buy';
+      buyBtn.addEventListener('click', (e) => {
+        if (shellPaused || !buyShop(state, def.id)) return;
+        if (e.detail > 0) buyBtn.blur();
+        ctx.audio.playLevelUp();
+        checkAndSubmitPeak();
+        syncUI();
+        saveNow();
+        refresh();
+      });
+      card.append(top, nowEl, nextEl, buyBtn);
+      listEl.append(card);
+
+      return () => {
+        const level = state.shop[def.id];
+        const price = getShopPrice(state, def.id);
+        const affordable = canBuyShop(state, def.id);
+        levelEl.textContent = `Level ${level}/${def.costs.length}`;
+        nowEl.hidden = level === 0;
+        nowEl.textContent = level > 0 ? `Now: ${def.effect(level)}` : '';
+        nextEl.hidden = price === null;
+        nextEl.textContent = price === null ? '' : `Next: ${def.effect(level + 1)}`;
+        buyBtn.disabled = !affordable;
+        buyBtn.classList.toggle('arcade-btn-primary', affordable);
+        card.classList.toggle('is-owned', price === null);
+        if (price === null) buyBtn.textContent = '✓ Owned';
+        else if (state.artifacts < def.opensAt[level]) {
+          buyBtn.textContent = `Needs ${plural(def.opensAt[level], 'artifact')} · ${plural(price, 'Seal')}`;
+        } else buyBtn.textContent = `Buy · ${plural(price, 'Seal')}`;
+        buyBtn.setAttribute('aria-label', `${def.name}: ${buyBtn.textContent}`);
+      };
+    });
+    const refresh = (): void => {
+      balanceEl.textContent = plural(getSealBalance(state), 'Seal');
+      for (const update of refreshers) update();
+    };
+    refresh();
+
+    modalBox.append(header, intro, listEl);
   }
 
   // =========================================================================
@@ -709,7 +812,9 @@ export function createGame(ctx: GameContext): GameInstance {
 
     energyValEl.textContent = formatCompact(state.energy);
     ratePillEl.textContent = `+${formatCompactRate(rate)}`;
-    clickMetaEl.textContent = `+${formatCompact(clickPower)} / pulse`;
+    const autoPulses = getAutoPulses(state.shop);
+    clickMetaEl.textContent =
+      `+${formatCompact(clickPower)} / pulse` + (autoPulses > 0 ? ` · auto ${autoPulses}/s` : '');
     coreBtnGainEl.textContent = `+${formatCompact(clickPower)}`;
     sparkPeakStrong.textContent = formatCompactRate(Math.max(state.peakRate, rate));
 
@@ -762,7 +867,7 @@ export function createGame(ctx: GameContext): GameInstance {
       } else if (!unlocked) {
         refs.footerEl.textContent = `Need ${tech.requiresLabel}`;
       } else {
-        refs.footerEl.textContent = formatCompact(tech.cost);
+        refs.footerEl.textContent = formatCompact(getTechCost(state, tech.id));
       }
     }
 
@@ -781,6 +886,14 @@ export function createGame(ctx: GameContext): GameInstance {
       prestigeBtn.textContent = 'Prestige (+0)';
       prestigeBtn.disabled = true;
     }
+
+    const seals = getSealBalance(state);
+    shopBtn.textContent = `Shop · ${seals}`;
+    shopBtn.setAttribute('aria-label', `Shop, ${plural(seals, 'Seal')}`);
+    shopBtn.classList.toggle(
+      'is-affordable',
+      SHOP_ITEMS.some((def) => canBuyShop(state, def.id))
+    );
 
     // Live Stage HUD update
     ctx.onScoreUpdate(
@@ -925,6 +1038,13 @@ export function createGame(ctx: GameContext): GameInstance {
     openPrestigeModal();
   });
 
+  shopBtn.addEventListener('click', (e) => {
+    if (shellPaused || activeModal) return;
+    if (e.detail > 0) shopBtn.blur();
+    ctx.audio.playClick();
+    openShop();
+  });
+
   modalOverlay.addEventListener('click', (e) => {
     if (e.target === modalOverlay) {
       closeModal();
@@ -968,6 +1088,7 @@ export function createGame(ctx: GameContext): GameInstance {
     // Pause economy during modal so numbers don't shift under the confirmation dialog.
     if (!activeModal) {
       tickEconomy(state, dt);
+      if (autoBuy(state)) checkAndSubmitPeak();
 
       sparkAccum += dt;
       if (sparkAccum >= SPARKLINE_SAMPLE_SEC) {

@@ -29,6 +29,25 @@ export interface OrbitMinerSaveState {
   peakRate: number;
   cometsCaught: number;
   savedAtMs: number;
+  /** Last sector whose twist was announced; missing in saves from before the twists */
+  twistSeen?: number;
+}
+
+export interface SectorTwist {
+  id: string;
+  name: string;
+  /** One line with the good and the bad side; must agree with the factors below */
+  text: string;
+  /** Factors on the normal value; left out means unchanged */
+  ore?: number;
+  beam?: number;
+  speed?: number;
+  cargo?: number;
+  cost?: Partial<Record<UpgradeKey, number>>;
+  /** How many times as often comets come */
+  cometRate?: number;
+  cometValue?: number;
+  unloadSec?: number;
 }
 
 export interface OfflineGainResult {
@@ -57,9 +76,11 @@ export interface FleetMetrics {
   cargoCapacity: number;
   roundTripSec: number;
   mineTimeSec: number;
+  unloadSec: number;
   cycleTimeSec: number;
   perDroneRate: number;
   sectorMultiplier: number;
+  oreMultiplier: number;
   totalRate: number;
 }
 
@@ -95,6 +116,70 @@ export const SECTOR_INCOME_GROWTH = 2.2;
 export const SECTOR_COST_GROWTH = 2.2;
 export const SECTOR_GOAL_BASE = 300_000;
 export const SECTOR_GOAL_GROWTH = 5;
+
+/** Each one makes a different upgrade the best buy. Sector 2 has the first; after the last they repeat. */
+export const SECTOR_TWISTS: readonly SectorTwist[] = [
+  {
+    id: 'rich-ore',
+    name: 'Rich ore',
+    text: 'Ore is worth 25% more, but drones fly half as fast.',
+    ore: 1.25,
+    speed: 0.5,
+  },
+  {
+    id: 'comet-shower',
+    name: 'Comet shower',
+    text: 'Comets come twice as often but pay 25% less, and ore is worth 10% less.',
+    ore: 0.9,
+    cometRate: 2,
+    cometValue: 0.75,
+  },
+  {
+    id: 'drone-sale',
+    name: 'Drone sale',
+    text: 'Drones cost a third, but other upgrades cost 50% more.',
+    cost: { drones: 1 / 3, beamPower: 1.5, thrusterSpeed: 1.5, cargoBay: 1.5, cometScanner: 1.5 },
+  },
+  {
+    id: 'hard-rock',
+    name: 'Hard rock',
+    text: 'Ore is worth twice as much, but beams cut 60% slower.',
+    ore: 2,
+    beam: 0.4,
+  },
+  {
+    id: 'solar-wind',
+    name: 'Solar wind',
+    text: 'Thrusters cost 90% less, but drones carry 40% less.',
+    cost: { thrusterSpeed: 0.1 },
+    cargo: 0.6,
+  },
+  {
+    id: 'drone-shortage',
+    name: 'Drone shortage',
+    text: 'Drones cost three times as much, but other upgrades cost a third less.',
+    cost: {
+      drones: 3,
+      beamPower: 2 / 3,
+      thrusterSpeed: 2 / 3,
+      cargoBay: 2 / 3,
+      cometScanner: 2 / 3,
+    },
+  },
+  {
+    id: 'slow-dock',
+    name: 'Slow dock',
+    text: 'Ore is worth 2.5 times as much, but unloading takes 4 seconds.',
+    ore: 2.5,
+    unloadSec: 4,
+  },
+];
+
+/** The same for everyone; sector 1 has none */
+export function getSectorTwist(sector: number): SectorTwist | null {
+  const s = safeInt(sector, 1, 1);
+  return s < 2 ? null : SECTOR_TWISTS[(s - 2) % SECTOR_TWISTS.length];
+}
 
 const COMPACT_TIERS: readonly [number, string][] = [
   [1e18, 'Qi'],
@@ -171,6 +256,8 @@ export function sanitizeSaveState(
     savedAtMs: safeNonNeg(r.savedAtMs, fresh.savedAtMs),
   };
 
+  if (typeof r.twistSeen === 'number') state.twistSeen = safeInt(r.twistSeen, 0, 0);
+
   if (state.totalCrystalsEarned < state.sectorCrystalsEarned) {
     state.totalCrystalsEarned = state.sectorCrystalsEarned;
   }
@@ -183,7 +270,9 @@ export function sanitizeSaveState(
  * Note: `drones` starts at level 1 (so buying drone #2 uses exponent 0).
  */
 export function getUpgradeCost(key: UpgradeKey, currentLevel: number, sector = 1): number {
-  const base = UPGRADE_BASE_COSTS[key] * Math.pow(SECTOR_COST_GROWTH, safeInt(sector, 1, 1) - 1);
+  const twistCost = getSectorTwist(sector)?.cost?.[key] ?? 1;
+  const base =
+    UPGRADE_BASE_COSTS[key] * twistCost * Math.pow(SECTOR_COST_GROWTH, safeInt(sector, 1, 1) - 1);
   if (!Number.isFinite(currentLevel)) return base;
   const growth = UPGRADE_COST_GROWTH[key];
   const exp = key === 'drones' ? Math.max(0, Math.floor(currentLevel) - 1) : Math.max(0, Math.floor(currentLevel));
@@ -223,14 +312,14 @@ export function getCargoCapacity(level: number): number {
   return 8 * Math.pow(1.24, lv);
 }
 
-export function getCometSpawnInterval(level: number): number {
+export function getCometSpawnInterval(level: number, sector = 1): number {
   const lv = safeInt(level, 0, 0);
-  return Math.max(8, 18 * Math.pow(0.88, lv));
+  return Math.max(8, 18 * Math.pow(0.88, lv)) / (getSectorTwist(sector)?.cometRate ?? 1);
 }
 
-export function getCometValueMultiplier(level: number): number {
+export function getCometValueMultiplier(level: number, sector = 1): number {
   const lv = safeInt(level, 0, 0);
-  return 1 + 0.12 * lv;
+  return (1 + 0.12 * lv) * (getSectorTwist(sector)?.cometValue ?? 1);
 }
 
 /** Permanent sector prestige multiplier: Sector 1 = 1x, Sector 2 = 2.2x, Sector 3 = 4.84x... */
@@ -255,16 +344,19 @@ export function computeFleetMetrics(state: OrbitMinerSaveState): FleetMetrics {
   const visibleDrones = getVisibleDroneCount(drones);
   const fleetTier = getFleetTier(drones);
   const fleetTierMultiplier = getFleetTierMultiplier(drones);
-  const beamPower = getBeamPower(state.upgrades.beamPower);
-  const flightSpeed = getFlightSpeed(state.upgrades.thrusterSpeed);
-  const cargoCapacity = getCargoCapacity(state.upgrades.cargoBay);
+  const twist = getSectorTwist(state.sector);
+  const beamPower = getBeamPower(state.upgrades.beamPower) * (twist?.beam ?? 1);
+  const flightSpeed = getFlightSpeed(state.upgrades.thrusterSpeed) * (twist?.speed ?? 1);
+  const cargoCapacity = getCargoCapacity(state.upgrades.cargoBay) * (twist?.cargo ?? 1);
+  const unloadSec = twist?.unloadSec ?? UNLOAD_PAUSE_SEC;
+  const oreMultiplier = twist?.ore ?? 1;
   const sectorMultiplier = getSectorMultiplier(state.sector);
 
   const roundTripSec = (2 * NOMINAL_ORBIT_RADIUS) / flightSpeed;
   const mineTimeSec = cargoCapacity / beamPower;
-  const cycleTimeSec = roundTripSec + mineTimeSec + UNLOAD_PAUSE_SEC;
+  const cycleTimeSec = roundTripSec + mineTimeSec + unloadSec;
   const perDroneRate = cycleTimeSec > 0 ? cargoCapacity / cycleTimeSec : 0;
-  const rawTotal = perDroneRate * drones * fleetTierMultiplier * sectorMultiplier;
+  const rawTotal = perDroneRate * drones * fleetTierMultiplier * sectorMultiplier * oreMultiplier;
   const totalRate = Number.isFinite(rawTotal) && rawTotal >= 0 ? rawTotal : 0;
 
   return {
@@ -276,9 +368,11 @@ export function computeFleetMetrics(state: OrbitMinerSaveState): FleetMetrics {
     cargoCapacity,
     roundTripSec,
     mineTimeSec,
+    unloadSec,
     cycleTimeSec,
     perDroneRate,
     sectorMultiplier,
+    oreMultiplier,
     totalRate,
   };
 }
@@ -295,7 +389,7 @@ export function computeSteadyStateRate(state: OrbitMinerSaveState): number {
  */
 export function computeCometReward(state: OrbitMinerSaveState): number {
   const rate = computeSteadyStateRate(state);
-  const scannerMult = getCometValueMultiplier(state.upgrades.cometScanner);
+  const scannerMult = getCometValueMultiplier(state.upgrades.cometScanner, state.sector);
   const base = Math.max(12 * getSectorMultiplier(state.sector), rate * 3);
   const reward = base * scannerMult;
   return Number.isFinite(reward) && reward > 0 ? Math.round(reward) : 12;

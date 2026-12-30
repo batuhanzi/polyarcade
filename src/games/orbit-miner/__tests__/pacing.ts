@@ -23,7 +23,7 @@ export function simulateSectors(sectors: number, catchesComets: boolean): number
   const income = (): number =>
     computeSteadyStateRate(state) +
     (catchesComets
-      ? computeCometReward(state) / getCometSpawnInterval(state.upgrades.cometScanner)
+      ? computeCometReward(state) / getCometSpawnInterval(state.upgrades.cometScanner, state.sector)
       : 0);
   const wait = (sec: number): void => {
     time += sec;

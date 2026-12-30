@@ -16,6 +16,8 @@ test('old idle progress and bests are cleared once; other games keep theirs', as
   await expect(page.locator('#arcade-layer')).toContainText('4,321');
   await expect(page.locator('#arcade-layer')).not.toContainText('Qi');
   await page.getByRole('button', { name: 'Play Orbit Miner', exact: true }).click();
+  // The first visit starts with the rules, and the game waits for them
+  await page.getByRole('button', { name: 'Got It' }).click();
   await expect(page.locator('.om-sector-pill')).toContainText(/sector 1\b/i);
 
   // The new save must survive the next visit

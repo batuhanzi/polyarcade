@@ -5,13 +5,19 @@ import { createGameLoop } from '../../core/loop';
 import { isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
+  FIELD_SLOW,
+  FIELD_TICK,
   UPGRADE_DEFS,
+  applyEvolution,
   applyUpgrade,
+  canReroll,
   createInitialBuildState,
-  generateUpgradeChoices,
+  dealDraft,
+  evolutionHint,
+  getEvolution,
   xpRequiredForLevel,
+  type DraftCard,
   type PlayerBuildState,
-  type UpgradeDef,
   type UpgradeId,
 } from './upgrades';
 
@@ -39,6 +45,7 @@ interface Enemy {
   angle: number;
   hitFlash: number;
   bladeHitCd: number;
+  fieldHitCd: number;
   // Orbiter AI
   orbitDir: number;
   shootCd: number;
@@ -66,6 +73,8 @@ interface Projectile {
   life: number;
   pierceLeft: number;
   level: number;
+  /** Turn rate towards the nearest enemy, in radians per second; 0 flies straight */
+  homing: number;
   hitIds: Set<number>;
   trail: TrailPoint[];
   trailTimer: number;
@@ -92,8 +101,10 @@ interface XpShard {
 }
 
 interface BeamVisual {
+  /** Points where the beam hit */
   nodes: TrailPoint[];
-  cracklePath: TrailPoint[];
+  /** One jagged line, or one per jump when the beam forks */
+  cracklePaths: TrailPoint[][];
   life: number;
   maxLife: number;
   level: number;
@@ -112,11 +123,23 @@ interface NovaWave {
   hitIds: Set<number>;
 }
 
+/** What an evolved nova blast leaves behind */
+interface NovaField {
+  x: number;
+  y: number;
+  radius: number;
+  damage: number;
+  life: number;
+  maxLife: number;
+}
+
 const MAX_ENEMIES = 120;
 const MAX_XP_SHARDS = 150;
 const MAX_PLAYER_TRAIL = 6;
 const MAX_BOLT_TRAIL = 5;
 const MAX_LUNGE_TRAIL = 5;
+/** Spin of the second blade ring compared with the first */
+const OUTER_SPIN = 0.75;
 const PLAYER_RADIUS = 13;
 const PLAYER_IFRAMES = 0.6;
 const CHARGER_TELEGRAPH_TIME = 0.6;
@@ -301,7 +324,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   // Upgrade Draft Overlay
   const draftOverlay = document.createElement('div');
-  draftOverlay.className = 'arcade-overlay';
+  draftOverlay.className = 'arcade-overlay os-draft-overlay';
   draftOverlay.hidden = true;
 
   const draftModal = document.createElement('div');
@@ -313,7 +336,10 @@ export function createGame(ctx: GameContext): GameInstance {
     isTouch() ? 'Select a core module' : 'Select a core module · Press <kbd class="arcade-kbd">1</kbd> <kbd class="arcade-kbd">2</kbd> <kbd class="arcade-kbd">3</kbd>';
   const draftGrid = document.createElement('div');
   draftGrid.className = 'os-draft-grid';
-  draftModal.append(draftTitle, draftSub, draftGrid);
+  const rerollBtn = document.createElement('button');
+  rerollBtn.type = 'button';
+  rerollBtn.className = 'arcade-btn arcade-btn-sm os-reroll-btn';
+  draftModal.append(draftTitle, draftSub, draftGrid, rerollBtn);
   draftOverlay.appendChild(draftModal);
 
   // Victory / Game Over Modal Overlay
@@ -372,7 +398,8 @@ export function createGame(ctx: GameContext): GameInstance {
   let xp = 0;
   let xpNeeded = xpRequiredForLevel(1);
   let pendingLevelUps = 0;
-  let activeDraftChoices: UpgradeDef[] = [];
+  let activeDraftChoices: DraftCard[] = [];
+  let rerollUsed = false;
 
   let score = 0;
   let kills = 0;
@@ -426,6 +453,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const xpShards: XpShard[] = [];
   const beamVisuals: BeamVisual[] = [];
   const novaWaves: NovaWave[] = [];
+  const novaFields: NovaField[] = [];
 
   // Reusable spatial hash grid for O(N) enemy separation
   const sepGrid = new Map<number, Enemy[]>();
@@ -504,12 +532,17 @@ export function createGame(ctx: GameContext): GameInstance {
       iconWrap.className = 'os-badge-icon';
       iconWrap.innerHTML = getUpgradeIconSvg(def.id, color);
 
+      const evolution = build.evolved.some((id) => id === def.id) ? getEvolution(def.id) : null;
       const nameSpan = document.createElement('span');
-      nameSpan.textContent = def.shortName;
+      nameSpan.textContent = evolution?.shortName ?? def.shortName;
 
       const lvSpan = document.createElement('span');
       lvSpan.className = 'os-badge-lv';
-      if (lv >= def.maxLevel) {
+      if (evolution) {
+        badge.classList.add('is-evolved');
+        badge.style.setProperty('--os-card-accent', color);
+        lvSpan.textContent = 'EVO';
+      } else if (lv >= def.maxLevel) {
         lvSpan.classList.add('is-max');
         lvSpan.textContent = 'MAX';
       } else {
@@ -545,7 +578,7 @@ export function createGame(ctx: GameContext): GameInstance {
     draftTitle.textContent = `Level ${level} — Upgrade Core`;
     draftGrid.replaceChildren();
 
-    activeDraftChoices.forEach((def, idx) => {
+    activeDraftChoices.forEach(({ def, evolution }, idx) => {
       const currentLv = build.levels[def.id];
       const nextLv = currentLv + 1;
       const accentColor = theme.shapes[def.colorIndex];
@@ -553,6 +586,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'os-upgrade-card';
+      card.classList.toggle('is-evolution', evolution !== null);
       card.style.setProperty('--os-card-accent', accentColor);
 
       const top = document.createElement('div');
@@ -562,21 +596,27 @@ export function createGame(ctx: GameContext): GameInstance {
       iconBox.className = 'os-upgrade-icon';
       iconBox.innerHTML = getUpgradeIconSvg(def.id, accentColor);
 
-      const keyChip = document.createElement('kbd');
-      keyChip.className = 'arcade-kbd';
-      keyChip.textContent = String(idx + 1);
-      top.append(iconBox, keyChip);
+      top.append(iconBox);
+      if (!isTouch()) {
+        const keyChip = document.createElement('kbd');
+        keyChip.className = 'arcade-kbd';
+        keyChip.textContent = String(idx + 1);
+        top.append(keyChip);
+      }
 
       const titleRow = document.createElement('div');
       titleRow.className = 'os-upgrade-title-row';
 
       const nameEl = document.createElement('span');
       nameEl.className = 'os-upgrade-name';
-      nameEl.textContent = def.name;
+      nameEl.textContent = evolution?.name ?? def.name;
 
       const tierEl = document.createElement('span');
       tierEl.className = 'os-upgrade-tier';
-      if (currentLv === 0) {
+      if (evolution) {
+        tierEl.classList.add('is-evolve');
+        tierEl.textContent = 'EVOLVE';
+      } else if (currentLv === 0) {
         tierEl.classList.add('is-new');
         tierEl.textContent = 'NEW';
       } else if (nextLv >= def.maxLevel) {
@@ -589,7 +629,12 @@ export function createGame(ctx: GameContext): GameInstance {
 
       const descEl = document.createElement('p');
       descEl.className = 'os-upgrade-desc';
-      descEl.textContent = def.describeLevel(nextLv);
+      descEl.textContent = evolution?.description ?? def.describeLevel(nextLv);
+
+      const hint = evolution ? `Evolved ${def.name}` : evolutionHint(build, def.id);
+      const hintEl = document.createElement('p');
+      hintEl.className = 'os-upgrade-hint';
+      hintEl.textContent = hint;
 
       const footer = document.createElement('div');
       footer.className = 'os-upgrade-footer';
@@ -609,7 +654,9 @@ export function createGame(ctx: GameContext): GameInstance {
       }
 
       footer.append(catEl, pips);
-      card.append(top, titleRow, descEl, footer);
+      card.append(top, titleRow, descEl);
+      if (hint) card.append(hintEl);
+      card.append(footer);
       card.addEventListener('click', () => {
         card.blur();
         selectDraftChoice(idx);
@@ -617,11 +664,25 @@ export function createGame(ctx: GameContext): GameInstance {
 
       draftGrid.appendChild(card);
     });
+
+    const available = !rerollUsed && canReroll(build, activeDraftChoices);
+    rerollBtn.disabled = !available;
+    rerollBtn.textContent = rerollUsed
+      ? 'Reroll used'
+      : available
+        ? 'Reroll cards (once per run)'
+        : 'No other cards to deal';
+    if (available && !isTouch()) {
+      const key = document.createElement('kbd');
+      key.className = 'arcade-kbd';
+      key.textContent = '4';
+      rerollBtn.append(key);
+    }
   };
 
   const openNextDraft = (): void => {
     if (gameOver || victoryPaused) return;
-    const choices = generateUpgradeChoices(build.levels, 3);
+    const choices = dealDraft(build);
     if (choices.length === 0) {
       pendingLevelUps = Math.max(0, pendingLevelUps - 1);
       score += 250;
@@ -652,26 +713,47 @@ export function createGame(ctx: GameContext): GameInstance {
     render();
   };
 
+  const rerollDraft = (): void => {
+    if (!draftPaused || shellPaused || gameOver || victoryPaused) return;
+    if (rerollUsed || !canReroll(build, activeDraftChoices)) return;
+    ctx.audio.playClick();
+    rerollUsed = true;
+    const shown = activeDraftChoices.filter((card) => !card.evolution).map((card) => card.def.id);
+    activeDraftChoices = dealDraft(build, 3, Math.random, shown);
+    renderDraftCards();
+  };
+  rerollBtn.addEventListener('click', () => {
+    rerollBtn.blur();
+    rerollDraft();
+  });
+
   const selectDraftChoice = (index: number): void => {
     if (!draftPaused || shellPaused || gameOver || victoryPaused) return;
-    const chosen = activeDraftChoices[index];
-    if (!chosen) return;
+    const card = activeDraftChoices[index];
+    if (!card) return;
+    const { def: chosen, evolution } = card;
 
     ctx.audio.playClick();
-    build = applyUpgrade(build, chosen.id);
+    if (evolution) {
+      build = applyEvolution(build, evolution.weapon);
+      ctx.audio.playLevelUp();
+      showBanner(`Evolved: ${evolution.name}`, false, 2.8);
+    } else {
+      build = applyUpgrade(build, chosen.id);
+    }
     pendingLevelUps = Math.max(0, pendingLevelUps - 1);
     activeDraftChoices = [];
 
     fx.shockwave(playerX, playerY, theme.shapes[chosen.colorIndex], {
       startRadius: 14,
-      maxRadius: 96,
-      life: 0.42,
+      maxRadius: evolution ? 190 : 96,
+      life: evolution ? 0.6 : 0.42,
       lineWidth: 2.5,
     });
     fx.floatText(
       playerX,
       playerY - 26,
-      `${chosen.shortName} Lv.${build.levels[chosen.id]}`,
+      evolution?.name ?? `${chosen.shortName} Lv.${build.levels[chosen.id]}`,
       theme.shapes[chosen.colorIndex],
       { size: 14, life: 0.9 }
     );
@@ -894,6 +976,7 @@ export function createGame(ctx: GameContext): GameInstance {
       angle: Math.random() * Math.PI * 2,
       hitFlash: 0,
       bladeHitCd: 0,
+      fieldHitCd: 0,
       orbitDir: Math.random() < 0.5 ? -1 : 1,
       shootCd: 1.5 + Math.random() * 1.4,
       shootCharge: 0,
@@ -1048,7 +1131,8 @@ export function createGame(ctx: GameContext): GameInstance {
     amount: number,
     knockX = 0,
     knockY = 0,
-    accentOverride?: string
+    accentOverride?: string,
+    showNumber = true
   ): boolean => {
     if (enemy.hp <= 0) return false;
     enemy.hp -= amount;
@@ -1058,14 +1142,16 @@ export function createGame(ctx: GameContext): GameInstance {
     enemy.vx += knockX * resist;
     enemy.vy += knockY * resist;
 
-    const jitterX = (Math.random() - 0.5) * 14;
-    fx.floatText(
-      enemy.x + jitterX,
-      enemy.y - enemy.radius - 4,
-      String(Math.round(amount)),
-      accentOverride ?? (amount >= 36 ? theme.warning : theme.ink),
-      { size: amount >= 40 ? 14 : 12, life: 0.48, vy: -44 }
-    );
+    if (showNumber) {
+      const jitterX = (Math.random() - 0.5) * 14;
+      fx.floatText(
+        enemy.x + jitterX,
+        enemy.y - enemy.radius - 4,
+        String(Math.round(amount)),
+        accentOverride ?? (amount >= 36 ? theme.warning : theme.ink),
+        { size: amount >= 40 ? 14 : 12, life: 0.48, vy: -44 }
+      );
+    }
 
     if (enemy.hp <= 0) {
       handleEnemyDeath(enemy);
@@ -1236,9 +1322,10 @@ export function createGame(ctx: GameContext): GameInstance {
         vy: Math.sin(a) * pStats.speed,
         radius: pStats.level >= 5 ? 5.6 : 4.6,
         damage: pStats.damage,
-        life: 0.95,
+        life: pStats.homing > 0 ? 1.15 : 0.95,
         pierceLeft: pStats.pierce,
         level: pStats.level,
+        homing: pStats.homing,
         hitIds: new Set<number>(),
         trail: [{ x: sx, y: sy }],
         trailTimer: 0,
@@ -1254,6 +1341,9 @@ export function createGame(ctx: GameContext): GameInstance {
       spawnBolt(-0.14, 0);
       spawnBolt(0, 0);
       spawnBolt(0.14, 0);
+    } else if (pStats.homing > 0) {
+      // Seekers fan out wide and curve back in
+      for (const a of [-1.1, -0.4, 0.4, 1.1]) spawnBolt(a, 0);
     } else {
       spawnBolt(-0.2, -5);
       spawnBolt(-0.055, -5);
@@ -1296,26 +1386,28 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
 
-    const visited = new Set<number>();
+    const visited = new Set<number>([first.id]);
     const nodes: TrailPoint[] = [{ x: playerX, y: playerY }];
-    let current: Enemy | null = first;
-    let jumps = 0;
+    const branches: TrailPoint[][] = [];
+    const queue = [{ target: first, from: nodes[0] }];
 
-    while (current && jumps <= rStats.bounces) {
-      visited.add(current.id);
-      nodes.push({ x: current.x, y: current.y });
-      const prevPt = nodes[nodes.length - 2];
-      const dx = current.x - prevPt.x;
-      const dy = current.y - prevPt.y;
+    // Without forks each enemy adds one jump to the queue, which makes a single chain
+    for (let hit = 0; hit < queue.length && hit <= rStats.bounces; hit++) {
+      const { target, from } = queue[hit];
+      const point = { x: target.x, y: target.y };
+      nodes.push(point);
+      if (rStats.forks > 1) branches.push([from, point]);
+      const dx = point.x - from.x;
+      const dy = point.y - from.y;
       const len = Math.hypot(dx, dy) || 1;
       damageEnemy(
-        current,
+        target,
         rStats.damage,
         (dx / len) * 65,
         (dy / len) * 65,
         theme.shapes[1]
       );
-      fx.burst(current.x, current.y, theme.shapes[1], 4, {
+      fx.burst(point.x, point.y, theme.shapes[1], 4, {
         speedMin: 40,
         speedMax: 120,
         size: 3,
@@ -1323,14 +1415,19 @@ export function createGame(ctx: GameContext): GameInstance {
         shape: 'circle',
       });
 
-      const next = findNearestEnemy(current.x, current.y, rStats.bounceRange, visited);
-      current = next;
-      jumps++;
+      for (let f = 0; f < rStats.forks && queue.length <= rStats.bounces; f++) {
+        const next = findNearestEnemy(point.x, point.y, rStats.bounceRange, visited);
+        if (!next) break;
+        visited.add(next.id);
+        queue.push({ target: next, from: point });
+      }
     }
 
     beamVisuals.push({
       nodes,
-      cracklePath: buildCracklePath(nodes, rStats.level),
+      cracklePaths: (rStats.forks > 1 ? branches : [nodes]).map((path) =>
+        buildCracklePath(path, rStats.level)
+      ),
       life: 0.28,
       maxLife: 0.28,
       level: rStats.level,
@@ -1380,6 +1477,7 @@ export function createGame(ctx: GameContext): GameInstance {
     xpNeeded = xpRequiredForLevel(1);
     pendingLevelUps = 0;
     activeDraftChoices = [];
+    rerollUsed = false;
 
     score = 0;
     kills = 0;
@@ -1418,6 +1516,7 @@ export function createGame(ctx: GameContext): GameInstance {
     xpShards.length = 0;
     beamVisuals.length = 0;
     novaWaves.length = 0;
+    novaFields.length = 0;
     fx.clear();
 
     syncBadges();
@@ -1583,10 +1682,13 @@ export function createGame(ctx: GameContext): GameInstance {
     const bStats = build.stats.blades;
     if (bStats.level > 0) {
       bladeAngle += bStats.angularSpeed * dt;
-      for (let b = 0; b < bStats.count; b++) {
-        const a = bladeAngle + (Math.PI * 2 * b) / bStats.count;
-        const bx = playerX + Math.cos(a) * bStats.radius;
-        const by = playerY + Math.sin(a) * bStats.radius;
+      const blades = bStats.outerRadius > 0 ? bStats.count * 2 : bStats.count;
+      for (let b = 0; b < blades; b++) {
+        const outer = b >= bStats.count;
+        const ringRadius = outer ? bStats.outerRadius : bStats.radius;
+        const a = (outer ? -bladeAngle * OUTER_SPIN : bladeAngle) + (Math.PI * 2 * b) / bStats.count;
+        const bx = playerX + Math.cos(a) * ringRadius;
+        const by = playerY + Math.sin(a) * ringRadius;
         for (let i = enemies.length - 1; i >= 0; i--) {
           const e = enemies[i];
           if (e.hp <= 0 || e.bladeHitCd > 0) continue;
@@ -1612,6 +1714,16 @@ export function createGame(ctx: GameContext): GameInstance {
         const nearby = findNearestEnemy(playerX, playerY, nStats.radius * 1.45);
         if (nearby) {
           triggerNovaWave(1);
+          if (nStats.fieldTime > 0) {
+            novaFields.push({
+              x: playerX,
+              y: playerY,
+              radius: nStats.fieldRadius,
+              damage: nStats.fieldDamage,
+              life: nStats.fieldTime,
+              maxLife: nStats.fieldTime,
+            });
+          }
           novaTimer = nextCooldown(novaTimer, nStats.cooldown);
           if (nStats.echo) {
             pendingEchoTimer = 0.17;
@@ -1656,6 +1768,11 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
+    for (let i = novaFields.length - 1; i >= 0; i--) {
+      novaFields[i].life -= dt;
+      if (novaFields[i].life <= 0) novaFields.splice(i, 1);
+    }
+
     // 4. Ricochet Beam
     if (build.stats.ricochet.level > 0) {
       ricochetTimer -= dt;
@@ -1678,6 +1795,19 @@ export function createGame(ctx: GameContext): GameInstance {
       if (p.life <= 0) {
         projectiles.splice(i, 1);
         continue;
+      }
+      if (p.homing > 0) {
+        const target = findNearestEnemy(p.x, p.y, 260, p.hitIds);
+        if (target) {
+          const heading = Math.atan2(p.vy, p.vx);
+          const wanted = Math.atan2(target.y - p.y, target.x - p.x) - heading;
+          const turn = Math.atan2(Math.sin(wanted), Math.cos(wanted));
+          const maxTurn = p.homing * dt;
+          const next = heading + Math.max(-maxTurn, Math.min(maxTurn, turn));
+          const speed = Math.hypot(p.vx, p.vy);
+          p.vx = Math.cos(next) * speed;
+          p.vy = Math.sin(next) * speed;
+        }
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -1735,6 +1865,17 @@ export function createGame(ctx: GameContext): GameInstance {
 
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.bladeHitCd > 0) e.bladeHitCd = Math.max(0, e.bladeHitCd - dt);
+      if (e.fieldHitCd > 0) e.fieldHitCd = Math.max(0, e.fieldHitCd - dt);
+
+      // Overlapping fields count once
+      const field = novaFields.find((f) => Math.hypot(e.x - f.x, e.y - f.y) < f.radius + e.radius);
+      if (field && e.fieldHitCd <= 0) {
+        e.fieldHitCd = FIELD_TICK;
+        if (damageEnemy(e, field.damage, 0, 0, undefined, false)) {
+          enemies.splice(i, 1);
+          continue;
+        }
+      }
 
       const dx = playerX - e.x;
       const dy = playerY - e.y;
@@ -1889,6 +2030,11 @@ export function createGame(ctx: GameContext): GameInstance {
         e.angle = Math.atan2(e.vy || dy, e.vx || dx);
       }
 
+      if (field && e.kind !== 'boss' && e.aiState !== 'lunge') {
+        desiredVx *= FIELD_SLOW;
+        desiredVy *= FIELD_SLOW;
+      }
+
       const f = 1 - Math.exp(-blend * dt);
       e.vx += (desiredVx - e.vx) * f;
       e.vy += (desiredVy - e.vy) * f;
@@ -1956,8 +2102,10 @@ export function createGame(ctx: GameContext): GameInstance {
         enemyShots.splice(i, 1);
         continue;
       }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
+      const inField = novaFields.some((f) => Math.hypot(s.x - f.x, s.y - f.y) < f.radius);
+      const step = inField ? dt * FIELD_SLOW : dt;
+      s.x += s.vx * step;
+      s.y += s.vy * step;
 
       const dx = s.x - playerX;
       const dy = s.y - playerY;
@@ -2457,6 +2605,30 @@ export function createGame(ctx: GameContext): GameInstance {
       c.restore();
     }
 
+    // Fields left by an evolved nova, under everything else the ship fires
+    if (novaFields.length > 0) {
+      c.save();
+      c.fillStyle = theme.shapes[3];
+      c.strokeStyle = theme.shapes[3];
+      for (const f of novaFields) {
+        const fade = Math.min(1, f.life / 0.6, (f.maxLife - f.life) / 0.25);
+        const spin = visualClock * 0.35;
+        drawRegularPolygon(c, f.x, f.y, f.radius, 8, spin);
+        c.globalAlpha = fade * (isLight ? 0.13 : 0.1);
+        c.fill();
+        c.globalAlpha = fade * 0.55;
+        c.lineWidth = 1.6;
+        c.setLineDash([10, 7]);
+        c.stroke();
+        c.setLineDash([]);
+        // Embers closing in on the middle as the field burns down
+        drawRegularPolygon(c, f.x, f.y, f.radius * (f.life / f.maxLife), 8, -spin);
+        c.globalAlpha = fade * 0.32;
+        c.stroke();
+      }
+      c.restore();
+    }
+
     // 2. Crackling Ricochet Beams
     if (beamVisuals.length > 0) {
       const col = theme.shapes[1];
@@ -2465,13 +2637,12 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineJoin = 'round';
       for (let i = 0; i < beamVisuals.length; i++) {
         const b = beamVisuals[i];
-        if (b.cracklePath.length < 2) continue;
         const alpha = Math.max(0, b.life / b.maxLife);
 
         c.beginPath();
-        c.moveTo(b.cracklePath[0].x, b.cracklePath[0].y);
-        for (let k = 1; k < b.cracklePath.length; k++) {
-          c.lineTo(b.cracklePath[k].x, b.cracklePath[k].y);
+        for (const path of b.cracklePaths) {
+          c.moveTo(path[0].x, path[0].y);
+          for (let k = 1; k < path.length; k++) c.lineTo(path[k].x, path[k].y);
         }
 
         // Outer translucent channel
@@ -2549,7 +2720,15 @@ export function createGame(ctx: GameContext): GameInstance {
         c.translate(p.x, p.y);
         c.rotate(angle);
         c.beginPath();
-        if (p.level >= 5) {
+        if (p.homing > 0) {
+          // Finned seeker
+          c.moveTo(head * 1.9, 0);
+          c.lineTo(-head * 0.2, -head * 0.5);
+          c.lineTo(-head * 1.2, -head * 1.15);
+          c.lineTo(-head * 0.7, 0);
+          c.lineTo(-head * 1.2, head * 1.15);
+          c.lineTo(-head * 0.2, head * 0.5);
+        } else if (p.level >= 5) {
           c.moveTo(head * 1.55, 0);
           c.lineTo(0, -head * 0.84);
           c.lineTo(-head * 0.95, 0);
@@ -2578,7 +2757,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // 4. Orbiting Blades with Sweeping Blade Arcs
     const bStats = build.stats.blades;
-    if (bStats.level > 0) {
+    const drawBladeRing = (radius: number, angle: number, spin: 1 | -1): void => {
       const bladeCol = theme.shapes[5];
       c.save();
       // Subtle dashed orbit track
@@ -2587,7 +2766,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineWidth = 1.2;
       c.setLineDash([5, 7]);
       c.beginPath();
-      c.arc(playerX, playerY, bStats.radius, 0, Math.PI * 2);
+      c.arc(playerX, playerY, radius, 0, Math.PI * 2);
       c.stroke();
       c.setLineDash([]);
 
@@ -2595,33 +2774,33 @@ export function createGame(ctx: GameContext): GameInstance {
       const sweepRad = 0.42 + bStats.level * 0.05;
       c.lineCap = 'round';
       for (let b = 0; b < bStats.count; b++) {
-        const a = bladeAngle + (Math.PI * 2 * b) / bStats.count;
+        const a = angle + (Math.PI * 2 * b) / bStats.count;
         // Outer wide soft arc
         c.globalAlpha = isLight ? 0.2 : 0.24;
         c.lineWidth = bStats.bladeSize * 0.72;
         c.beginPath();
-        c.arc(playerX, playerY, bStats.radius, a - sweepRad, a - 0.04);
+        c.arc(playerX, playerY, radius, a - sweepRad * spin, a - 0.04 * spin, spin < 0);
         c.stroke();
 
         // Tight bright leading edge arc
         c.globalAlpha = isLight ? 0.48 : 0.58;
         c.lineWidth = 2.2;
         c.beginPath();
-        c.arc(playerX, playerY, bStats.radius + 1.5, a - sweepRad * 0.65, a);
+        c.arc(playerX, playerY, radius + 1.5, a - sweepRad * 0.65 * spin, a, spin < 0);
         c.stroke();
       }
       c.restore();
 
       // Multi-layered beveled blade polygons
       for (let b = 0; b < bStats.count; b++) {
-        const a = bladeAngle + (Math.PI * 2 * b) / bStats.count;
-        const bx = playerX + Math.cos(a) * bStats.radius;
-        const by = playerY + Math.sin(a) * bStats.radius;
+        const a = angle + (Math.PI * 2 * b) / bStats.count;
+        const bx = playerX + Math.cos(a) * radius;
+        const by = playerY + Math.sin(a) * radius;
         const s = bStats.bladeSize;
 
         c.save();
         c.translate(bx, by);
-        c.rotate(a + Math.PI * 0.5);
+        c.rotate(a + Math.PI * 0.5 * spin);
         c.beginPath();
         if (bStats.level >= 3) {
           c.moveTo(s * 1.32, 0);
@@ -2653,6 +2832,10 @@ export function createGame(ctx: GameContext): GameInstance {
         c.stroke();
         c.restore();
       }
+    };
+    if (bStats.level > 0) drawBladeRing(bStats.radius, bladeAngle, 1);
+    if (bStats.outerRadius > 0) {
+      drawBladeRing(bStats.outerRadius, -bladeAngle * OUTER_SPIN, -1);
     }
 
     // 5. Pickup Magnet Subtle Halo
@@ -3042,6 +3225,11 @@ export function createGame(ctx: GameContext): GameInstance {
       if (e.code === 'Digit3' || e.code === 'Numpad3') {
         e.preventDefault();
         selectDraftChoice(2);
+        return;
+      }
+      if (e.code === 'Digit4' || e.code === 'Numpad4') {
+        e.preventDefault();
+        rerollDraft();
         return;
       }
     }

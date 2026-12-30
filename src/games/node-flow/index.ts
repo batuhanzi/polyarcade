@@ -5,6 +5,16 @@ import { createGameLoop } from '../../core/loop';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
+  CONTRACT_RETRY_SECONDS,
+  CONTRACT_WAIT_AFTER_CLAIM,
+  CONTRACT_WAIT_AFTER_SKIP,
+  checkContract,
+  createContractState,
+  describeContract,
+  nextTurn,
+  offerContract,
+} from './contracts';
+import {
   GRID_COLS,
   GRID_ROWS,
   MAX_UPGRADE_LEVEL,
@@ -70,6 +80,9 @@ interface UpgradeDef {
 /** Reserved floating dock safe-area bands (in CSS px) */
 const SAFE_TOP = 76;
 const SAFE_BOTTOM = 72;
+
+/** Contracts wait for a network with something to rearrange */
+const CONTRACT_MIN_NODES = 4;
 
 const UPGRADE_DEFS: readonly UpgradeDef[] = [
   {
@@ -417,8 +430,63 @@ export function createGame(ctx: GameContext): GameInstance {
     state.hintDismissed = true;
     hintBar.hidden = true;
     persistState();
+    syncContract();
+    measureSafeArea();
   });
   hintBar.append(hintDot, hintText, hintCloseBtn);
+
+  // Contract card: takes the place of the hint once that is gone
+  const contractEl = document.createElement('div');
+  contractEl.className = 'nf-contract';
+  const contractToggle = document.createElement('button');
+  contractToggle.type = 'button';
+  contractToggle.className = 'nf-contract-toggle';
+  const contractBody = document.createElement('div');
+  contractBody.className = 'nf-contract-body';
+  const contractGoal = document.createElement('span');
+  contractGoal.className = 'nf-contract-goal';
+  const contractFlow = document.createElement('span');
+  contractFlow.className = 'nf-contract-check';
+  const contractShape = document.createElement('span');
+  contractShape.className = 'nf-contract-check';
+  const contractReward = document.createElement('span');
+  contractReward.className = 'nf-contract-reward';
+  contractReward.title = 'Contract pulses can be spent, but do not count towards Prestige';
+  const contractClaim = document.createElement('button');
+  contractClaim.type = 'button';
+  contractClaim.className = 'nf-contract-btn nf-contract-claim';
+  const contractSkip = document.createElement('button');
+  contractSkip.type = 'button';
+  contractSkip.className = 'nf-contract-btn';
+  contractSkip.textContent = 'Skip';
+  contractBody.append(contractGoal, contractFlow, contractShape, contractReward, contractSkip, contractClaim);
+  contractEl.append(contractToggle, contractBody);
+  guardDockElement(contractToggle);
+  guardDockElement(contractBody);
+
+  contractToggle.addEventListener('click', () => {
+    contractToggle.blur();
+    if (!isContractOpen() && state.contracts.active?.done) {
+      claimContract();
+      return;
+    }
+    ctx.audio.playClick();
+    state.contracts.open = !isContractOpen();
+    persistState();
+    syncContract();
+    measureSafeArea();
+  });
+  contractClaim.addEventListener('click', () => {
+    contractClaim.blur();
+    claimContract();
+  });
+  contractSkip.addEventListener('click', () => {
+    contractSkip.blur();
+    const { active } = state.contracts;
+    if (!active || active.done) return;
+    ctx.audio.playClick();
+    endContract(CONTRACT_WAIT_AFTER_SKIP);
+  });
 
   // Bottom Floating Dock Wrapper: Upgrades + Contextual Whisper
   const dockBottom = document.createElement('div');
@@ -489,7 +557,7 @@ export function createGame(ctx: GameContext): GameInstance {
   modalBox.className = 'arcade-modal';
   modalOverlay.appendChild(modalBox);
 
-  root.append(canvasWrap, dockTop, hintBar, dockBottom, toastEl, modalOverlay);
+  root.append(canvasWrap, dockTop, hintBar, contractEl, dockBottom, toastEl, modalOverlay);
   ctx.container.replaceChildren(root);
 
   // Create HiDPI canvas inside full-bleed canvasWrap
@@ -536,8 +604,96 @@ export function createGame(ctx: GameContext): GameInstance {
         hintBar.hidden = true;
         showToast('Nice! Add a Splitter for parallel Amplifier chains', 'success', 3200);
         persistState();
+        syncContract();
+        measureSafeArea();
       }
     }
+    checkActiveContract();
+  };
+
+  // ============================================================================
+  // Contracts
+  // ============================================================================
+  /** Folded at first on a phone held sideways, where the open card stands over the upgrades */
+  const isContractOpen = (): boolean => state.contracts.open ?? !isSidewaysPhone();
+
+  const checkActiveContract = (): void => {
+    const { active } = state.contracts;
+    if (!active || active.done) return;
+    if (!checkContract(active, state.graph, state.upgrades, throughput).done) return;
+    active.done = true;
+    ctx.audio.playLevelUp();
+    showToast(`Contract done: claim ${formatCompactNumber(active.reward)} pulses`, 'success', 3200);
+  };
+
+  const endContract = (wait: number): void => {
+    const { active } = state.contracts;
+    if (!active) return;
+    state.contracts.turn = nextTurn(active.kind);
+    state.contracts.active = null;
+    state.contracts.wait = wait;
+    persistState();
+    syncUI();
+  };
+
+  const claimContract = (): void => {
+    const { active } = state.contracts;
+    if (!active?.done) return;
+    // Not added to runEarned: see __tests__/pacing.test.ts
+    state.currency += active.reward;
+    ctx.audio.playWin();
+    showToast(`Contract paid ${formatCompactNumber(active.reward)} pulses`, 'success', 2200);
+    endContract(CONTRACT_WAIT_AFTER_CLAIM);
+  };
+
+  const tickContract = (dt: number): void => {
+    const { contracts } = state;
+    if (contracts.active || !state.hintDismissed || state.graph.nodes.length < CONTRACT_MIN_NODES) return;
+    contracts.wait -= dt;
+    if (contracts.wait > 0) return;
+    contracts.active = offerContract(state, contracts.turn);
+    contracts.wait = contracts.active ? 0 : CONTRACT_RETRY_SECONDS;
+    persistState();
+    syncUI();
+  };
+
+  const syncContract = (): void => {
+    const { active, wait } = state.contracts;
+    const open = isContractOpen();
+    contractEl.hidden = !state.hintDismissed;
+    root.classList.toggle('is-contract-open', open && state.hintDismissed);
+    contractEl.classList.toggle('is-open', open);
+    contractEl.classList.toggle('is-done', Boolean(active?.done));
+    contractBody.hidden = !open;
+    contractToggle.setAttribute('aria-expanded', String(open));
+
+    const seconds = Math.ceil(wait);
+    const waiting =
+      state.graph.nodes.length < CONTRACT_MIN_NODES
+        ? `Contracts start at ${CONTRACT_MIN_NODES} nodes`
+        : `Next contract in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const pay = active ? `+${formatCompactNumber(active.reward)}` : '';
+    contractToggle.textContent = open || !active ? 'Contract' : active.done ? `Claim ${pay}` : 'Contract';
+    contractToggle.setAttribute(
+      'aria-label',
+      open ? 'Hide contract' : active?.done ? `Claim ${pay} pulses` : 'Show contract'
+    );
+
+    for (const el of [contractFlow, contractShape, contractReward]) el.hidden = !active;
+    contractSkip.hidden = !active || active.done;
+    contractClaim.hidden = !active?.done;
+    if (!active) {
+      contractGoal.textContent = waiting;
+      return;
+    }
+    const check = checkContract(active, state.graph, state.upgrades, throughput);
+    contractGoal.textContent = describeContract(active);
+    contractFlow.textContent = formatRate(throughput.pulsesPerSec);
+    contractFlow.classList.toggle('is-met', check.flowOk || active.done);
+    contractShape.textContent = check.shapeText;
+    contractShape.classList.toggle('is-met', check.shapeOk || active.done);
+    contractReward.textContent = pay;
+    contractClaim.textContent = `Claim ${pay}`;
   };
 
   /**
@@ -548,6 +704,8 @@ export function createGame(ctx: GameContext): GameInstance {
   let safeBottom = SAFE_BOTTOM;
   let safeLeft = 0;
   let safeRight = 0;
+  /** Height of the contract card, which has a fixed size so that the grid stays put */
+  let contractReserve = 0;
   /** Docks wrap onto extra rows on phones, so reserve their real height (never less than desktop) */
   const measureSafeArea = (): void => {
     if (isSidewaysPhone()) {
@@ -557,6 +715,8 @@ export function createGame(ctx: GameContext): GameInstance {
       safeLeft = toolsIsland.offsetLeft + toolsIsland.offsetWidth;
       safeRight = root.clientWidth - Math.min(statusIsland.offsetLeft, upgradesIsland.offsetLeft);
       hintBar.style.top = '';
+      contractEl.style.top = '';
+      contractReserve = 0;
       return;
     }
     safeLeft = 0;
@@ -564,13 +724,15 @@ export function createGame(ctx: GameContext): GameInstance {
     safeTop = Math.max(SAFE_TOP, dockTop.offsetTop + dockTop.offsetHeight + 8);
     safeBottom = Math.max(SAFE_BOTTOM, root.clientHeight - dockBottom.offsetTop + 8);
     hintBar.style.top = safeTop > SAFE_TOP ? `${safeTop}px` : '';
+    contractEl.style.top = hintBar.style.top;
+    contractReserve = contractEl.offsetHeight + 4;
   };
 
   const getGridMetrics = (): GridMetrics => {
     const w = surface.width - safeLeft - safeRight;
     const h = surface.height;
     const sidePad = Math.max(32, Math.min(58, w * 0.055));
-    const hintReserve = !state.hintDismissed ? 34 : 8;
+    const hintReserve = !state.hintDismissed ? 34 : Math.max(8, contractReserve);
     const topBound = safeTop + hintReserve + 14;
     const bottomBound = Math.max(topBound + 110, h - safeBottom - 26);
     const availW = Math.max(120, w - sidePad * 2);
@@ -739,6 +901,7 @@ export function createGame(ctx: GameContext): GameInstance {
       refs.btn.classList.toggle('is-affordable', affordable);
     }
 
+    syncContract();
     syncWhisper();
     syncHudScore();
   };
@@ -1033,7 +1196,13 @@ export function createGame(ctx: GameContext): GameInstance {
     h2.textContent = 'Prestige Core Overload';
 
     const p = document.createElement('p');
-    p.textContent = `Reset your factory layout, currency, and upgrades to gain a permanent ×${preview.nextMult.toFixed(1)} throughput multiplier across all Generators.`;
+    p.textContent = `Reset your factory layout, currency, and upgrades to gain a permanent ×${preview.nextMult.toFixed(1)} throughput multiplier across all Generators.${
+      state.contracts.active?.done
+        ? ' Claim your finished contract first, or its reward is lost.'
+        : state.contracts.active
+          ? ' Your open contract ends too.'
+          : ''
+    }`;
 
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
@@ -1052,6 +1221,8 @@ export function createGame(ctx: GameContext): GameInstance {
       state.runEarned = 0;
       state.upgrades = createEmptyUpgrades();
       state.hintDismissed = true;
+      // Its goal and reward fit the old factory only
+      state.contracts = { ...createContractState(), turn: state.contracts.turn, open: state.contracts.open };
       selectedNodeId = null;
       rejectedEdge = null;
       activeTool = 'select';
@@ -2053,6 +2224,7 @@ export function createGame(ctx: GameContext): GameInstance {
       state.currency += earned;
       state.runEarned += earned;
     }
+    if (!activeModal) tickContract(dt);
 
     hudAccum += dt;
     if (hudAccum >= 0.16) {

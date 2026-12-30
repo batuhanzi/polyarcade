@@ -6,13 +6,20 @@ import {
   UPGRADE_DEFS,
   VITALITY_HEAL_ON_PICK,
   VITALITY_HP_PER_LEVEL,
+  EVOLUTIONS,
+  applyEvolution,
   applyUpgrade,
+  canReroll,
   computeBuildStats,
   createInitialBuildState,
   createInitialLevels,
+  dealDraft,
+  evolutionHint,
   generateUpgradeChoices,
   getAvailableUpgrades,
+  getReadyEvolutions,
   xpRequiredForLevel,
+  type PlayerBuildState,
   type UpgradeLevels,
 } from '../upgrades';
 
@@ -64,6 +71,7 @@ describe('Orbit Swarm upgrades system', () => {
     // Applying an already-maxed upgrade is a safe no-op
     const state = {
       levels: { ...levels },
+      evolved: [],
       stats: computeBuildStats(levels),
       hp: BASE_MAX_HP,
     };
@@ -162,5 +170,96 @@ describe('Orbit Swarm upgrades system', () => {
       expect(req).toBeGreaterThan(prev);
       prev = req;
     }
+  });
+
+  const stateWith = (levels: Partial<UpgradeLevels>): PlayerBuildState => {
+    const all = { ...createInitialLevels(), ...levels };
+    return { levels: all, evolved: [], stats: computeBuildStats(all), hp: BASE_MAX_HP };
+  };
+  const everything = (level: number): UpgradeLevels =>
+    Object.fromEntries(UPGRADE_DEFS.map((def) => [def.id, level])) as UpgradeLevels;
+
+  it('pairs every weapon with a passive of its own', () => {
+    const weapons = UPGRADE_DEFS.filter((d) => d.category === 'weapon').map((d) => d.id);
+    const passives = UPGRADE_DEFS.filter((d) => d.category === 'passive').map((d) => d.id);
+    expect(EVOLUTIONS.map((e) => e.weapon).sort()).toEqual(weapons.sort());
+    expect(EVOLUTIONS.map((e) => e.passive).sort()).toEqual(passives.sort());
+  });
+
+  it('needs the top weapon level and the passive, and evolves once', () => {
+    for (const { weapon, passive } of EVOLUTIONS) {
+      expect(getReadyEvolutions(stateWith({ [weapon]: 5, [passive]: 2 }))).toEqual([]);
+      expect(getReadyEvolutions(stateWith({ [weapon]: 4, [passive]: 5 }))).toEqual([]);
+      const ready = stateWith({ [weapon]: 5, [passive]: 3 });
+      expect(getReadyEvolutions(ready).map((e) => e.weapon)).toEqual([weapon]);
+
+      const evolved = applyEvolution(ready, weapon);
+      expect(evolved.evolved).toEqual([weapon]);
+      expect(evolved.stats[weapon]).not.toEqual(ready.stats[weapon]);
+      expect(getReadyEvolutions(evolved)).toEqual([]);
+      expect(applyEvolution(evolved, weapon)).toBe(evolved);
+      // Later upgrades keep it
+      expect(applyUpgrade(evolved, passive).stats[weapon]).not.toEqual(
+        applyUpgrade(ready, passive).stats[weapon]
+      );
+    }
+    const early = stateWith({ pulse: 4, magnet: 3 });
+    expect(applyEvolution(early, 'pulse')).toBe(early);
+  });
+
+  it('always deals a ready evolution first, also when it is the only card left', () => {
+    const rng = makeSeededRng(5);
+    const ready = stateWith({ nova: 5, vitality: 3 });
+    for (let i = 0; i < 20; i++) {
+      const cards = dealDraft(ready, 3, rng);
+      expect(cards).toHaveLength(3);
+      expect(cards[0].evolution?.weapon).toBe('nova');
+      expect(cards.slice(1).every((c) => !c.evolution && c.def.id !== 'nova')).toBe(true);
+    }
+
+    let all = stateWith(everything(5));
+    expect(dealDraft(all, 3, rng)).toHaveLength(3); // Four are ready
+    for (const { weapon } of EVOLUTIONS) all = applyEvolution(all, weapon);
+    expect(dealDraft(all, 3, rng)).toEqual([]);
+    const last = { ...all, evolved: all.evolved.slice(1) };
+    expect(dealDraft(last, 3, rng).map((c) => c.evolution?.weapon)).toEqual(['pulse']);
+    expect(canReroll(last, dealDraft(last, 3, rng))).toBe(false);
+  });
+
+  it('rerolls into other cards, keeps the evolution and fills gaps with old cards', () => {
+    const rng = makeSeededRng(11);
+    const state = stateWith({ pulse: 5, magnet: 3 });
+    for (let i = 0; i < 20; i++) {
+      const cards = dealDraft(state, 3, rng);
+      expect(canReroll(state, cards)).toBe(true);
+      const shown = cards.filter((c) => !c.evolution).map((c) => c.def.id);
+      const next = dealDraft(state, 3, rng, shown);
+      expect(next).toHaveLength(3);
+      expect(next[0].evolution?.weapon).toBe('pulse');
+      expect(next.slice(1).some((c) => shown.includes(c.def.id))).toBe(false);
+    }
+
+    const four = stateWith({ ...everything(5), blades: 1, nova: 1, speed: 0, haste: 0, magnet: 0 });
+    const shown = ['blades', 'nova', 'speed'] as const;
+    const next = dealDraft(four, 3, rng, shown).map((c) => c.def.id);
+    expect(new Set(next).size).toBe(3);
+    expect(next).toEqual(expect.arrayContaining(['haste', 'magnet']));
+
+    const three = {
+      ...stateWith({ ...everything(5), blades: 1, nova: 1, magnet: 0 }),
+      evolved: ['ricochet' as const],
+    };
+    expect(canReroll(three, dealDraft(three, 3, rng))).toBe(false);
+  });
+
+  it('hints at the pairs until they no longer matter', () => {
+    const start = createInitialBuildState();
+    expect(evolutionHint(start, 'pulse')).toBe('Evolves with XP Magnet Lv.3');
+    expect(evolutionHint(start, 'magnet')).toBe('Lv.3 lets Pulse Bolt evolve');
+    const owned = stateWith({ magnet: 3 });
+    expect(evolutionHint(owned, 'pulse')).toBe('Evolves after max level');
+    expect(evolutionHint(owned, 'magnet')).toBeNull();
+    const evolved = applyEvolution(stateWith({ pulse: 5, magnet: 3 }), 'pulse');
+    expect(evolutionHint(evolved, 'magnet')).toBeNull();
   });
 });

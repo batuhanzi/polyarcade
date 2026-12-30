@@ -1,3 +1,5 @@
+import { createContractState, sanitizeContracts, type ContractState } from './contracts';
+
 export type NodeType = 'generator' | 'amplifier' | 'splitter' | 'sink';
 
 export interface GraphNode {
@@ -61,6 +63,7 @@ export interface NodeFlowSaveState {
   prestigeCount: number;
   prestigeMult: number;
   hintDismissed: boolean;
+  contracts: ContractState;
   savedAtMs: number;
 }
 
@@ -622,6 +625,7 @@ export function createInitialSaveState(nowMs: number): NodeFlowSaveState {
     prestigeCount: 0,
     prestigeMult: 1,
     hintDismissed: false,
+    contracts: createContractState(),
     savedAtMs: nowMs,
   };
 }
@@ -700,6 +704,7 @@ export function sanitizeSaveState(
       prestigeCount: Math.floor(clampNum(obj.prestigeCount, 0, 0)),
       prestigeMult: Math.max(1, Number(clampNum(obj.prestigeMult, 1, 1).toFixed(1))),
       hintDismissed: Boolean(obj.hintDismissed),
+      contracts: sanitizeContracts(obj.contracts),
       savedAtMs: clampNum(obj.savedAtMs, nowMs, 0),
     },
   };

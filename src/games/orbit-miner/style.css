@@ -119,6 +119,24 @@
   transform: translateY(-4px);
 }
 
+.om-twist {
+  max-width: 460px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink-muted);
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  padding: 4px 10px;
+  border-radius: 10px;
+}
+
+.om-twist strong {
+  color: var(--accent);
+  font-weight: 800;
+}
+
 /* Top-Right Crystals & Rate Pill */
 .om-status-pill {
   padding: 6px 12px;
@@ -342,6 +360,25 @@
   color: var(--success);
 }
 
+.om-modal-twist {
+  grid-column: 1 / -1;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.om-modal-twist .om-modal-stat-v {
+  margin-bottom: 2px;
+}
+
+/* Above the upgrades, which must stay readable */
+.om-root .arcade-toast {
+  bottom: 84px;
+}
+
+.om-root:has(.arcade-overlay) .arcade-toast {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .om-upg-btn {
     padding: 5px 7px;
@@ -418,6 +455,23 @@
   .om-upg-btn {
     min-height: 40px;
     padding: 3px 8px;
+  }
+
+  .om-root .arcade-toast {
+    bottom: 18px;
+  }
+
+  .om-root .arcade-modal:has(.om-modal-stats) {
+    max-width: 640px;
+  }
+
+  .om-modal-stats {
+    grid-template-columns: 1fr 1fr 2fr;
+    margin: 8px 0;
+  }
+
+  .om-modal-twist {
+    grid-column: auto;
   }
 }
 
