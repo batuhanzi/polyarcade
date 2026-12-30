@@ -47,7 +47,7 @@ const describeFlagBests = (state: unknown): string | null => {
   const best = (state as { best?: { classic?: unknown; reverse?: unknown } } | null)?.best;
   const classic = Number(best?.classic) || 0;
   const reverse = Number(best?.reverse) || 0;
-  if (classic && reverse) return `Classic ${classic} · Reverse ${reverse}`;
+  if (classic && reverse) return `Classic\u00a0${classic} · Reverse\u00a0${reverse}`;
   const only = classic || reverse;
   return only ? `${only} ${only === 1 ? 'flag' : 'flags'} (${classic ? 'Classic' : 'Reverse'})` : null;
 };

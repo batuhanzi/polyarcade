@@ -1,5 +1,5 @@
 import { audio } from '../core/audio';
-import { CANONICAL_GENRES, GAMES } from '../core/registry';
+import { CANONICAL_GENRES, formatBestWithUnit, GAMES } from '../core/registry';
 import { storage } from '../core/storage';
 import { themeManager } from '../core/theme';
 import type { GameGenre, GameMeta } from '../core/types';
@@ -342,8 +342,9 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
       const name = document.createElement('strong');
       name.textContent = meta.title;
       const best = document.createElement('span');
-      const bestScore = bestText(meta);
-      best.textContent = bestScore === null ? meta.genre : `Best ${bestScore}`;
+      const bestScore = storage.getBest(meta.id);
+      best.textContent =
+        bestScore === null ? meta.genre : `Best ${formatBestWithUnit(meta, bestScore)}`;
       text.append(name, best);
 
       item.append(thumb, text);
@@ -417,7 +418,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
     const bestWrap = document.createElement('div');
     const bestScore = bestText(meta);
-    bestWrap.className = `game-card-best${bestScore === null ? ' is-empty' : ''}`;
+    bestWrap.className = `game-card-best${bestScore === null ? ' is-empty' : meta.describeBest ? ' is-wide' : ''}`;
 
     const bestLabel = document.createElement('span');
     bestLabel.className = 'game-card-best-label';
