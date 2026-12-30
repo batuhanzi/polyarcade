@@ -1,3 +1,23 @@
+import {
+  AUTO_BUY_SHARE,
+  BULK_DISCOUNT_FROM,
+  SHOP_MAP,
+  createEmptyShop,
+  getAutoBuyGenerators,
+  getAutoPulses,
+  getAwayFactor,
+  getBulkPriceFactor,
+  getHeadStart,
+  getKeptTechs,
+  getPulseShare,
+  getSeals,
+  getStartEnergy,
+  getTechPriceFactor,
+  sanitizeShop,
+  type ShopId,
+  type ShopLevels,
+} from './ledger-shop';
+
 export type GeneratorId = 'spark' | 'prism' | 'conduit' | 'reactor' | 'singularity';
 export type BulkBuyMode = '1' | '10' | 'max';
 export type TechId =
@@ -68,6 +88,8 @@ export interface LedgerState {
   researched: TechId[];
   artifacts: number;
   prestiges: number;
+  /** Permanent upgrades bought with Seals */
+  shop: ShopLevels;
   peakRate: number;
   totalClicks: number;
   bulkMode: BulkBuyMode;
@@ -246,6 +268,7 @@ export function createInitialState(nowMs = Date.now()): LedgerState {
     researched: [],
     artifacts: 0,
     prestiges: 0,
+    shop: createEmptyShop(),
     peakRate: 0,
     totalClicks: 0,
     bulkMode: '1',
@@ -297,14 +320,17 @@ export function sanitizeState(raw: unknown, nowMs = Date.now()): LedgerState {
       ? obj.savedAtMs
       : nowMs;
 
+  const artifacts = safeNonNegInt(obj.artifacts, 0);
+
   return {
     version: STATE_VERSION,
     energy: safeNonNegNumber(obj.energy, 0),
     runEnergyEarned: safeNonNegNumber(obj.runEnergyEarned, 0),
     owned,
     researched,
-    artifacts: safeNonNegInt(obj.artifacts, 0),
+    artifacts,
     prestiges: safeNonNegInt(obj.prestiges, 0),
+    shop: sanitizeShop(obj.shop, artifacts),
     peakRate: safeNonNegNumber(obj.peakRate, 0),
     totalClicks: safeNonNegInt(obj.totalClicks, 0),
     bulkMode,
@@ -423,7 +449,15 @@ export function quoteGeneratorBuy(
   const def = GENERATOR_MAP[genId];
   const owned = state.owned[genId] ?? 0;
 
+  const factor = getBulkPriceFactor(state.shop);
+
   if (mode === 'max') {
+    if (factor < 1) {
+      const bulk = computeMaxAffordable(def, owned, state.energy / factor);
+      if (bulk.count >= BULK_DISCOUNT_FROM) {
+        return { count: bulk.count, cost: bulk.cost * factor, affordable: true };
+      }
+    }
     const maxInfo = computeMaxAffordable(def, owned, state.energy);
     if (maxInfo.count > 0) {
       return { count: maxInfo.count, cost: maxInfo.cost, affordable: true };
@@ -432,7 +466,7 @@ export function quoteGeneratorBuy(
   }
 
   const count = mode === '10' ? 10 : 1;
-  const cost = getBulkCost(def, owned, count);
+  const cost = getBulkCost(def, owned, count) * (count >= BULK_DISCOUNT_FROM ? factor : 1);
   const affordable = Number.isFinite(cost) && state.energy >= cost;
   return { count, cost, affordable };
 }
@@ -460,11 +494,14 @@ export function isTechUnlocked(state: LedgerState, techId: TechId): boolean {
   return true;
 }
 
+export function getTechCost(state: LedgerState, techId: TechId): number {
+  return TECH_MAP[techId].cost * getTechPriceFactor(state.shop);
+}
+
 export function canBuyTech(state: LedgerState, techId: TechId): boolean {
   if (hasTech(state, techId)) return false;
   if (!isTechUnlocked(state, techId)) return false;
-  const def = TECH_MAP[techId];
-  return Number.isFinite(state.energy) && state.energy >= def.cost;
+  return Number.isFinite(state.energy) && state.energy >= getTechCost(state, techId);
 }
 
 export function getGeneratorTechMultiplier(state: LedgerState, genId: GeneratorId): number {
@@ -508,9 +545,8 @@ export function computeClickPower(state: LedgerState): number {
   if (hasTech(state, 'pulse-amp')) base *= 2;
   if (hasTech(state, 'ledger-matrix')) base *= 1.5;
   base *= getPrestigeMultiplier(state.artifacts);
-  if (hasTech(state, 'harmonic-tap')) {
-    base += computeTotalRate(state) * 0.03;
-  }
+  const share = (hasTech(state, 'harmonic-tap') ? 0.03 : 0) + getPulseShare(state.shop);
+  if (share > 0) base += computeTotalRate(state) * share;
   return Number.isFinite(base) && base > 0 ? base : 1;
 }
 
@@ -553,8 +589,7 @@ export function buyGenerator(
 
 export function buyTech(state: LedgerState, techId: TechId): boolean {
   if (!canBuyTech(state, techId)) return false;
-  const def = TECH_MAP[techId];
-  state.energy = Math.max(0, state.energy - def.cost);
+  state.energy = Math.max(0, state.energy - getTechCost(state, techId));
   state.researched.push(techId);
 
   const rate = computeTotalRate(state);
@@ -603,34 +638,85 @@ export function getPrestigePreview(state: LedgerState): PrestigePreview {
   };
 }
 
+/** Gives the current run whatever the shop makes every run start with, as far as it lacks it */
+function applyHeadStart(state: LedgerState): void {
+  const { ids, count } = getHeadStart(state.shop);
+  for (const id of ids) state.owned[id] = Math.max(state.owned[id], count);
+  for (const tech of getKeptTechs(state.shop)) {
+    if (!hasTech(state, tech)) state.researched.push(tech);
+  }
+}
+
+function startRun(state: LedgerState): void {
+  state.energy = getStartEnergy(state.shop);
+  state.runEnergyEarned = 0;
+  state.owned = createEmptyOwned();
+  state.researched = [];
+  applyHeadStart(state);
+}
+
+/** Seals left to spend in the permanent shop */
+export function getSealBalance(state: LedgerState): number {
+  return getSeals(state.artifacts, state.shop);
+}
+
+/** Price of the next level in Seals, or null when every level is owned */
+export function getShopPrice(state: LedgerState, id: ShopId): number | null {
+  return SHOP_MAP[id].costs[state.shop[id]] ?? null;
+}
+
+export function canBuyShop(state: LedgerState, id: ShopId): boolean {
+  const price = getShopPrice(state, id);
+  if (price === null || state.artifacts < SHOP_MAP[id].opensAt[state.shop[id]]) return false;
+  return price <= getSealBalance(state);
+}
+
+/** What a run starts with also counts for the current run, so buying right after a reset is never too late */
+export function buyShop(state: LedgerState, id: ShopId): boolean {
+  if (!canBuyShop(state, id)) return false;
+  const energyBefore = getStartEnergy(state.shop);
+  state.shop[id] += 1;
+  state.energy += getStartEnergy(state.shop) - energyBefore;
+  applyHeadStart(state);
+  state.peakRate = Math.max(state.peakRate, computeTotalRate(state));
+  return true;
+}
+
+/** Automatic buyer: at most one of each generator per call. Returns true if it bought anything */
+export function autoBuy(state: LedgerState): boolean {
+  let bought = false;
+  for (const id of getAutoBuyGenerators(state.shop)) {
+    const cost = getNextGeneratorCost(GENERATOR_MAP[id], state.owned[id]);
+    if (cost <= state.energy * AUTO_BUY_SHARE && buyGenerator(state, id, '1').bought > 0) {
+      bought = true;
+    }
+  }
+  return bought;
+}
+
 export function performPrestige(state: LedgerState, nowMs = Date.now()): number {
   const pending = computePendingArtifacts(state.runEnergyEarned, state.artifacts);
   if (pending <= 0) return 0;
 
   state.artifacts += pending;
   state.prestiges += 1;
-  state.energy = 0;
-  state.runEnergyEarned = 0;
-  state.owned = createEmptyOwned();
-  state.researched = [];
+  startRun(state);
   state.savedAtMs = Number.isFinite(nowMs) ? nowMs : Date.now();
 
   return pending;
 }
 
 export function resetCurrentRun(state: LedgerState, nowMs = Date.now()): void {
-  state.energy = 0;
-  state.runEnergyEarned = 0;
-  state.owned = createEmptyOwned();
-  state.researched = [];
+  startRun(state);
   state.savedAtMs = Number.isFinite(nowMs) ? nowMs : Date.now();
 }
 
 export function tickEconomy(state: LedgerState, dtSeconds: number): number {
   if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return 0;
   const rate = computeTotalRate(state);
-  if (!Number.isFinite(rate) || rate <= 0) return 0;
-  const gained = rate * dtSeconds;
+  const income = rate + getAutoPulses(state.shop) * computeClickPower(state);
+  if (!Number.isFinite(income) || income <= 0) return 0;
+  const gained = income * dtSeconds;
   if (!Number.isFinite(gained) || gained <= 0) return 0;
   state.energy = safeNonNegNumber(state.energy + gained, state.energy);
   state.runEnergyEarned = safeNonNegNumber(state.runEnergyEarned + gained, state.runEnergyEarned);
@@ -656,7 +742,7 @@ export function computeOfflineProgress(state: LedgerState, nowMs: number): Offli
   if (elapsedSec <= 0) {
     return { elapsedSec: 0, energyGained: 0 };
   }
-  const rate = computeTotalRate(state);
+  const rate = computeTotalRate(state) * getAwayFactor(state.shop);
   const energyGained = Number.isFinite(rate) && rate > 0 ? rate * elapsedSec : 0;
   return {
     elapsedSec,

@@ -739,8 +739,139 @@
   font-size: 0.86rem;
   font-weight: 700;
   color: var(--ink);
-  margin-bottom: 6px;
+  margin: 0 3px 6px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Permanent shop */
+.ml-prestige-mult {
+  margin-left: auto;
+}
+
+.ml-shop-btn {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ml-shop-btn.is-affordable,
+.ml-shop-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.arcade-modal.ml-shop {
+  display: flex;
+  flex-direction: column;
+  max-width: 900px;
+  max-height: 100%;
+  padding: 16px;
+  text-align: left;
+}
+
+.ml-shop-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  margin-bottom: 6px;
+}
+
+.ml-shop-header h2 {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.ml-shop-balance {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ml-shop-header .arcade-btn {
+  margin-left: auto;
+}
+
+.arcade-modal.ml-shop p {
+  flex: none;
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.ml-shop-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.ml-shop-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.ml-shop-item.is-owned {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+
+.ml-shop-item-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ml-shop-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.ml-shop-level {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.arcade-modal.ml-shop .ml-shop-item p {
+  margin: 0;
+  font-size: 0.79rem;
+}
+
+.arcade-modal.ml-shop .ml-shop-next {
+  color: var(--ink);
+}
+
+.ml-shop-buy {
+  margin-top: auto;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
+/* A closed upgrade says what it needs, so the text must stay readable */
+.ml-shop-buy:disabled {
+  opacity: 0.75;
 }
 
 /* Narrow viewports: one scrolling column with natural card heights (desktop stays zero-scroll) */
@@ -862,8 +993,18 @@
   }
 
   .ml-bulk-btn,
-  .ml-buy-btn {
+  .ml-buy-btn,
+  .ml-shop-btn,
+  .ml-shop-buy {
     min-height: 40px;
+  }
+
+  .ml-modal-overlay {
+    padding: 8px;
+  }
+
+  .arcade-modal.ml-shop {
+    padding: 12px;
   }
 }
 
@@ -893,7 +1034,29 @@
     height: 124px;
   }
 
-  .ml-bulk-btn {
+  .ml-bulk-btn,
+  .ml-shop-btn,
+  .ml-shop-buy {
     min-height: 36px;
+  }
+
+  .ml-prestige-top {
+    gap: 6px;
+  }
+
+  .ml-prestige-top .ml-card-title {
+    letter-spacing: 0;
+  }
+
+  .ml-modal-overlay {
+    padding: 8px;
+  }
+
+  .arcade-modal.ml-shop {
+    padding: 10px 12px;
+  }
+
+  .arcade-modal.ml-shop > p {
+    margin-bottom: 6px;
   }
 }
