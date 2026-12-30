@@ -504,18 +504,19 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Reversi',
     genre: 'Board',
     tagline: 'Trap discs to flip them and own the board, with five computer levels.',
-    controls: 'Tap a marked square to place a disc · ← → to look back through the game',
+    controls: 'Tap a marked square to place a disc · Hover to see what it turns · ← → to look back through the game',
     touchControls:
-      'Tap a marked square to place a disc · Use the arrows to look back through the game',
+      'Tap a marked square to see which discs turn, tap it again to place yours · Use the arrows to look back through the game',
     scoreLabel: 'Opponent',
     formatScore: formatLevel,
     accentColor: '#38bdf8',
     sessionLength: '5–10 min',
     controlHints: [
       { keys: 'Tap', action: 'Place a disc on a marked square' },
+      { keys: 'Hover', action: 'See which discs a move turns' },
       { keys: '← / →', action: 'Step back and forth through the moves' },
       { keys: 'Tab, arrows, Enter', action: 'Play from the keyboard' },
-      { keys: 'R', action: 'New game: pick a level and colour' },
+      { keys: 'R', action: 'New game: level, colour, single or best of three' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -547,7 +548,7 @@ export const GAMES: readonly GameMeta[] = [
       { keys: 'Tap / 1–7', action: 'Drop a disc into a column' },
       { keys: '← / →', action: 'Step back and forth through the moves' },
       { keys: 'Tab, arrows, Enter', action: 'Play from the keyboard' },
-      { keys: 'R', action: 'New game: pick a level and colour' },
+      { keys: 'R', action: 'New game: level, colour, single or best of three' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
