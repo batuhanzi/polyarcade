@@ -114,6 +114,49 @@ test('Chess: promotion asks which piece, and Esc takes the choice back', async (
   await expect(moves(page)).toHaveCount(10);
 });
 
+test('Chess: Cancel takes a dragged promotion back', async ({ page }) => {
+  await openSaved(page, 'a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 h7h6', 1, 1);
+  const pieces = page.locator('.ch-piece');
+  const layout = () => pieces.evaluateAll((els) => els.map((e) => (e as HTMLElement).style.cssText).sort());
+  const before = await layout();
+  await drag(page, 'b7', 'a8');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.locator('.ch-promote')).toHaveCount(0);
+  await expect(moves(page)).toHaveCount(8);
+  await expect(status(page)).toHaveText('Your move');
+  await expect(page.locator('.ch-piece.is-dragging')).toHaveCount(0);
+  expect(await layout()).toEqual(before);
+
+  // The pawn stays selected, and any other move can be made instead
+  await expect(square(page, 'b7')).toHaveClass(/is-selected/);
+  await drag(page, 'g1', 'f3');
+  await expect(moves(page).nth(8)).toHaveText('Nf3');
+});
+
+test.describe('on touch', () => {
+  test.use({ hasTouch: true });
+  for (const [width, height] of [[360, 640], [740, 360]]) {
+    test(`Chess: a promotion can be cancelled by touch at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openSaved(page, 'a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 h7h6', 1, 1);
+      await square(page, 'b7').tap();
+      await square(page, 'a8').tap();
+      const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+      for (const btn of [...(await page.locator('.ch-promote button').all()), cancel]) {
+        await expect(btn).toBeInViewport({ ratio: 1 });
+      }
+      await cancel.tap();
+      await expect(page.locator('.ch-promote')).toHaveCount(0);
+      await expect(moves(page)).toHaveCount(8);
+      await expect(square(page, 'b7')).toHaveAttribute('aria-label', 'b7, white pawn');
+
+      await square(page, 'a8').tap();
+      await page.getByRole('button', { name: 'white queen', exact: true }).tap();
+      await expect(moves(page).nth(8)).toHaveText('bxa8=Q');
+    });
+  }
+});
+
 test('Chess: R asks before ending a game, and a second R is not a yes', async ({ page }) => {
   await openSaved(page, 'e2e4 e7e5', 1);
   const prompt = page.getByRole('heading', { name: 'Start a new game?' });

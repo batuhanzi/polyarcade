@@ -52,10 +52,13 @@ const DEFAULT_CAMPAIGN: SavedCampaign = {
 };
 
 const SAFE_TOP = 68;
+/** Upright phones stack the controls in three rows (the 580px rule in style.css) */
+const SAFE_TOP_NARROW = 134;
+const NARROW_WIDTH = 580;
 const SAFE_BOTTOM = 56;
 const SAFE_SIDE = 24;
 /** On a phone held sideways the controls sit beside the board, not above and below it */
-const SIDEWAYS_SIDE = 200;
+const SIDEWAYS_SIDE = 208;
 
 function sanitizeCampaign(raw: Partial<SavedCampaign> | null | undefined): SavedCampaign {
   if (!raw || typeof raw !== 'object') {
@@ -284,7 +287,9 @@ export function createGame(ctx: GameContext): GameInstance {
   const undoBtn = document.createElement('button');
   undoBtn.type = 'button';
   undoBtn.className = 'arcade-btn arcade-btn-sm cp-action-btn';
-  undoBtn.title = 'Undo last rotation (Z)';
+  undoBtn.title = isTouch()
+    ? 'Undo last rotation. The move still counts.'
+    : 'Undo last rotation (Z). The move still counts.';
   const undoLbl = document.createElement('span');
   undoLbl.textContent = 'Undo';
   undoBtn.append(undoLbl, makeKbd('Z'));
@@ -423,7 +428,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const framePad = 10;
     const sideways = isSidewaysPhone();
     const safeSide = sideways ? SIDEWAYS_SIDE : SAFE_SIDE;
-    const safeTop = sideways ? 4 : SAFE_TOP;
+    const safeTop = sideways ? 4 : surface.width <= NARROW_WIDTH ? SAFE_TOP_NARROW : SAFE_TOP;
     const safeBottom = sideways ? 4 : SAFE_BOTTOM;
     const availW = Math.max(80, surface.width - safeSide * 2 - framePad * 2);
     const availH = Math.max(80, surface.height - safeTop - safeBottom - framePad * 2);
@@ -440,7 +445,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const syncHintPill = (): void => {
     hintPill.replaceChildren();
-    const levelHint = currentLevelDef.hint;
+    // Level 1's own hint is about clicking; the touch line below says the same for fingers
+    const levelHint = isTouch() && currentLevelDef.id === 1 ? undefined : currentLevelDef.hint;
     if (levelHint && !hasInteractedThisLevel) {
       const dot = document.createElement('span');
       dot.className = 'cp-hint-dot';
@@ -465,12 +471,12 @@ export function createGame(ctx: GameContext): GameInstance {
     };
 
     if (isTouch()) {
-      hintPill.textContent = 'Tap a highlighted tile to rotate it';
+      hintPill.textContent = 'Tap a tile to rotate it. Undone moves still count.';
       return;
     }
     addItem('Click', 'Rotate CW', false);
     addItem('Right-Click', 'CCW', true);
-    addItem('Z', 'Undo', true);
+    addItem('Z', 'Undo (move still counts)', true);
     addItem('R', 'Reset', true);
   };
 
@@ -596,7 +602,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const loadLevel = (levelNum: number, preserveInteractionHint = false): void => {
     const safeNum = Math.max(1, Math.min(campaign.unlockedLevel, Math.floor(levelNum)));
-    currentLevelDef = getLevelByNumber(safeNum);
+    if (currentLevelDef.id !== safeNum) currentLevelDef = getLevelByNumber(safeNum);
     campaign.currentLevel = safeNum;
     saveCampaign();
 
@@ -797,7 +803,6 @@ export function createGame(ctx: GameContext): GameInstance {
     if (!entry) return;
     grid.tiles[entry.idx].rot = entry.prevRot;
     tilePops[entry.idx] = 0.85;
-    moves = Math.max(0, moves - 1);
     trace = traceBeams(grid);
     prevLitTargets = new Set(
       trace.targets.filter((t) => t.satisfied).map((t) => `${t.x},${t.y}`)

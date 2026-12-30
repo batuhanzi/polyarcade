@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateProceduralLevel } from '../generator';
+import { endlessPlan, generateProceduralLevel } from '../generator';
 import { HANDCRAFTED_COUNT, HANDCRAFTED_LEVELS } from '../levels';
 import {
   MAX_BEAM_SEGMENTS,
@@ -10,6 +10,7 @@ import {
   traceBeams,
   type Dir,
   type GridState,
+  type LevelDef,
   type Tile,
 } from '../raytrace';
 
@@ -194,40 +195,62 @@ describe('circuit-pulse handcrafted levels (1..15)', () => {
 });
 
 describe('circuit-pulse procedural generator (Level 16+)', () => {
-  it('produces deterministic, varied, solvable, non-pre-solved puzzles for seeds 16..25', () => {
-    const signatures = new Set<string>();
+  const FROM = 16;
+  const TO = 80;
+  const levels = Array.from({ length: TO - FROM + 1 }, (_, i) => generateProceduralLevel(FROM + i));
+  const averagePar = (list: readonly LevelDef[]): number =>
+    list.reduce((sum, l) => sum + l.par, 0) / list.length;
+  const range = (from: number, to: number): LevelDef[] => levels.slice(from - FROM, to - FROM + 1);
 
-    for (let levelNum = 16; levelNum <= 25; levelNum++) {
-      const level = generateProceduralLevel(levelNum);
-      const repeat = generateProceduralLevel(levelNum);
-
-      // Deterministic for same level number
-      expect(level.id).toBe(levelNum);
-      expect(level.tiles).toEqual(repeat.tiles);
-      expect(level.solutionRotations).toEqual(repeat.solutionRotations);
-      expect(level.par).toBeGreaterThanOrEqual(1);
-
-      signatures.add(JSON.stringify(level.tiles));
-
-      const initialGrid: GridState = {
-        width: level.width,
-        height: level.height,
-        tiles: level.tiles.map((t) => ({ ...t })),
-      };
-
-      // Initial state must NOT be pre-solved
-      const initialTrace = traceBeams(initialGrid);
-      expect(initialTrace.solved).toBe(false);
-      expect(initialTrace.totalTargetCount).toBeGreaterThanOrEqual(2);
-
-      // Solution state MUST be solved
-      const solvedGrid = applyRotations(initialGrid, level.solutionRotations);
-      const solvedTrace = traceBeams(solvedGrid);
-      expect(solvedTrace.solved).toBe(true);
-      expect(solvedTrace.litTargetCount).toBe(solvedTrace.totalTargetCount);
+  it('is the same puzzle every time, and a different one per level', () => {
+    for (const level of range(16, 30)) {
+      expect(generateProceduralLevel(level.id)).toEqual(level);
     }
+    expect(new Set(levels.map((l) => JSON.stringify(l.tiles))).size).toBe(levels.length);
+  });
 
-    // All 10 generated levels should be distinct puzzles
-    expect(signatures.size).toBe(10);
+  it('is always solvable, never solved at the start, and par is the true minimum', () => {
+    for (const level of levels) {
+      expect(traceBeams(level).solved, `level ${level.id}`).toBe(false);
+      expect(traceBeams(applyRotations(level, level.solutionRotations)).solved, `level ${level.id}`).toBe(true);
+      expect(findMinMoves(level), `level ${level.id}`).toBe(level.par);
+      expect(level.par, `level ${level.id}`).toBe(endlessPlan(level.id).moves);
+    }
+  });
+
+  it('starts as hard as the end of the campaign and gets harder', () => {
+    const campaignEnd = averagePar(HANDCRAFTED_LEVELS.slice(10));
+    expect(averagePar(range(16, 20))).toBeGreaterThanOrEqual(campaignEnd);
+    expect(averagePar(range(31, 45))).toBeGreaterThan(averagePar(range(16, 30)));
+    expect(averagePar(range(46, 60))).toBeGreaterThan(averagePar(range(31, 45)));
+    expect(averagePar(range(61, 80))).toBeGreaterThan(averagePar(range(46, 60)));
+  });
+
+  it('never has a larger board than level 15, so tiles stay readable on a phone', () => {
+    for (const level of levels) {
+      expect(level.width).toBeLessThanOrEqual(8);
+      expect(level.height).toBeLessThanOrEqual(8);
+    }
+  });
+});
+
+describe('circuit-pulse findMinMoves', () => {
+  it('returns null when no rotation solves the puzzle', () => {
+    const grid = makeGrid(4, 3, [
+      [0, 1, { kind: 'source', rot: 1, rotatable: false, color: 'cyan' }],
+      [2, 1, { kind: 'mirror', rot: 0, rotatable: true }],
+      [0, 0, { kind: 'target', rot: 0, rotatable: false, color: 'cyan' }],
+    ]);
+    expect(findMinMoves(grid)).toBeNull();
+  });
+
+  it('counts two clicks for a splitter that starts the wrong way round', () => {
+    const grid = makeGrid(5, 3, [
+      [0, 1, { kind: 'source', rot: 1, rotatable: false, color: 'cyan' }],
+      [2, 1, { kind: 'splitter', rot: 2, rotatable: true }],
+      [2, 0, { kind: 'target', rot: 0, rotatable: false, color: 'cyan' }],
+      [4, 1, { kind: 'target', rot: 0, rotatable: false, color: 'cyan' }],
+    ]);
+    expect(findMinMoves(grid)).toBe(2);
   });
 });

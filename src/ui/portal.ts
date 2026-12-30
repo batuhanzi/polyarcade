@@ -3,6 +3,7 @@ import { CANONICAL_GENRES, formatBestWithUnit, GAMES } from '../core/registry';
 import { storage } from '../core/storage';
 import { themeManager } from '../core/theme';
 import type { GameGenre, GameMeta } from '../core/types';
+import { bestText } from './best';
 
 export interface PortalOptions {
   onPlay: (gameId: string) => void;
@@ -416,8 +417,8 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     footer.className = 'game-card-footer';
 
     const bestWrap = document.createElement('div');
-    const bestScore = storage.getBest(meta.id);
-    bestWrap.className = `game-card-best${bestScore === null ? ' is-empty' : ''}`;
+    const bestScore = bestText(meta);
+    bestWrap.className = `game-card-best${bestScore === null ? ' is-empty' : meta.describeBest ? ' is-wide' : ''}`;
 
     const bestLabel = document.createElement('span');
     bestLabel.className = 'game-card-best-label';
@@ -425,7 +426,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
     const bestValue = document.createElement('span');
     bestValue.className = 'game-card-best-value';
-    bestValue.textContent = formatBestWithUnit(meta, bestScore);
+    bestValue.textContent = bestScore ?? '—';
 
     bestWrap.append(bestLabel, bestValue);
 

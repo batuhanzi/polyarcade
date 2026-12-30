@@ -9,11 +9,14 @@ import {
   HEX_DIRS,
   axialToPixel,
   createInitialBoard,
+  createRng,
   createUndoSnapshot,
   directionFromVector,
   getMaxTile,
   hasAnyValidMove,
   isValidBoard,
+  randomRngState,
+  readRngState,
   restoreUndoSnapshot,
   slideBoard,
   spawnRandomTile,
@@ -31,6 +34,8 @@ interface SavedHexState {
   moves: number;
   reached2048: boolean;
   undoSnapshot: UndoSnapshot | null;
+  /** Missing in older saves, which then get a new one */
+  rng: number;
 }
 
 type ModalMode = 'none' | 'win2048' | 'gameover' | 'confirm-restart';
@@ -163,6 +168,7 @@ function sanitizeSavedState(raw: unknown): SavedHexState | null {
       board: [...obj.undoSnapshot.board],
       score: Math.floor(obj.undoSnapshot.score),
       moves: Math.floor(obj.undoSnapshot.moves),
+      rng: readRngState(obj.undoSnapshot.rng),
     };
   }
 
@@ -173,6 +179,7 @@ function sanitizeSavedState(raw: unknown): SavedHexState | null {
     moves,
     reached2048,
     undoSnapshot,
+    rng: readRngState(obj.rng),
   };
 }
 
@@ -260,7 +267,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let moves = 0;
   let reached2048 = false;
   let undoSnapshot: UndoSnapshot | null = null;
-  let sessionSubmittedBest = 0;
+  let rngState = randomRngState();
   let isNewBestModal = false;
 
   let shellPaused = false;
@@ -335,6 +342,7 @@ export function createGame(ctx: GameContext): GameInstance {
       moves,
       reached2048,
       undoSnapshot,
+      rng: rngState,
     };
     ctx.saveState(payload);
   }
@@ -467,7 +475,7 @@ export function createGame(ctx: GameContext): GameInstance {
       moves = saved.moves;
       reached2048 = saved.reached2048;
       undoSnapshot = saved.undoSnapshot;
-      sessionSubmittedBest = score;
+      rngState = saved.rng;
       initialSpawnIndices = [];
       initialSpawnTimer = 0;
       activeSlide = null;
@@ -475,8 +483,7 @@ export function createGame(ctx: GameContext): GameInstance {
       fx.clear();
 
       if (!hasAnyValidMove(board)) {
-        isNewBestModal = false;
-        setModal('gameover');
+        showGameOver();
       } else {
         setModal('none');
       }
@@ -487,7 +494,13 @@ export function createGame(ctx: GameContext): GameInstance {
     resetFreshGame(false);
   }
 
+  /** Only when the run ends or the player leaves it: points that are undone must not count */
+  function submitRun(): void {
+    if (score > 0) ctx.submitScore(score);
+  }
+
   function resetFreshGame(clearPersisted: boolean): void {
+    submitRun();
     if (clearPersisted) {
       ctx.clearState();
     }
@@ -497,7 +510,7 @@ export function createGame(ctx: GameContext): GameInstance {
     moves = 0;
     reached2048 = false;
     undoSnapshot = null;
-    sessionSubmittedBest = 0;
+    rngState = randomRngState();
     isNewBestModal = false;
     activeSlide = null;
     activeBump = null;
@@ -534,13 +547,15 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     // Save 1-step undo snapshot strictly before mutating state
-    undoSnapshot = createUndoSnapshot(board, score, moves);
+    undoSnapshot = createUndoSnapshot(board, score, moves, rngState);
 
     score += result.scoreDelta;
     moves += 1;
 
     // Spawn 1 new tile strictly because moved === true
-    const spawned = spawnRandomTile(result.board);
+    const rng = createRng(rngState);
+    const spawned = spawnRandomTile(result.board, rng.next);
+    rngState = rng.state();
     board = spawned.board;
 
     activeSlide = {
@@ -593,12 +608,6 @@ export function createGame(ctx: GameContext): GameInstance {
       ctx.audio.playClick();
     }
 
-    // Submit score on new high
-    if (score > sessionSubmittedBest) {
-      if (ctx.submitScore(score)) isNewBestModal = true;
-      sessionSubmittedBest = score;
-    }
-
     persistState();
     syncHud();
 
@@ -625,6 +634,12 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function endGame(): void {
     ctx.audio.playFail();
+    showGameOver();
+  }
+
+  /** The card still offers Undo, so it only compares the score; leaving the card submits it */
+  function showGameOver(): void {
+    isNewBestModal = score > (ctx.getBest() ?? 0);
     setModal('gameover');
   }
 
@@ -634,6 +649,7 @@ export function createGame(ctx: GameContext): GameInstance {
     board = restored.board;
     score = restored.score;
     moves = restored.moves;
+    rngState = restored.rng;
     undoSnapshot = null;
     activeSlide = null;
     activeBump = null;
@@ -1154,6 +1170,7 @@ export function createGame(ctx: GameContext): GameInstance {
       render();
     },
     destroy() {
+      submitRun();
       loop.stop();
       window.removeEventListener('keydown', onKeyDown);
       undoBtn.removeEventListener('click', onUndoClick);

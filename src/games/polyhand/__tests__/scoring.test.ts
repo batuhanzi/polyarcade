@@ -132,9 +132,9 @@ describe('PolyHand Hand Evaluation & Priority Ordering', () => {
     expect(HAND_RANKS.map((r) => r.id)).toEqual([
       'straight-flush',
       'four-of-a-kind',
-      'full-house',
       'shape-flush',
       'color-flush',
+      'full-house',
       'straight',
       'three-of-a-kind',
       'two-pair',
@@ -145,6 +145,31 @@ describe('PolyHand Hand Evaluation & Priority Ordering', () => {
       expect(HAND_RANKS[i - 1].priority).toBeGreaterThan(HAND_RANKS[i].priority);
     }
   });
+
+  it('pays more for the rarer of any two five-card hands', () => {
+    const deck = createDeck();
+    const count = new Map<string, number>();
+    for (let a = 0; a < 36; a++)
+      for (let b = a + 1; b < 36; b++)
+        for (let c = b + 1; c < 36; c++)
+          for (let d = c + 1; d < 36; d++)
+            for (let e = d + 1; e < 36; e++) {
+              const id = evaluateHand([deck[a], deck[b], deck[c], deck[d], deck[e]]).rank.id;
+              count.set(id, (count.get(id) ?? 0) + 1);
+            }
+
+    expect(count.get('shape-flush')).toBe(count.get('color-flush'));
+    // High Card is left out: it is what remains, and rarer than a Pair
+    const ranks = HAND_RANKS.filter((r) => r.id !== 'high-card');
+    for (let i = 1; i < ranks.length; i++) {
+      const [rare, common] = [ranks[i - 1], ranks[i]];
+      const [n, m] = [count.get(rare.id)!, count.get(common.id)!];
+      expect(n).toBeLessThanOrEqual(m);
+      const pays = (r: typeof rare): number => r.baseChips * r.baseMult;
+      if (n === m) expect(pays(rare)).toBe(pays(common));
+      else expect(pays(rare)).toBeGreaterThan(pays(common));
+    }
+  }, 30_000);
 
   it('identifies Shape Straight Flush above Shape Flush and Straight', () => {
     const cards = [
@@ -339,13 +364,13 @@ describe('PolyHand Modifiers & Score Breakdown', () => {
     ];
 
     const res = scoreHand(cards, mods, { handsRemaining: 1 });
-    // Color Flush: base 40 chips, 4 mult
-    // Card values: 1+3+4+5+9 = 22 => 62 chips
-    // Mult: 4 * 2 (mono-chroma) = 8 * 1.75 (chromatic-surge) = 14 * 1.5 (final-spark) = 21
+    // Color Flush: base 55 chips, 5 mult
+    // Card values: 1+3+4+5+9 = 22 => 77 chips
+    // Mult: 5 * 2 (mono-chroma) = 10 * 1.75 (chromatic-surge) = 17.5 * 1.5 (final-spark) = 26.25
     expect(res.evaluation.rank.id).toBe('color-flush');
-    expect(res.finalChips).toBe(62);
-    expect(res.finalMult).toBe(21);
-    expect(res.total).toBe(62 * 21);
+    expect(res.finalChips).toBe(77);
+    expect(res.finalMult).toBe(26.25);
+    expect(res.total).toBe(Math.round(77 * 26.25));
   });
 
   it('re-triggers the lowest scored card and re-fires per-card modifiers with Echo Anchor', () => {

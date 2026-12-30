@@ -351,57 +351,42 @@ export function rotationDistance(kind: TileKind, from: Dir, to: Dir): number {
 }
 
 /**
- * Exact minimum-move solver for small/medium puzzles (search space <= maxStates).
- * Returns minimum number of clicks (CW or CCW) to solve, or null if unsolved/exceeds budget.
+ * Fewest clicks (CW or CCW) that solve the puzzle, or null if it can't be solved.
+ * Only branches on tiles a beam reaches: turning any other tile changes nothing.
  */
-export function findMinMoves(grid: GridState, maxStates = 16384): number | null {
-  const rotIndices: number[] = [];
-  const stateCounts: number[] = [];
-  let totalStates = 1;
-
-  for (let i = 0; i < grid.tiles.length; i++) {
-    const t = grid.tiles[i];
-    if (!t.rotatable) continue;
-    if (t.kind === 'mirror') {
-      rotIndices.push(i);
-      stateCounts.push(2);
-      totalStates *= 2;
-    } else if (t.kind === 'splitter') {
-      rotIndices.push(i);
-      stateCounts.push(4);
-      totalStates *= 4;
-    }
-    if (totalStates > maxStates) return null;
-  }
-
+export function findMinMoves(grid: GridState): number | null {
   const work = cloneGrid(grid);
-  const initialRots = rotIndices.map((idx) => grid.tiles[idx].rot);
+  const decided = new Set<number>();
   let best: number | null = null;
 
-  const dfs = (pos: number, movesSoFar: number): void => {
+  const search = (movesSoFar: number): void => {
     if (best !== null && movesSoFar >= best) return;
-    if (pos === rotIndices.length) {
-      if (traceBeams(work).solved) {
-        best = movesSoFar;
+    const trace = traceBeams(work);
+    // Segments come in beam order, so everything before the first undecided tile is final
+    let next = -1;
+    for (const s of trace.segments) {
+      const idx = s.tileY * work.width + s.tileX;
+      if (work.tiles[idx].rotatable && !decided.has(idx)) {
+        next = idx;
+        break;
       }
+    }
+    if (next === -1) {
+      if (trace.solved) best = movesSoFar;
       return;
     }
 
-    const tileIdx = rotIndices[pos];
-    const kind = work.tiles[tileIdx].kind;
-    const initRot = initialRots[pos];
-    const choices = stateCounts[pos];
-
-    for (let s = 0; s < choices; s++) {
-      const rot = s as Dir;
-      const dist = rotationDistance(kind, initRot, rot);
-      if (best !== null && movesSoFar + dist >= best) continue;
-      work.tiles[tileIdx].rot = rot;
-      dfs(pos + 1, movesSoFar + dist);
+    const tile = work.tiles[next];
+    const startRot = tile.rot;
+    decided.add(next);
+    for (const step of tile.kind === 'splitter' ? [0, 1, 3, 2] : [0, 1]) {
+      tile.rot = rotateDirCW(startRot, step);
+      search(movesSoFar + rotationDistance(tile.kind, startRot, tile.rot));
     }
-    work.tiles[tileIdx].rot = initRot;
+    tile.rot = startRot;
+    decided.delete(next);
   };
 
-  dfs(0, 0);
+  search(0);
   return best;
 }

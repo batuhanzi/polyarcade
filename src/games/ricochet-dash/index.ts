@@ -5,10 +5,11 @@ import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   computeSlingshotVector,
+  predictDash,
   segmentCircleHit,
   stepArenaMotion,
-  traceAimPreview,
   type ArenaBounds,
+  type DashPath,
   type SlingshotVector,
   type Vec2,
   type WallSide,
@@ -90,6 +91,10 @@ const HAZARD_INVULN_SECONDS = 1.15;
 const CHAIN_3_BONUS_SECONDS = 1.5;
 const CHAIN_EXTRA_BONUS_SECONDS = 0.5;
 const CLOCK_SHARD_BONUS_SECONDS = 3.0;
+
+/** Aim line: dash and gap length, and the length drawn at one strength before it fades a little more */
+const AIM_DASH = 7;
+const AIM_FADE_STEP = AIM_DASH * 6;
 
 const TRAIL_MAX_AGE = 0.24;
 const TRAIL_MAX_POINTS = 16;
@@ -1289,24 +1294,28 @@ export function createGame(ctx: GameContext): GameInstance {
       c.restore();
     }
 
-    // Compute 1-bounce aim preview & target lock-on list
+    // The whole dash if nothing gets in the way, and the targets on it
     const lockedTargetIds = new Set<number>();
-    let aimPreview: ReturnType<typeof traceAimPreview> | null = null;
+    let aimPath: DashPath | null = null;
     if (isAiming && slingshot.valid && !ended) {
-      const previewLen = 220 + slingshot.power * 340;
-      aimPreview = traceAimPreview(
-        player.x,
-        player.y,
-        slingshot.dx,
-        slingshot.dy,
-        previewLen,
-        PLAYER_RADIUS,
-        arena,
-        1
+      aimPath = predictDash(
+        {
+          x: player.x,
+          y: player.y,
+          vx: slingshot.dx * slingshot.speed,
+          vy: slingshot.dy * slingshot.speed,
+        },
+        {
+          radius: PLAYER_RADIUS,
+          bounds: arena,
+          restitution: WALL_RESTITUTION,
+          drag: PLAYER_DRAG,
+          stopSpeed: STOP_SPEED,
+        }
       );
-      for (let i = 0; i < aimPreview.points.length - 1; i++) {
-        const p0 = aimPreview.points[i];
-        const p1 = aimPreview.points[i + 1];
+      for (let i = 0; i < aimPath.points.length - 1; i++) {
+        const p0 = aimPath.points[i];
+        const p1 = aimPath.points[i + 1];
         for (const t of targets) {
           if (
             segmentCircleHit(p0.x, p0.y, p1.x, p1.y, t.x, t.y, PLAYER_RADIUS + t.radius)
@@ -1317,39 +1326,49 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
-    // Render Aim Preview Ray (behind entities)
-    if (aimPreview && aimPreview.points.length >= 2) {
+    // Render the aim line (behind entities), fading towards its end
+    if (aimPath && aimPath.points.length >= 2) {
+      const { points, totalLength } = aimPath;
+      const strengthAt = (dist: number): number => 1 - 0.68 * (dist / totalLength);
       c.save();
-      c.lineCap = 'round';
-      c.lineJoin = 'round';
-      const dashOffset = -(animClock * 42) % 14;
+      c.strokeStyle = theme.accent;
+      c.fillStyle = theme.accent;
+      c.lineWidth = 2.2;
+      c.setLineDash([AIM_DASH, AIM_DASH]);
+      const flow = (animClock * 42) % (AIM_DASH * 2);
 
-      for (let i = 0; i < aimPreview.points.length - 1; i++) {
-        const p0 = aimPreview.points[i];
-        const p1 = aimPreview.points[i + 1];
-        c.beginPath();
-        c.moveTo(p0.x, p0.y);
-        c.lineTo(p1.x, p1.y);
-        c.strokeStyle = theme.accent;
-        c.lineWidth = i === 0 ? 2.3 : 1.8;
-        c.globalAlpha = i === 0 ? 0.88 : 0.54;
-        c.setLineDash([7, 7]);
-        c.lineDashOffset = dashOffset;
-        c.stroke();
+      let done = 0;
+      for (let i = 0; i < points.length - 1; i++) {
+        const p0 = points[i];
+        const p1 = points[i + 1];
+        const leg = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        for (let from = 0; from < leg; from += AIM_FADE_STEP) {
+          const to = Math.min(leg, from + AIM_FADE_STEP);
+          c.globalAlpha = strengthAt(done + from) * 0.9;
+          c.lineDashOffset = done + from - flow;
+          c.beginPath();
+          c.moveTo(p0.x + ((p1.x - p0.x) * from) / leg, p0.y + ((p1.y - p0.y) * from) / leg);
+          c.lineTo(p0.x + ((p1.x - p0.x) * to) / leg, p0.y + ((p1.y - p0.y) * to) / leg);
+          c.stroke();
+        }
+        done += leg;
+
+        // Small diamond where the dash meets a wall
+        if (i < points.length - 2) {
+          drawRegularPolygon(c, p1.x, p1.y, 5, 4, 0);
+          c.globalAlpha = strengthAt(done);
+          c.fill();
+        }
       }
       c.setLineDash([]);
 
-      // Wall bounce reticle diamond + normal tick
-      for (const b of aimPreview.bounces) {
-        c.globalAlpha = 0.92;
-        c.strokeStyle = theme.accent;
-        c.lineWidth = 2;
-        drawRegularPolygon(c, b.x, b.y, 6.5, 4, Math.PI / 4);
-        c.stroke();
-        c.fillStyle = theme.accent;
-        c.globalAlpha = 0.25;
-        c.fill();
-      }
+      // Where the dash comes to rest
+      const end = points[points.length - 1];
+      c.globalAlpha = 0.6;
+      c.lineWidth = 1.8;
+      c.beginPath();
+      c.arc(end.x, end.y, 6, 0, Math.PI * 2);
+      c.stroke();
       c.restore();
 
       // Subtle pull-back slingshot tether & power node

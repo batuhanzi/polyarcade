@@ -61,11 +61,14 @@ function shuffleInPlace<T>(rng: () => number, arr: T[]): T[] {
   return arr;
 }
 
+const MAX_ATTEMPTS = 400;
+
 interface BranchTip {
   x: number;
   y: number;
   dir: Dir;
   color: BeamColor;
+  startColor: BeamColor;
   turns: number;
 }
 
@@ -84,37 +87,58 @@ function cellKey(x: number, y: number): number {
  */
 export function generateProceduralLevel(levelNumber: number): LevelDef {
   const safeLevel = Math.max(16, Math.floor(levelNumber));
-  const width = safeLevel >= 22 ? 8 : 7;
-  const height = safeLevel >= 20 ? 7 : 6;
-  const targetBranches = safeLevel >= 24 ? 4 : safeLevel >= 19 ? 3 : 2;
-  const wantFilters = safeLevel >= 17 ? (safeLevel >= 21 ? 2 : 1) : 1;
+  const plan = endlessPlan(safeLevel);
+  let hardest: LevelDef | null = null;
 
-  for (let attempt = 0; attempt < 120; attempt++) {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const seed = (safeLevel * 2654435761 + attempt * 1013904223 + 0x9e3779b9) >>> 0;
-    const rng = mulberry32(seed);
-    const built = tryBuildCandidate(
-      safeLevel,
-      width,
-      height,
-      targetBranches,
-      wantFilters,
-      rng
-    );
-    if (built) return built;
+    const built = tryBuildCandidate(safeLevel, plan, mulberry32(seed));
+    if (!built) continue;
+    if (built.par === plan.moves) return built;
+    if (built.par < plan.moves && built.par > (hardest?.par ?? 0)) hardest = built;
   }
 
   // Deterministic guaranteed fallback (should never be hit in practice)
-  return buildFallbackProcedural(safeLevel);
+  return hardest ?? buildFallbackProcedural(safeLevel);
+}
+
+export interface EndlessPlan {
+  width: number;
+  height: number;
+  sources: number;
+  targets: number;
+  filters: number;
+  /** Fewest moves the finished puzzle must need */
+  moves: number;
+  /** Tiles that already point the right way, so not every tile needs a turn */
+  settled: number;
+}
+
+/**
+ * Endless picks up where the campaign ends (levels 12-15 need 5-7 moves) and adds a move
+ * every 15 levels, up to 10; every fifth level needs one more than its neighbours.
+ * The board never outgrows the 8x8 of level 15, so tiles stay large enough on a phone.
+ */
+export function endlessPlan(level: number): EndlessPlan {
+  const stage = Math.floor((level - 16) / 15);
+  return {
+    width: 8,
+    height: level < 24 ? 7 : 8,
+    sources: level % 3 === 0 ? 1 : 2,
+    targets: level < 20 ? 3 : 4,
+    filters: 1 + (level % 2),
+    moves: Math.min(10, 6 + stage + (level % 5 === 0 ? 1 : 0)),
+    settled: stage >= 1 ? 2 : 1,
+  };
 }
 
 function tryBuildCandidate(
   levelNumber: number,
-  width: number,
-  height: number,
-  desiredTargets: number,
-  desiredFilters: number,
+  plan: EndlessPlan,
   rng: () => number
 ): LevelDef | null {
+  const { width, height, targets: desiredTargets, filters: desiredFilters } = plan;
+  const desiredRotatable = plan.moves + plan.settled;
   const tiles: Tile[] = Array.from({ length: width * height }, () => ({
     kind: 'empty',
     rot: 0,
@@ -126,45 +150,30 @@ function tryBuildCandidate(
   const reserved = new Set<number>();
   const beamCells = new Set<number>();
 
-  // Place source along a perimeter cell facing inward
-  const edge = randInt(rng, 0, 3);
-  let sx = 0;
-  let sy = 0;
-  let sDir: Dir = 1;
-  if (edge === 0) {
-    sx = randInt(rng, 1, width - 2);
-    sy = 0;
-    sDir = 2;
-  } else if (edge === 1) {
-    sx = width - 1;
-    sy = randInt(rng, 1, height - 2);
-    sDir = 3;
-  } else if (edge === 2) {
-    sx = randInt(rng, 1, width - 2);
-    sy = height - 1;
-    sDir = 0;
-  } else {
-    sx = 0;
-    sy = randInt(rng, 1, height - 2);
-    sDir = 1;
+  // Place each source along a perimeter cell facing inward
+  const tips: BranchTip[] = [];
+  while (tips.length < plan.sources) {
+    const edge = randInt(rng, 0, 3);
+    const along = randInt(rng, 1, (edge % 2 === 0 ? width : height) - 2);
+    const sx = edge === 1 ? width - 1 : edge === 3 ? 0 : along;
+    const sy = edge === 0 ? 0 : edge === 2 ? height - 1 : along;
+    if (reserved.has(cellKey(sx, sy))) continue;
+    const dir = oppositeDir(edge as Dir);
+    const color = pick(
+      rng,
+      BEAM_COLORS.filter((c) => tips.every((t) => t.color !== c))
+    );
+    tiles[sy * width + sx] = { kind: 'source', rot: dir, rotatable: false, color };
+    reserved.add(cellKey(sx, sy));
+    beamCells.add(cellKey(sx, sy));
+    tips.push({ x: sx, y: sy, dir, color, startColor: color, turns: 0 });
   }
 
-  const startColor = pick(rng, BEAM_COLORS);
-  tiles[sy * width + sx] = {
-    kind: 'source',
-    rot: sDir,
-    rotatable: false,
-    color: startColor,
-  };
-  reserved.add(cellKey(sx, sy));
-  beamCells.add(cellKey(sx, sy));
-
-  const tips: BranchTip[] = [{ x: sx, y: sy, dir: sDir, color: startColor, turns: 0 }];
   let splitsDone = 0;
   let filtersPlaced = 0;
   let targetsPlaced = 0;
   let mirrorsPlaced = 0;
-  const maxSplits = Math.max(1, desiredTargets - 1);
+  const maxSplits = desiredTargets - plan.sources;
 
   const inBounds = (x: number, y: number): boolean =>
     x >= 0 && y >= 0 && x < width && y < height;
@@ -197,19 +206,16 @@ function tryBuildCandidate(
   };
 
   let guard = 0;
-  while (tips.length > 0 && guard < 40) {
+  while (tips.length > 0 && guard < 60) {
     guard++;
     const tip = tips.shift()!;
     const options = collectStepOptions(tip.x, tip.y, tip.dir, Math.max(width, height) - 1);
     if (options.length === 0) return null;
 
     // Decide what component to place along this ray
-    const canSplit = splitsDone < maxSplits && tip.turns <= 2;
+    const canSplit = splitsDone < maxSplits && tip.turns <= 3;
     const canFilter = filtersPlaced < desiredFilters && tip.turns >= 1 && options.length >= 2;
-    const mustEnd =
-      tip.turns >= 2 &&
-      (splitsDone >= maxSplits || tips.length + targetsPlaced + 1 >= desiredTargets) &&
-      (mirrorsPlaced >= 2 || tip.turns >= 3);
+    const canTurn = tip.turns < 5 && mirrorsPlaced + maxSplits < desiredRotatable;
 
     const markPath = (path: Array<[number, number]>): void => {
       for (const [px, py] of path) {
@@ -251,6 +257,7 @@ function tryBuildCandidate(
               y: opt.y,
               dir: od,
               color: tip.color,
+              startColor: tip.startColor,
               turns: tip.turns + 1,
             });
           }
@@ -286,6 +293,7 @@ function tryBuildCandidate(
           y: opt.y,
           dir: tip.dir,
           color: nextColor,
+          startColor: tip.startColor,
           turns: tip.turns,
         });
         continue;
@@ -293,7 +301,7 @@ function tryBuildCandidate(
     }
 
     // 3. Try placing a Mirror to turn 90 degrees
-    if (!mustEnd && tip.turns < 3 && (mirrorsPlaced < 3 || rng() < 0.6)) {
+    if (canTurn) {
       const shuffledOpts = shuffleInPlace(rng, options.slice());
       let placed = false;
 
@@ -316,6 +324,7 @@ function tryBuildCandidate(
               y: opt.y,
               dir: outDir,
               color: tip.color,
+              startColor: tip.startColor,
               turns: tip.turns + 1,
             });
             placed = true;
@@ -334,7 +343,7 @@ function tryBuildCandidate(
     const opt = sorted[Math.min(sorted.length - 1, randInt(rng, 0, Math.min(1, sorted.length - 1)))];
     markPath(opt.path);
     const reqColor: TargetColor =
-      targetsPlaced === 0 || tip.color !== startColor
+      targetsPlaced === 0 || tip.color !== tip.startColor
         ? tip.color
         : rng() < 0.2
           ? 'any'
@@ -348,7 +357,7 @@ function tryBuildCandidate(
     targetsPlaced++;
   }
 
-  if (targetsPlaced < Math.min(2, desiredTargets) || mirrorsPlaced + splitsDone < 3) {
+  if (targetsPlaced !== desiredTargets || mirrorsPlaced + splitsDone < desiredRotatable) {
     return null;
   }
 
@@ -370,24 +379,14 @@ function tryBuildCandidate(
 
   const solutionGrid: GridState = { width, height, tiles };
   const solTrace = traceBeams(solutionGrid);
-  if (!solTrace.solved || solTrace.totalTargetCount < 2) {
+  if (!solTrace.solved) {
     return null;
   }
 
-  // Record solution rotations & optionally pin 1 mirror if there are many rotatable tiles
+  // Record solution rotations
   const rotatableIndices: number[] = [];
   for (let i = 0; i < tiles.length; i++) {
     if (tiles[i].rotatable) rotatableIndices.push(i);
-  }
-  if (rotatableIndices.length < 3) return null;
-
-  // Keep rotatable count <= 8 so puzzles feel snappy and solver stays instant
-  if (rotatableIndices.length > 8) {
-    shuffleInPlace(rng, rotatableIndices);
-    while (rotatableIndices.length > 8) {
-      const pinIdx = rotatableIndices.pop()!;
-      tiles[pinIdx].rotatable = false;
-    }
   }
 
   const solutionRotations: Record<number, Dir> = {};
@@ -398,45 +397,21 @@ function tryBuildCandidate(
   // Scramble rotatable tiles to produce initial puzzle state
   const scrambledGrid = cloneGrid(solutionGrid);
   const scrambleOrder = shuffleInPlace(rng, rotatableIndices.slice());
-  const desiredScrambles = Math.min(
-    scrambleOrder.length,
-    Math.max(3, Math.min(6, Math.floor(scrambleOrder.length * 0.85)))
-  );
-
+  const scrambleCount = scrambleOrder.length - plan.settled;
   let scrambleMoves = 0;
-  for (let i = 0; i < desiredScrambles; i++) {
+  for (let i = 0; i < scrambleCount; i++) {
     const idx = scrambleOrder[i];
     const t = scrambledGrid.tiles[idx];
     const solRot = solutionRotations[idx];
-    if (t.kind === 'mirror') {
-      t.rot = rotateDirCW(solRot, 1);
-      scrambleMoves += 1;
-    } else if (t.kind === 'splitter') {
-      // Shift by 1 CW or 3 CW (so min CW/CCW distance = 1, fair & fun!)
-      const shift = rng() < 0.7 ? 3 : 2;
-      t.rot = rotateDirCW(solRot, shift);
-      scrambleMoves += rotationDistance('splitter', t.rot, solRot);
-    }
+    // A splitter starts one turn away, sometimes two
+    const shift = t.kind === 'splitter' ? (rng() < 0.7 ? 3 : 2) : 1;
+    t.rot = rotateDirCW(solRot, shift);
+    scrambleMoves += rotationDistance(t.kind, t.rot, solRot);
   }
+  if (scrambleMoves < plan.moves || traceBeams(scrambledGrid).solved) return null;
 
-  // If still solved by coincidence, scramble remaining tiles
-  if (traceBeams(scrambledGrid).solved) {
-    for (let i = desiredScrambles; i < scrambleOrder.length; i++) {
-      const idx = scrambleOrder[i];
-      const t = scrambledGrid.tiles[idx];
-      t.rot = rotateDirCW(solutionRotations[idx], 1);
-      scrambleMoves += 1;
-      if (!traceBeams(scrambledGrid).solved) break;
-    }
-  }
-
-  if (traceBeams(scrambledGrid).solved) {
-    return null;
-  }
-
-  // Compute exact minimum moves for a fair par
-  const minMoves = findMinMoves(scrambledGrid, 16384);
-  const par = minMoves !== null && minMoves > 0 ? minMoves : Math.max(1, scrambleMoves);
+  const par = findMinMoves(scrambledGrid);
+  if (par === null || par === 0) return null;
 
   const title = PROCEDURAL_TITLES[(levelNumber - 16) % PROCEDURAL_TITLES.length];
   return {

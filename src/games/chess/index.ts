@@ -304,13 +304,18 @@ export function createGame(ctx: GameContext): GameInstance {
           (type) =>
             `<button type="button" class="arcade-btn" data-promote="${' pnbrqk'[type]}" aria-label="${pieceName(type * color)}">${pieceSvg(type * color)}</button>`
         )
-        .join('')}</div></div>`);
+        .join('')}</div>
+      <div class="arcade-modal-actions">
+        <button type="button" class="arcade-btn" data-act="cancel">Cancel</button>
+      </div></div>`);
     closePrompt = () => overlay.remove();
     overlay.addEventListener('click', (e) => {
-      const btn = (e.target as Element).closest<HTMLElement>('[data-promote]');
+      const btn = (e.target as Element).closest<HTMLElement>('button');
       if (!btn) return;
       dismissPrompt();
-      playMove(uci + btn.dataset.promote, true);
+      // The pawn has not moved and stays selected, so another move is one press away
+      if (btn.dataset.act === 'cancel') ctx.audio.playClick();
+      else playMove(uci + btn.dataset.promote, true);
     });
   }
 

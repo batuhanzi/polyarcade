@@ -32,28 +32,28 @@ export const HAND_RANKS: readonly HandRankDef[] = [
     description: '4 cards sharing the same value.',
   },
   {
-    id: 'full-house',
+    id: 'shape-flush',
     priority: 8,
-    name: 'Full House',
+    name: 'Shape Flush',
     baseChips: 55,
     baseMult: 5,
-    description: '3 cards of one value plus 2 cards of another value.',
-  },
-  {
-    id: 'shape-flush',
-    priority: 7,
-    name: 'Shape Flush',
-    baseChips: 45,
-    baseMult: 4,
     description: '5 cards sharing the same geometric Shape.',
   },
   {
     id: 'color-flush',
-    priority: 6,
+    priority: 7,
     name: 'Color Flush',
-    baseChips: 40,
-    baseMult: 4,
+    baseChips: 55,
+    baseMult: 5,
     description: '5 cards sharing the same Color.',
+  },
+  {
+    id: 'full-house',
+    priority: 6,
+    name: 'Full House',
+    baseChips: 45,
+    baseMult: 4,
+    description: '3 cards of one value plus 2 cards of another value.',
   },
   {
     id: 'straight',
@@ -185,15 +185,7 @@ export function evaluateHand(cards: readonly Card[]): HandEvaluation {
     };
   }
 
-  // 3. Full House
-  if (groups.length >= 2 && groups[0][1].length === 3 && groups[1][1].length === 2) {
-    return {
-      rank: getHandRankDef('full-house'),
-      scoredCards: cards.slice(),
-    };
-  }
-
-  // 4. Shape Flush
+  // 3. Shape Flush
   if (shapeFlush) {
     return {
       rank: getHandRankDef('shape-flush'),
@@ -201,10 +193,18 @@ export function evaluateHand(cards: readonly Card[]): HandEvaluation {
     };
   }
 
-  // 5. Color Flush
+  // 4. Color Flush
   if (colorFlush) {
     return {
       rank: getHandRankDef('color-flush'),
+      scoredCards: cards.slice(),
+    };
+  }
+
+  // 5. Full House
+  if (groups.length >= 2 && groups[0][1].length === 3 && groups[1][1].length === 2) {
+    return {
+      rank: getHandRankDef('full-house'),
       scoredCards: cards.slice(),
     };
   }

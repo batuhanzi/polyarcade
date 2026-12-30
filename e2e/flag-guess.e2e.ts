@@ -123,6 +123,48 @@ test('Flag Guess: R asks first, a second R is not a yes, and the score is kept',
   await expect(page.getByRole('button', { name: /Classic/ })).toContainText('Best: 1 flag');
 });
 
+test('Flag Guess: the header shows the best of the mode being played', async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = (key: string, data: unknown) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: 1, data }));
+    };
+    put('polyarcade:v1:best:flag-guess', 40);
+    put('polyarcade:v1:state:flag-guess', { v: 1, best: { classic: 40, reverse: 0 }, run: null });
+  });
+  const best = page.locator('.stage-best-pill .stage-hud-value');
+  await openGame(page, TITLE);
+  await expect(best).toHaveText('40');
+  await page.getByRole('button', { name: /Reverse/ }).click();
+  await expect(best).toHaveText('—');
+  await choose(page, true);
+  await expect.poll(async () => (await saved(page)).run!.index).toBe(1);
+  for (let i = 0; i < 3; i++) {
+    await choose(page, false);
+    await next(page).click();
+  }
+  // A best for Reverse, though the stored best of the game stays 40
+  await expect(page.locator('.arcade-badge-best')).toBeVisible();
+  await expect(best).toHaveText('1');
+  await page.getByRole('button', { name: 'Change Mode' }).click();
+  await expect(best).toHaveText('40');
+  await page.getByRole('button', { name: /Reverse/ }).click();
+  await expect(best).toHaveText('1');
+
+  await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
+  await page.getByRole('button', { name: `Play ${TITLE}`, exact: true }).click();
+  await expect(best).toHaveText('1');
+});
+
+test('Flag Guess: a best stored without its mode still shows', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('polyarcade:v1:best:flag-guess', JSON.stringify({ v: 1, data: 40 }))
+  );
+  await openGame(page, TITLE);
+  await expect(page.locator('.stage-best-pill .stage-hud-value')).toHaveText('40');
+  await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
+  await expect(page.locator('.game-card', { hasText: TITLE })).toContainText('40 flags');
+});
+
 test('Flag Guess: a flag that fails to load is tried again', async ({ page }) => {
   let blocked = true;
   await page.route(/assets\/.*\.svg/, (route) => (blocked ? route.abort() : route.continue()));

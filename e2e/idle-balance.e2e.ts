@@ -27,10 +27,10 @@ test('old idle progress and bests are cleared once; other games keep theirs', as
   await expect(page.locator('.om-upg-btn').first()).toContainText('2');
 });
 
-test('bests from before the fixed arenas are cleared once', async ({ page }) => {
+test('bests that can no longer be compared are cleared once', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
-    for (const id of ['ricochet-dash', 'orbit-swarm', 'prism-breaker']) {
+    for (const id of ['ricochet-dash', 'orbit-swarm', 'geo-merge', 'prism-breaker']) {
       localStorage.setItem(`polyarcade:v1:best:${id}`, JSON.stringify({ v: 1, data: 7777 }));
     }
   });
@@ -40,6 +40,7 @@ test('bests from before the fixed arenas are cleared once', async ({ page }) => 
     page.evaluate((k) => localStorage.getItem(k), stored(`best:${id}`));
   expect(await best('ricochet-dash')).toBeNull();
   expect(await best('orbit-swarm')).toBeNull();
+  expect(await best('geo-merge')).toBeNull();
   expect(await best('prism-breaker')).toContain('7777');
 });
 

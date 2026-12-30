@@ -48,6 +48,8 @@ export interface UndoSnapshot {
   readonly board: number[];
   readonly score: number;
   readonly moves: number;
+  /** Random state before the move, so that repeating it after an undo brings the same tile */
+  readonly rng: number;
 }
 
 export const HEX_RADIUS = 2;
@@ -244,6 +246,28 @@ export function slideBoard(board: readonly number[], dir: HexDir): SlideResult {
   return { board: nextBoard, moved, scoreDelta, animations, merges };
 }
 
+/** Numbers from a saved 32-bit state. `state` afterwards is what the next generator starts from. */
+export function createRng(state: number): { next: () => number; state: () => number } {
+  let a = state >>> 0;
+  return {
+    next: () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    },
+    state: () => a,
+  };
+}
+
+export const randomRngState = (): number => Math.floor(Math.random() * 4294967296);
+
+/** A saved state, or a new one for a save from before it was stored */
+export const readRngState = (raw: unknown): number =>
+  typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < 4294967296
+    ? raw
+    : randomRngState();
+
 export function spawnRandomTile(
   board: readonly number[],
   rng: () => number = Math.random
@@ -356,12 +380,14 @@ export function isValidBoard(board: unknown): board is number[] {
 export function createUndoSnapshot(
   board: readonly number[],
   score: number,
-  moves: number
+  moves: number,
+  rng: number
 ): UndoSnapshot {
   return {
     board: [...board],
     score,
     moves,
+    rng,
   };
 }
 
@@ -369,10 +395,12 @@ export function restoreUndoSnapshot(snapshot: UndoSnapshot): {
   board: number[];
   score: number;
   moves: number;
+  rng: number;
 } {
   return {
     board: [...snapshot.board],
     score: snapshot.score,
     moves: snapshot.moves,
+    rng: snapshot.rng,
   };
 }

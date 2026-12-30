@@ -43,6 +43,15 @@ function formatLevel(level: number): string {
   return level > 0 ? `Level ${Math.round(level)}` : '—';
 }
 
+const describeFlagBests = (state: unknown): string | null => {
+  const best = (state as { best?: { classic?: unknown; reverse?: unknown } } | null)?.best;
+  const classic = Number(best?.classic) || 0;
+  const reverse = Number(best?.reverse) || 0;
+  if (classic && reverse) return `Classic\u00a0${classic} · Reverse\u00a0${reverse}`;
+  const only = classic || reverse;
+  return only ? `${only} ${only === 1 ? 'flag' : 'flags'} (${classic ? 'Classic' : 'Reverse'})` : null;
+};
+
 export const GAMES: readonly GameMeta[] = [
   // =========================================================================
   // ARCADE (3)
@@ -114,7 +123,7 @@ export const GAMES: readonly GameMeta[] = [
     tagline: 'Shatter multi-HP geometric prism waves with multi-ball, piercing, and laser capsules.',
     controls: 'Mouse or A/D / Arrows to steer paddle · Drag to aim, release to launch (or Space) · Catch power-ups',
     touchControls:
-      'Drag to steer the paddle · Drag to aim, let go to launch · Tap to fire lasers · Catch power-ups',
+      'Slide the paddle to move it · Touch above it to aim, let go to launch · Tap to fire lasers · Catch power-ups',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#f472b6',
@@ -122,7 +131,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Mouse / A D', action: 'Steer curved deflector paddle' },
       { keys: 'Click / Space', action: 'Launch ball / fire laser pulse' },
-      { keys: 'Capsules', action: 'Catch M / W / P / L power-ups' },
+      { keys: 'Capsules', action: 'Catch falling power-ups' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -182,6 +191,12 @@ export const GAMES: readonly GameMeta[] = [
     controls: 'Move pointer or A/D to aim · Click or Space to drop',
     touchControls:
       'Drag to aim · Let go to drop · Match two equal shapes to merge them',
+    rules: [
+      'Drop a shape onto an equal one: they merge into the next bigger shape.',
+      'If the new shape touches its equal right away, that is a chain: ×2, ×3, up to ×6 points.',
+      'Big shapes are worth far more than small ones, so plan where they grow.',
+      'The game ends when a shape stays above the line at the top for 2 seconds.',
+    ],
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#fbbf24',
@@ -254,7 +269,7 @@ export const GAMES: readonly GameMeta[] = [
       { keys: 'Click Tile', action: 'Rotate mirror or splitter 90°' },
       { keys: 'Match Colors', action: 'Route colored beams to matching targets' },
       { keys: 'R-Click', action: 'Rotate the other way' },
-      { keys: 'Z / R', action: 'Undo turn / Reset current puzzle' },
+      { keys: 'Z / R', action: 'Undo turn (move still counts) / Reset current puzzle' },
       { keys: '[ / ]', action: 'Previous / next level' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
@@ -567,6 +582,7 @@ export const GAMES: readonly GameMeta[] = [
       'Tap an answer · Three lives · Classic and Reverse modes',
     scoreLabel: 'Flags',
     formatScore: formatInteger,
+    describeBest: describeFlagBests,
     accentColor: '#34d399',
     sessionLength: '2–10 min',
     controlHints: [
