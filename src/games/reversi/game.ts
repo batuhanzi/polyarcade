@@ -1,3 +1,4 @@
+import { readEarlier, type GameResult } from '../../core/board/match';
 import { BLACK, Position, SQUARES, WHITE, squareFrom, type Color } from './rules';
 
 export const PASS = 'pass';
@@ -58,6 +59,16 @@ export class ReversiGame {
     return true;
   }
 
+  /** Squares that playing `sq` now would turn over; empty if it is not legal. */
+  wouldFlip(sq: number): number[] {
+    const pos = this.position;
+    const before = pos.board.slice();
+    if (pos.play(sq) === 0) return [];
+    const flips = SQUARES.filter((s) => before[s] !== 0 && before[s] !== pos.board[s]);
+    pos.undo();
+    return flips;
+  }
+
   /** Squares that ply `ply` turned over. */
   flippedBy(ply: number): number[] {
     const before = this.boardAt(ply - 1);
@@ -80,12 +91,14 @@ export interface SavedReversi {
   level: number;
   color: Color;
   moves: string[];
+  /** In a best of three: results of the games before this one */
+  match?: GameResult[];
 }
 
 /** Rebuilds a saved game by replaying it. Returns null if any part of it is not valid. */
 export function restoreGame(
   raw: unknown
-): { level: number; color: Color; game: ReversiGame } | null {
+): { level: number; color: Color; game: ReversiGame; earlier: GameResult[] | null } | null {
   if (!raw || typeof raw !== 'object') return null;
   const s = raw as Partial<Record<keyof SavedReversi, unknown>>;
   if (s.v !== 1 || !Array.isArray(s.moves)) return null;
@@ -93,6 +106,8 @@ export function restoreGame(
   if (!Number.isInteger(s.level) || (s.level as number) < 1 || (s.level as number) > MAX_LEVEL) {
     return null;
   }
+  const earlier = readEarlier(s.match);
+  if (earlier === undefined) return null;
   const game = replay(s.moves);
-  return game && { level: s.level as number, color: s.color, game };
+  return game && { level: s.level as number, color: s.color, game, earlier };
 }

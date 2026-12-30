@@ -1,3 +1,5 @@
+import { readEarlier, type GameResult } from '../../core/board/match';
+
 export const COLS = 7;
 export const ROWS = 6;
 export const CELLS = COLS * ROWS;
@@ -100,20 +102,24 @@ export interface SavedFourDrop {
   color: Color;
   /** Column numbers from 0 */
   moves: number[];
+  /** In a best of three: results of the games before this one */
+  match?: GameResult[];
 }
 
 /** Rebuilds a saved game by replaying it. Returns null if any part of it is not valid. */
 export function restoreGame(
   raw: unknown
-): { level: number; color: Color; game: FourDropGame } | null {
+): { level: number; color: Color; game: FourDropGame; earlier: GameResult[] | null } | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { v, level, color, moves } = raw as Partial<Record<keyof SavedFourDrop, unknown>>;
+  const { v, level, color, moves, match } = raw as Partial<Record<keyof SavedFourDrop, unknown>>;
   if (v !== 1 || !Array.isArray(moves)) return null;
   if (color !== YELLOW && color !== PURPLE) return null;
   if (!Number.isInteger(level) || (level as number) < 1 || (level as number) > MAX_LEVEL) return null;
+  const earlier = readEarlier(match);
+  if (earlier === undefined) return null;
   const game = new FourDropGame();
   for (const col of moves as unknown[]) {
     if (typeof col !== 'number' || !game.play(col)) return null;
   }
-  return { level: level as number, color, game };
+  return { level: level as number, color, game, earlier };
 }

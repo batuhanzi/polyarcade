@@ -1,5 +1,6 @@
 import { createBoardPanel } from '../../core/board/panel';
-import { openOverlay, openSetupCard } from '../../core/board/setup';
+import { matchSummary, scoreMatch, type GameResult, type Match } from '../../core/board/match';
+import { openOverlay, openSetupCard, type MatchLength } from '../../core/board/setup';
 import { createThinker } from '../../core/board/thinker';
 import { openConfirm } from '../../core/confirm';
 import type { GameContext, GameInstance } from '../../core/types';
@@ -14,6 +15,9 @@ type Side = 'black' | 'white' | 'random';
 const colorName = (color: number): string => (color === BLACK ? 'black' : 'white');
 const discHtml = (color: Color): string => `<span class="rv-disc is-${colorName(color)}"></span>`;
 
+/** Kept while the page is open, so the next New Game card starts with it */
+let lastMatchLength: MatchLength = 1;
+
 export function createGame(ctx: GameContext): GameInstance {
   let destroyed = false;
   let shellPaused = false;
@@ -23,10 +27,17 @@ export function createGame(ctx: GameContext): GameInstance {
   let color: Color = BLACK;
   let side: Side = 'black';
   let started = false;
+  /** Results of the match's earlier games; null when this is a single game */
+  let earlier: GameResult[] | null = null;
 
   /** Position shown on the board; follows the game unless the player steps back */
   let viewPly = 0;
   let cursor = squareFrom('d3');
+  /** Square under the mouse, the keyboard focus or the first tap; 0 = none */
+  let aimed = 0;
+  /** `aimed` was tapped, so tapping it again plays it */
+  let isTapped = false;
+  let isFinger = false;
 
   const thinker = createThinker<ThinkRequest, string | null>({
     createWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
@@ -50,12 +61,15 @@ export function createGame(ctx: GameContext): GameInstance {
       if (started && !shellPaused) showPly(ply);
     },
     onNewGame: () => {
-      if (started && !shellPaused) requestNewGame();
+      if (!started || shellPaused) return;
+      if (isBetweenGames()) nextGame();
+      else requestNewGame();
     },
   });
   const { root, boardEl, topEl, bottomEl } = panel;
   root.classList.add('rv-root');
   ctx.container.appendChild(root);
+  const newGameBtn = root.querySelector<HTMLElement>('[data-nav="new"]')!;
 
   const squareEls = new Map<number, HTMLButtonElement>();
   for (const sq of SQUARES) {
@@ -68,8 +82,13 @@ export function createGame(ctx: GameContext): GameInstance {
       (name[1] === '8' ? `<span class="rv-file">${name[0]}</span>` : '') +
       (name[0] === 'a' ? `<span class="rv-rank">${name[1]}</span>` : '') +
       '<span class="rv-disc"></span>';
-    btn.addEventListener('click', () => chooseSquare(sq));
-    btn.addEventListener('focus', () => setCursor(sq));
+    btn.addEventListener('click', (e) => chooseSquare(sq, isFinger && e.detail > 0));
+    btn.addEventListener('focus', () => {
+      setCursor(sq);
+      // Focus from a press is not aiming: a finger's first tap has to stay the first
+      if (btn.matches(':focus-visible')) aim(sq);
+    });
+    btn.addEventListener('blur', () => aim(0));
     squareEls.set(sq, btn);
     boardEl.appendChild(btn);
   }
@@ -82,10 +101,30 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   // =========================================================================
+  // Best of three
+  // =========================================================================
+  /** The finished game from the player's side */
+  const resultNow = (): GameResult => Math.sign(game.outcome! * color) as GameResult;
+
+  /** The match with the game on the board counted in once it is over; null for a single game */
+  function matchNow(): Match | null {
+    return earlier && scoreMatch(game.outcome === null ? earlier : [...earlier, resultNow()]);
+  }
+
+  /** The game is over but its match goes on */
+  const isBetweenGames = (): boolean => game.outcome !== null && matchNow()?.over === false;
+
+  function winsHtml(isPlayer: boolean): string {
+    const match = matchNow();
+    return match ? `<span class="bd-wins">Wins ${isPlayer ? match.you : match.computer}</span>` : '';
+  }
+
+  // =========================================================================
   // Rendering
   // =========================================================================
   const isLive = (): boolean => viewPly === game.history.length;
   const isPlayersTurn = (): boolean => started && game.outcome === null && game.turn === color;
+  const canMove = (): boolean => isLive() && isPlayersTurn() && !shellPaused && !closePrompt;
 
   /** `flip` turns over the discs that the shown move captured. */
   function renderBoard(flip: boolean): void {
@@ -121,10 +160,31 @@ export function createGame(ctx: GameContext): GameInstance {
     }
   }
 
+  /** Shows the disc that would land on the aimed square, and marks the discs it would turn. */
+  function renderPreview(): void {
+    for (const btn of squareEls.values()) {
+      btn.classList.remove('is-aimed');
+      btn.lastElementChild!.classList.remove('is-turning');
+    }
+    const flips = aimed && canMove() ? game.wouldFlip(aimed) : [];
+    if (flips.length === 0) return;
+    squareEls.get(aimed)!.classList.add('is-aimed');
+    for (const sq of flips) squareEls.get(sq)!.lastElementChild!.classList.add('is-turning');
+  }
+
+  function aim(sq: number, byTap = false): void {
+    if (sq === aimed && byTap === isTapped) return;
+    const isStatusNew = byTap !== isTapped;
+    aimed = sq;
+    isTapped = byTap;
+    renderPreview();
+    if (isStatusNew) panel.setStatus(statusText(), started && !isLive());
+  }
+
   function renderSide(node: HTMLElement, who: Color): void {
     const discs = countDiscs(game.boardAt(viewPly))[colorName(who) as 'black' | 'white'];
     const name = who === color ? 'You' : `Computer · ${LEVELS[level - 1].name}`;
-    node.innerHTML = `${discHtml(who)}<span class="bd-side-name">${name}</span>
+    node.innerHTML = `${discHtml(who)}<span class="bd-side-name">${name}</span>${winsHtml(who === color)}
       <span class="rv-count" aria-label="${discs} discs">${discs}</span>`;
   }
 
@@ -136,15 +196,19 @@ export function createGame(ctx: GameContext): GameInstance {
       return game.outcome === color ? 'You win!' : 'The computer wins';
     }
     const passed = game.history.at(-1)?.sq === 0;
+    if (isTapped && canMove()) return 'Tap again to place your disc';
     if (game.turn === color) return passed ? 'Computer has to pass. Go again' : 'Your move';
     return passed ? 'No legal move: you pass' : 'Computer is thinking…';
   }
 
   function render(flip = false): void {
     renderBoard(flip);
+    renderPreview();
+    boardEl.classList.toggle('is-white', color === WHITE);
     renderSide(topEl, -color as Color);
     renderSide(bottomEl, color);
     panel.setStatus(statusText(), started && !isLive());
+    newGameBtn.textContent = isBetweenGames() ? 'Next Game' : 'New Game';
     panel.setMoves(game.history.map((p) => p.label), viewPly);
   }
 
@@ -153,12 +217,14 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   function save(): void {
     const data: SavedReversi = { v: 1, level, color, moves: game.moves() };
+    if (earlier) data.match = earlier;
     ctx.saveState(data);
   }
 
   function playMove(name: string): void {
     const wasLive = isLive();
     if (!game.play(name)) return;
+    if (isTapped) aim(0);
     save();
     if (wasLive) viewPly = game.history.length;
     render(wasLive);
@@ -180,11 +246,20 @@ export function createGame(ctx: GameContext): GameInstance {
     });
   }
 
-  function chooseSquare(sq: number): void {
+  function chooseSquare(sq: number, byTouch = false): void {
     if (!started || shellPaused || closePrompt || game.outcome !== null) return;
     // Pressing the board while looking back returns to the game
     if (!isLive()) showPly(game.history.length);
-    else if (game.turn === color) playMove(squareName(sq));
+    else if (game.turn === color) {
+      // A finger has no hover: the first tap shows what turns, the second plays
+      if (byTouch && !(isTapped && aimed === sq)) {
+        const isLegal = game.legalMoves().includes(sq);
+        if (isLegal) ctx.audio.playClick();
+        aim(isLegal ? sq : 0, isLegal);
+        return;
+      }
+      playMove(squareName(sq));
+    }
   }
 
   function showPly(ply: number): void {
@@ -206,13 +281,22 @@ export function createGame(ctx: GameContext): GameInstance {
   function finish(): void {
     dismissPrompt(); // the computer can end the game while the restart question is open
     const won = game.outcome === color;
-    const isBest = won && ctx.submitScore(level);
+    const match = matchNow();
+    // In a match only winning the match counts
+    const isBest = (match ? match.over && match.leader === 1 : won) && ctx.submitScore(level);
     if (won) ctx.audio.playWin();
     else ctx.audio.playFail();
+    openResult(isBest, true);
+  }
 
+  /** `isDelayed` leaves time to see the last move */
+  function openResult(isBest: boolean, isDelayed = false): void {
+    const won = game.outcome === color;
+    const match = matchNow();
     const { black, white } = countDiscs(game.position.board);
     const [mine, theirs] = color === BLACK ? [black, white] : [white, black];
-    const title = won ? 'You win!' : game.outcome === 0 ? 'Draw' : 'The computer wins';
+    const summary = match && matchSummary(match, resultNow());
+    const title = summary?.title ?? (won ? 'You win!' : game.outcome === 0 ? 'Draw' : 'The computer wins');
     const opponent = `level ${level}, ${LEVELS[level - 1].name}`;
     const text = won
       ? `You beat ${opponent}, by ${mine} discs to ${theirs}.`
@@ -222,20 +306,34 @@ export function createGame(ctx: GameContext): GameInstance {
     const early = game.position.empties > 0 ? ' Neither side could move any more.' : '';
     const overlay = openOverlay(root, `<div class="arcade-modal" role="dialog" aria-label="${title}">
       ${isBest ? '<span class="arcade-badge-best">New highest level</span>' : ''}
-      <h2>${title}</h2><p>${text}${early}</p>
+      <h2>${title}</h2><p>${text}${early}</p>${summary ? `<p>${summary.text}</p>` : ''}
       <div class="arcade-modal-actions">
         <button type="button" class="arcade-btn" data-act="review">Review Game</button>
-        <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">New Game</button>
+        <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">${isBetweenGames() ? 'Next Game' : 'New Game'}</button>
       </div></div>`);
-    overlay.classList.add('is-result');
+    overlay.classList.toggle('is-result', isDelayed);
     closePrompt = () => overlay.remove();
     overlay.addEventListener('click', (e) => {
       const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (!act) return;
       ctx.audio.playClick();
       dismissPrompt();
-      if (act === 'new') openSetup();
+      if (act !== 'new') return;
+      if (isBetweenGames()) nextGame();
+      else openSetup();
     });
+  }
+
+  /** The next game of the match, with the colours swapped */
+  function nextGame(): void {
+    dismissPrompt();
+    earlier = [...earlier!, resultNow()];
+    game = new ReversiGame();
+    color = -color as Color;
+    viewPly = 0;
+    save();
+    render();
+    think();
   }
 
   function openSetup(): void {
@@ -245,6 +343,7 @@ export function createGame(ctx: GameContext): GameInstance {
     ctx.clearState();
     game = new ReversiGame();
     started = false;
+    earlier = null;
     viewPly = 0;
     render();
 
@@ -258,11 +357,14 @@ export function createGame(ctx: GameContext): GameInstance {
         { id: 'random', label: 'Random', iconHtml: discHtml(BLACK) + discHtml(WHITE) },
       ],
       side,
+      matchLength: lastMatchLength,
       audio: ctx.audio,
       onLevel: (n) => ctx.onScoreUpdate(n),
-      onStart: (n, s) => {
+      onStart: (n, s, length) => {
         closeSetup = null;
         level = n;
+        lastMatchLength = length;
+        earlier = length === 3 ? [] : null;
         side = s as Side;
         color = (side === 'random' ? Math.random() < 0.5 : side === 'black') ? BLACK : WHITE;
         started = true;
@@ -275,7 +377,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function requestNewGame(): void {
     if (closeSetup || (closePrompt && game.outcome === null)) return;
-    if (game.outcome !== null || !game.history.some((p) => p.sq && p.color === color)) {
+    const isMatchOn = isBetweenGames() || (game.outcome === null && !!earlier?.length);
+    if (!isMatchOn && (game.outcome !== null || !game.history.some((p) => p.sq && p.color === color))) {
       openSetup();
       return;
     }
@@ -283,10 +386,12 @@ export function createGame(ctx: GameContext): GameInstance {
       closePrompt = null;
       ctx.audio.playClick();
       if (startNew) openSetup();
+      else if (isBetweenGames()) openResult(false);
     };
+    dismissPrompt();
     closePrompt = openConfirm(root, {
       title: 'Start a new game?',
-      message: 'The game you are playing now will be lost.',
+      message: `The ${earlier ? 'match' : 'game'} you are playing now will be lost.`,
       cancelLabel: 'Keep Playing',
       confirmLabel: 'New Game',
       onCancel: answer(false),
@@ -300,6 +405,18 @@ export function createGame(ctx: GameContext): GameInstance {
   boardEl.addEventListener('pointerdown', (e) => {
     e.preventDefault(); // no focus, so the arrow keys keep stepping through the moves
     (document.activeElement as HTMLElement | null)?.blur();
+    isFinger = e.pointerType === 'touch';
+  });
+  boardEl.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    aim(squareFrom((e.target as Element).closest<HTMLElement>('.rv-sq')?.dataset.sq ?? ''));
+  });
+  boardEl.addEventListener('pointerleave', (e) => {
+    if (e.pointerType !== 'touch') aim(0);
+  });
+  // Pressing anywhere else takes a tapped square back
+  root.addEventListener('pointerdown', (e) => {
+    if (!boardEl.contains(e.target as Node)) aim(0);
   });
 
   boardEl.addEventListener('keydown', (e) => {
@@ -323,12 +440,14 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   const saved = restoreGame(ctx.loadState<unknown>(null));
   if (saved) {
-    ({ game, level, color } = saved);
+    ({ game, level, color, earlier } = saved);
+    lastMatchLength = earlier ? 3 : 1;
     side = color === BLACK ? 'black' : 'white';
     started = true;
     viewPly = game.history.length;
     ctx.onScoreUpdate(level);
     render();
+    if (isBetweenGames()) openResult(false);
     think();
   } else {
     openSetup();
@@ -339,6 +458,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (shellPaused) return;
       shellPaused = true;
       thinker.stop();
+      aim(0);
     },
     resume() {
       if (!shellPaused || destroyed) return;

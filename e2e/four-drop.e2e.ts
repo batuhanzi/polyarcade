@@ -8,13 +8,13 @@ const discs = (page: Page) => page.locator('.bd-board .fd-layer:first-child .fd-
 const heading = (page: Page, name: string) => page.getByRole('heading', { name });
 
 /** Opens a saved game (columns 1-7), so results do not depend on what the computer plays. */
-async function openSaved(page: Page, line: string, color: 1 | -1, level = 3): Promise<void> {
+async function openSaved(page: Page, line: string, color: 1 | -1, level = 3, match?: number[]): Promise<void> {
   await page.addInitScript(
     (data) => {
       const key = 'polyarcade:v1:state:four-drop';
       if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: 1, data }));
     },
-    { v: 1, level, color, moves: [...line].map((c) => Number(c) - 1) }
+    { v: 1, level, color, moves: [...line].map((c) => Number(c) - 1), match }
   );
   await openGame(page, 'Four Drop');
 }
@@ -226,3 +226,51 @@ for (const [width, height] of [[360, 640], [740, 360]]) {
     await expect(moves(page)).toHaveCount(2);
   });
 }
+
+const wins = (page: Page) => page.locator('.bd-wins'); // computer, then player
+const card = (page: Page) => page.locator('.fd-root .arcade-modal');
+const best = (page: Page) => page.evaluate(() => localStorage.getItem('polyarcade:v1:best:four-drop'));
+
+test('Four Drop: best of three goes on after leaving before the result shows', async ({ page }) => {
+  await openSaved(page, '121213', 1, 3, []);
+  await expect(wins(page)).toHaveText(['Wins 0', 'Wins 0']);
+  await column(page, 1).click();
+  await expect(page.locator('.fd-win')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
+  await page.getByRole('button', { name: 'Play Four Drop', exact: true }).click();
+  await expect(heading(page, 'You win game 1!')).toBeVisible();
+  await expect(page.locator('.arcade-badge-best')).toHaveCount(0);
+  expect(await best(page)).toBeNull();
+
+  await card(page).getByRole('button', { name: 'Next Game' }).click();
+  await expect(wins(page)).toHaveText(['Wins 0', 'Wins 1']);
+  await expect(discs(page)).toHaveCount(1); // the computer opens as Yellow
+  await column(page, 7).click();
+  await expect(discs(page).nth(1)).toHaveClass(/is-purple/);
+
+  await openGame(page, 'Four Drop'); // reloads the page
+  await expect(wins(page)).toHaveText(['Wins 0', 'Wins 1']);
+  await page.keyboard.press('r');
+  await expect(page.getByText('The match you are playing now will be lost.')).toBeVisible();
+});
+
+test('Four Drop: winning the match records the level, and the next card starts with it', async ({ page }) => {
+  await openSaved(page, '121213', 1, 3, [1, -1]);
+  await column(page, 1).click();
+  await expect(heading(page, 'You win the match!')).toBeVisible({ timeout: 2000 });
+  await expect(card(page)).toContainText('Match score: you 2, computer 1.');
+  expect(JSON.parse((await best(page))!).data).toBe(3);
+  await card(page).getByRole('button', { name: 'New Game' }).click();
+  await expect(page.getByRole('button', { name: 'Best of three' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Four Drop: R right after a game of a match asks once, and no returns to the result', async ({ page }) => {
+  await openSaved(page, '121213', 1, 3, []);
+  await column(page, 1).click();
+  await page.keyboard.press('r');
+  await expect(heading(page, 'Start a new game?')).toBeVisible();
+  await page.waitForTimeout(1300);
+  await expect(heading(page, 'You win game 1!')).toHaveCount(0); // the result waits for the answer
+  await page.getByRole('button', { name: 'Keep Playing' }).click();
+  await expect(heading(page, 'You win game 1!')).toBeVisible();
+});
