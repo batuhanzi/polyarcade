@@ -5,6 +5,7 @@ import { createGameLoop } from '../../core/loop';
 import { isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import { openConfirm } from '../../core/confirm';
+import { readHoleBests, withHoleBest } from './bests';
 import { HOLES, TOTAL_PAR } from './levels';
 import {
   CUP_RADIUS,
@@ -30,6 +31,7 @@ const MAX_DRAG_PX = 175;
 const BANNER_DURATION = 1.2;
 const STROKE_CAP_OVER_PAR = 5;
 const MAX_TRAIL_POINTS = 14;
+const STROKE_LIMITS = HOLES.map((h) => h.par + STROKE_CAP_OVER_PAR);
 
 /** Tight active course framing inside 960x560 world space (~23% larger on screen) */
 const COURSE_MIN_X = 76;
@@ -38,6 +40,7 @@ const COURSE_MIN_Y = 56;
 const COURSE_MAX_Y = 514;
 const COURSE_SPAN_H = COURSE_MAX_Y - COURSE_MIN_Y;
 
+/** 'scorecard' is the end of a round, or of a hole in practice */
 type RoundPhase = 'aiming' | 'rolling' | 'hole-complete' | 'scorecard';
 
 interface BannerInfo {
@@ -102,6 +105,8 @@ function formatRelativeToPar(diff: number): string {
   if (diff === 0) return 'Even Par';
   return diff < 0 ? `${-diff} Under Par` : `${diff} Over Par`;
 }
+
+const strokesText = (n: number): string => `${n} ${n === 1 ? 'stroke' : 'strokes'}`;
 
 function buildWallJoints(segments: readonly WallSegment[]): WallJoint[] {
   const map = new Map<string, WallJoint>();
@@ -186,6 +191,12 @@ export function createGame(ctx: GameContext): GameInstance {
   let phase: RoundPhase = 'aiming';
   let scoreSubmitted = false;
 
+  /** Playing single holes: no round, and nothing to lose */
+  let practice = false;
+  let holeBests = readHoleBests(ctx.loadState<unknown>(null), STROKE_LIMITS);
+  /** Holes with a new best in this round, or in this practice try */
+  const newBests = new Set<number>();
+
   // Diegetic onboarding hint (fades smoothly after first putt)
   let hasTakenFirstPutt = false;
 
@@ -246,8 +257,36 @@ export function createGame(ctx: GameContext): GameInstance {
   const hudStrokesEl = document.createElement('span');
   hudStrokesEl.className = 'vp-hud-strokes';
 
+  const makeButton = (
+    label: string,
+    className: string,
+    onClick: (byKeyboard: boolean) => void
+  ): HTMLButtonElement => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `arcade-btn ${className}`.trim();
+    btn.textContent = label;
+    btn.addEventListener('click', (e) => {
+      btn.blur();
+      if (shellPaused || closeConfirm) return;
+      ctx.audio.playClick();
+      onClick(e.detail === 0);
+    });
+    return btn;
+  };
+
+  const holesBtn = makeButton('Practice', 'vp-hud-btn', (byKeyboard) => openPicker(byKeyboard));
+  const roundBtn = makeButton('Play a Round', 'vp-hud-btn', () => restartRound());
+  for (const btn of [holesBtn, roundBtn]) {
+    btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    // Reached with Tab: keep the native press, which the shell only allows inside overlays
+    btn.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') e.stopPropagation();
+    });
+  }
+
   hudPill.append(leftGroup, sep1, hudDotsWrap, sep2, hudStrokesEl);
-  hudBar.appendChild(hudPill);
+  hudBar.append(hudPill, holesBtn, roundBtn);
   ctx.container.appendChild(hudBar);
 
   const dragHintEl = document.createElement('div');
@@ -264,12 +303,18 @@ export function createGame(ctx: GameContext): GameInstance {
   scorecardOverlay.hidden = true;
   ctx.container.appendChild(scorecardOverlay);
 
+  // The nine holes to practice, above the scorecard; play is frozen while it is open
+  const pickerOverlay = document.createElement('div');
+  pickerOverlay.className = 'arcade-overlay';
+  pickerOverlay.hidden = true;
+  ctx.container.appendChild(pickerOverlay);
+
   const syncFloatingHud = (): void => {
-    hudHoleTag.textContent = `HOLE ${hole.id}/${HOLES.length}`;
+    hudHoleTag.textContent = practice ? `HOLE ${hole.id}` : `HOLE ${hole.id}/${HOLES.length}`;
     hudHoleName.textContent = hole.name;
     hudParChip.textContent = `PAR ${hole.par}`;
 
-    const maxStrokes = hole.par + STROKE_CAP_OVER_PAR;
+    const maxStrokes = STROKE_LIMITS[holeIndex];
     hudStrokesEl.textContent = `Stroke ${holeStrokes}/${maxStrokes}`;
     hudStrokesEl.className = 'vp-hud-strokes';
     if (holeStrokes === 0) {
@@ -296,6 +341,10 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
 
+    // In practice the round's dots make room for the way back to a round
+    hudBar.classList.toggle('is-practice', practice);
+    holesBtn.textContent = practice ? 'Holes' : 'Practice';
+    roundBtn.hidden = !practice;
     hudBar.hidden = phase === 'scorecard';
     dragHintEl.classList.toggle('is-hidden', hasTakenFirstPutt || phase === 'scorecard');
   };
@@ -336,7 +385,10 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const syncStageScore = (): void => {
-    if (phase === 'scorecard') {
+    ctx.showBest(practice ? holeBests[holeIndex] : ctx.getBest());
+    if (practice) {
+      ctx.onScoreUpdate(holeStrokes, `Practice · Hole ${hole.id}`);
+    } else if (phase === 'scorecard') {
       ctx.onScoreUpdate(totalStrokes, 'Final · 9/9');
     } else {
       ctx.onScoreUpdate(totalStrokes, `Hole ${hole.id}/${HOLES.length} · Par ${hole.par}`);
@@ -408,14 +460,20 @@ export function createGame(ctx: GameContext): GameInstance {
   const beginHoleComplete = (sunk: boolean): void => {
     phase = 'hole-complete';
     holeScores[holeIndex] = holeStrokes;
-    syncFloatingHud();
+    const improved = sunk ? withHoleBest(holeBests, holeIndex, holeStrokes) : null;
+    if (improved) {
+      holeBests = improved;
+      newBests.add(holeIndex);
+      ctx.saveState({ holeBests });
+    }
+    syncStageScore();
 
     const outcome = getHoleOutcome(holeStrokes, hole.par, sunk);
     const diff = holeStrokes - hole.par;
     const diffStr = diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`;
     banner = {
       title: outcome.title,
-      subtitle: `Hole ${hole.id} · ${holeStrokes} ${holeStrokes === 1 ? 'stroke' : 'strokes'} (${diffStr})`,
+      subtitle: `Hole ${hole.id} · ${strokesText(holeStrokes)} (${diffStr})`,
       tone: outcome.tone,
       elapsed: 0,
     };
@@ -474,6 +532,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (!scoreSubmitted) {
       scoreSubmitted = true;
       isNewBest = ctx.submitScore(totalStrokes);
+      ctx.showBest(ctx.getBest());
     }
 
     const relPar = totalStrokes - TOTAL_PAR;
@@ -575,6 +634,28 @@ export function createGame(ctx: GameContext): GameInstance {
     scoreRow.appendChild(strokesTotal);
     tbody.appendChild(scoreRow);
 
+    // Best row: the fewest strokes ever on each hole
+    const bestRow = document.createElement('tr');
+    const bestLabel = document.createElement('td');
+    bestLabel.className = 'vp-row-head';
+    bestLabel.textContent = 'Best';
+    bestRow.appendChild(bestLabel);
+    HOLES.forEach((_, i) => {
+      const td = document.createElement('td');
+      const isNew = newBests.has(i);
+      td.className = isNew ? 'vp-new-best' : '';
+      td.textContent = `${isNew ? '★' : ''}${holeBests[i] ?? '–'}`;
+      if (isNew) td.setAttribute('aria-label', `${holeBests[i]}, new best`);
+      bestRow.appendChild(td);
+    });
+    const bestTotal = document.createElement('td');
+    bestTotal.className = 'vp-col-total';
+    bestTotal.textContent = holeBests.includes(null)
+      ? '–'
+      : String(holeBests.reduce<number>((sum, best) => sum + (best ?? 0), 0));
+    bestRow.appendChild(bestTotal);
+    tbody.appendChild(bestRow);
+
     table.appendChild(tbody);
     tableWrap.appendChild(table);
     modal.appendChild(tableWrap);
@@ -582,17 +663,10 @@ export function createGame(ctx: GameContext): GameInstance {
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
 
-    const playAgainBtn = document.createElement('button');
-    playAgainBtn.type = 'button';
-    playAgainBtn.className = 'arcade-btn arcade-btn-primary';
-    playAgainBtn.textContent = 'Play Again';
-    playAgainBtn.addEventListener('click', () => {
-      playAgainBtn.blur();
-      ctx.audio.playClick();
-      restartRound();
-    });
-
-    actions.appendChild(playAgainBtn);
+    actions.append(
+      makeButton('Play Again', 'arcade-btn-primary', () => restartRound()),
+      makeButton('Practice', '', openPicker)
+    );
     modal.appendChild(actions);
 
     const keyHint = document.createElement('div');
@@ -610,11 +684,130 @@ export function createGame(ctx: GameContext): GameInstance {
     scorecardOverlay.hidden = false;
   };
 
+  const openPracticeResult = (): void => {
+    const sunk = ball.inCup;
+    phase = 'scorecard';
+    banner = null;
+    syncStageScore();
+
+    const modal = document.createElement('div');
+    modal.className = 'arcade-modal vp-practice-modal';
+    if (newBests.has(holeIndex)) {
+      const badge = document.createElement('div');
+      badge.className = 'arcade-badge-best';
+      badge.textContent = '★ New Best';
+      modal.appendChild(badge);
+    }
+
+    const heading = document.createElement('h2');
+    heading.textContent = getHoleOutcome(holeStrokes, hole.par, sunk).title;
+
+    const strokesEl = document.createElement('div');
+    strokesEl.className = 'vp-total-strokes';
+    strokesEl.textContent = strokesText(holeStrokes);
+
+    const facts = document.createElement('p');
+    facts.className = 'vp-practice-facts';
+    const best = holeBests[holeIndex];
+    facts.textContent = `Hole ${hole.id} · Par ${hole.par} · ${best === null ? 'No best yet' : `Best ${best}`}`;
+
+    const actions = document.createElement('div');
+    actions.className = 'arcade-modal-actions';
+    actions.append(makeButton('Again', 'arcade-btn-primary', () => startPractice(holeIndex)));
+    if (holeIndex + 1 < HOLES.length) {
+      actions.append(makeButton('Next Hole', '', () => startPractice(holeIndex + 1)));
+    }
+    actions.append(
+      makeButton('Choose Hole', '', openPicker),
+      makeButton('Play a Round', '', () => restartRound())
+    );
+
+    modal.append(heading, strokesEl, facts, actions);
+    scorecardOverlay.replaceChildren(modal);
+    scorecardOverlay.hidden = false;
+  };
+
+  const closePicker = (): void => {
+    pickerOverlay.hidden = true;
+    pickerOverlay.replaceChildren();
+  };
+
+  const openPicker = (byKeyboard: boolean): void => {
+    cancelAim();
+    const modal = document.createElement('div');
+    modal.className = 'arcade-modal vp-picker-modal';
+    const heading = document.createElement('h2');
+    heading.textContent = 'Practice a hole';
+
+    const grid = document.createElement('div');
+    grid.className = 'vp-picker-grid';
+    const tiles = HOLES.map((h, i) => {
+      const tile = makeButton('', 'vp-picker-tile', () => choosePractice(i));
+      const addLine = (className: string, text: string): void => {
+        const line = document.createElement('span');
+        line.className = className;
+        line.textContent = text;
+        tile.appendChild(line);
+      };
+      const best = holeBests[i];
+      addLine('vp-picker-num', String(h.id));
+      addLine('vp-picker-name', h.name);
+      addLine('vp-picker-par', `Par ${h.par}`);
+      addLine('vp-picker-best', `Best ${best ?? '–'}`);
+      tile.setAttribute(
+        'aria-label',
+        `Hole ${h.id}, ${h.name}, par ${h.par}, ${best === null ? 'no best yet' : `best ${best}`}`
+      );
+      if (practice && i === holeIndex) tile.setAttribute('aria-current', 'true');
+      return tile;
+    });
+    grid.append(...tiles);
+
+    const actions = document.createElement('div');
+    actions.className = 'arcade-modal-actions';
+    actions.append(makeButton('Close', '', closePicker));
+
+    modal.append(heading, grid, actions);
+    pickerOverlay.replaceChildren(modal);
+    pickerOverlay.hidden = false;
+    pickerOverlay.scrollTop = 0;
+    if (byKeyboard) tiles[practice ? holeIndex : 0].focus();
+  };
+
+  /** Rounds are not saved, so practice asks before it ends one. */
+  const choosePractice = (index: number): void => {
+    closePicker();
+    if (practice || phase === 'scorecard' || totalStrokes === 0) {
+      startPractice(index);
+      return;
+    }
+    closeConfirm = openConfirm(ctx.container, {
+      title: 'Leave the round?',
+      message: `Practice on hole ${index + 1} ends this round, and it is not saved.`,
+      cancelLabel: 'Keep Playing',
+      confirmLabel: 'Leave Round',
+      onCancel: () => {
+        closeConfirm = null;
+        ctx.audio.playClick();
+      },
+      onConfirm: () => {
+        closeConfirm = null;
+        ctx.audio.playClick();
+        startPractice(index);
+      },
+    });
+  };
+
   /** Closes the open restart prompt; play is frozen while this is set */
   let closeConfirm: (() => void) | null = null;
 
   const requestRestart = (): void => {
     if (closeConfirm) return;
+    closePicker();
+    if (practice) {
+      startPractice(holeIndex);
+      return;
+    }
     const holesDone = holeScores.filter((s) => s !== null).length;
     if (holesDone === 0 || phase === 'scorecard') {
       restartRound();
@@ -638,15 +831,21 @@ export function createGame(ctx: GameContext): GameInstance {
     });
   };
 
-  const restartRound = (): void => {
+  const startAt = (index: number, asPractice: boolean): void => {
+    closePicker();
     scorecardOverlay.hidden = true;
     scorecardOverlay.replaceChildren();
+    practice = asPractice;
     totalStrokes = 0;
     holeScores = HOLES.map(() => null);
+    newBests.clear();
     scoreSubmitted = false;
-    loadHole(0);
+    loadHole(index);
     render();
   };
+
+  const restartRound = (): void => startAt(0, false);
+  const startPractice = (index: number): void => startAt(index, true);
 
   // =========================================================================
   // Simulation Tick
@@ -760,7 +959,7 @@ export function createGame(ctx: GameContext): GameInstance {
       // Check if ball has come to rest
       if (phase === 'rolling' && !isBallMoving(ball, hole)) {
         trail.length = 0;
-        const maxStrokes = hole.par + STROKE_CAP_OVER_PAR;
+        const maxStrokes = STROKE_LIMITS[holeIndex];
         if (holeStrokes >= maxStrokes) {
           beginHoleComplete(false);
         } else {
@@ -774,7 +973,9 @@ export function createGame(ctx: GameContext): GameInstance {
       if (banner) {
         banner.elapsed += dt;
         if (banner.elapsed >= BANNER_DURATION) {
-          if (holeIndex + 1 < HOLES.length) {
+          if (practice) {
+            openPracticeResult();
+          } else if (holeIndex + 1 < HOLES.length) {
             loadHole(holeIndex + 1);
           } else {
             openScorecard();
@@ -1674,8 +1875,11 @@ export function createGame(ctx: GameContext): GameInstance {
   // Input Handlers (Pointer Capture Slingshot + Right-Click Cancel)
   // =========================================================================
 
+  /** Paused, or a prompt or the hole list is open */
+  const isFrozen = (): boolean => shellPaused || closeConfirm !== null || !pickerOverlay.hidden;
+
   const onPointerDown = (e: PointerEvent): void => {
-    if (destroyed || shellPaused || closeConfirm || phase !== 'aiming') return;
+    if (destroyed || isFrozen() || phase !== 'aiming') return;
 
     // Right-click cancels active aim
     if (e.button === 2) {
@@ -1752,12 +1956,13 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (destroyed || shellPaused) return;
+    if (destroyed || isFrozen()) return;
     if (phase === 'scorecard' && (e.code === 'Space' || e.code === 'Enter')) {
       if (!e.repeat) {
         e.preventDefault();
         ctx.audio.playClick();
-        restartRound();
+        if (practice) startPractice(holeIndex);
+        else restartRound();
       }
     }
   };
@@ -1774,7 +1979,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
 
   const loop = createGameLoop((dt) => {
-    if (destroyed || shellPaused || closeConfirm) return;
+    if (destroyed || isFrozen()) return;
     update(dt);
     render();
   });
@@ -1804,11 +2009,15 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     },
     losesRun: (action) =>
-      action === 'leave' && phase !== 'scorecard' && totalStrokes + holeStrokes > 0,
+      action === 'leave' && !practice && phase !== 'scorecard' && totalStrokes > 0,
     onEscape() {
-      if (!closeConfirm) return false;
-      closeConfirm();
-      closeConfirm = null;
+      if (closeConfirm) {
+        closeConfirm();
+        closeConfirm = null;
+        return true;
+      }
+      if (pickerOverlay.hidden) return false;
+      closePicker();
       return true;
     },
     resize(w, h) {
@@ -1836,6 +2045,7 @@ export function createGame(ctx: GameContext): GameInstance {
       hudBar.remove();
       dragHintEl.remove();
       scorecardOverlay.remove();
+      pickerOverlay.remove();
       closeConfirm?.();
       surface.destroy();
     },

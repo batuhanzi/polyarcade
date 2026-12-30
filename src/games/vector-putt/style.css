@@ -10,8 +10,33 @@
   z-index: 8;
   display: flex;
   justify-content: center;
+  align-items: center;
+  gap: 8px;
   padding: 0 14px;
   pointer-events: none;
+}
+
+.vp-hud-bar[hidden],
+.vp-hud-btn[hidden] {
+  display: none;
+}
+
+.arcade-btn.vp-hud-btn {
+  flex: none;
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+/* The round's nine dots and their separator */
+.vp-hud-bar.is-practice .vp-hud-dots,
+.vp-hud-bar.is-practice .vp-hud-dots + .vp-hud-sep {
+  display: none;
 }
 
 .vp-hud-pill {
@@ -299,6 +324,75 @@
   color: var(--danger);
 }
 
+.vp-card-table td.vp-new-best {
+  font-weight: 800;
+  color: var(--success);
+}
+
+.vp-practice-modal .vp-practice-facts {
+  margin: 8px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.vp-practice-modal .arcade-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+/* On the last hole there is no next one: 'Again' takes its place too */
+.vp-practice-modal .arcade-btn:first-child:nth-last-child(3) {
+  grid-column: 1 / -1;
+}
+
+.vp-picker-modal {
+  max-width: 540px;
+}
+
+.vp-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.arcade-btn.vp-picker-tile {
+  display: grid;
+  grid-template: 'num par' auto 'name name' 1fr 'best best' auto / auto 1fr;
+  align-items: start;
+  gap: 3px 6px;
+  padding: 9px 10px;
+  text-align: left;
+  white-space: normal;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.vp-picker-tile[aria-current] {
+  border-color: var(--accent);
+}
+
+.vp-picker-num {
+  grid-area: num;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.vp-picker-par {
+  grid-area: par;
+  justify-self: end;
+  color: var(--ink-muted);
+}
+
+.vp-picker-name {
+  grid-area: name;
+}
+
+.vp-picker-best {
+  grid-area: best;
+  color: var(--ink-muted);
+}
+
 .vp-hint-key {
   margin-top: 12px;
   display: flex;
@@ -323,8 +417,13 @@
 
 @media (max-width: 600px) {
   /* The stage header already shows par */
-  .vp-hud-par {
+  .vp-hud-bar:not(.is-practice) .vp-hud-par {
     display: none;
+  }
+
+  .vp-hud-bar {
+    gap: 6px;
+    padding: 0 8px;
   }
 
   .vp-drag-hint {
@@ -342,10 +441,33 @@
   }
 }
 
+/* The stage header names the hole; this leaves room for the buttons */
+@media (max-width: 480px) {
+  .vp-hud-hole-tag,
+  .vp-hud-bar:not(.is-practice) .vp-hud-group,
+  .vp-hud-group + .vp-hud-sep {
+    display: none;
+  }
+}
+
 /* Upright phone: one row per hole, so the whole scorecard fits without sideways scrolling */
 @media (max-width: 480px) {
-  .vp-scorecard-modal {
+  .vp-card-table tbody tr:last-child td:not(.vp-col-total) {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .vp-scorecard-modal,
+  .vp-picker-modal {
     padding: 16px 14px;
+  }
+
+  .vp-picker-grid {
+    gap: 6px;
+  }
+
+  .arcade-btn.vp-picker-tile {
+    padding: 9px 6px;
+    font-size: 0.72rem;
   }
 
   .vp-card-table,
@@ -360,7 +482,7 @@
   }
 
   .vp-card-table tbody {
-    flex: 2;
+    flex: 3;
   }
 
   .vp-card-table tr {
@@ -383,5 +505,26 @@
   .vp-card-table th.vp-col-total {
     border-left: none;
     border-bottom: none;
+  }
+}
+
+/* Sideways phone: keeps the scorecard as low as it was before the Best row */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .vp-summary-row {
+    margin-bottom: 8px;
+  }
+
+  .vp-card-table th,
+  .vp-card-table td {
+    padding-block: 3px;
+  }
+
+  .vp-picker-modal {
+    max-width: 680px;
+  }
+
+  .vp-picker-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
   }
 }
