@@ -14,13 +14,13 @@ const start = async (page: Page): Promise<void> => {
   await openGame(page, 'Orbit Swarm');
 };
 
-/** Circles until the next upgrade draft opens. */
+/** Walks in a widening spiral, so XP dropped further away is reached too, until the next draft opens. */
 const nextDraft = async (page: Page): Promise<void> => {
   const draft = page.locator('.os-draft-modal');
   const route = ['d', 's', 'a', 'w'];
   for (let i = 0; i < 120 && !(await draft.isVisible()); i++) {
     await page.keyboard.down(route[i % 4]);
-    await page.clock.runFor(450);
+    await page.clock.runFor(450 + (i % 32) * 50);
     await page.keyboard.up(route[i % 4]);
   }
   await expect(draft).toBeVisible();
