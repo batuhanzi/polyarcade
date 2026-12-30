@@ -3,7 +3,7 @@ import './style.css';
 import { createHiDPICanvas, drawLabel } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
-import { isSidewaysPhone } from '../../core/viewport';
+import { isSidewaysPhone, isTouch } from '../../core/viewport';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   CHAMBERS,
@@ -66,6 +66,7 @@ const SAFE_TOP_PX = 54;
 const SAFE_BOTTOM_PX = 22;
 const SAFE_SIDE_PX = 18;
 const MAX_TRAIL_POINTS = 14;
+const RESULT_HOLD = 1;
 
 function parseSavedState(raw: SavedGravityFlipState | null | undefined): SavedGravityFlipState {
   if (!raw || typeof raw !== 'object') {
@@ -122,6 +123,8 @@ export function createGame(ctx: GameContext): GameInstance {
   let destroyed = false;
   let shellPaused = false;
   let phase: 'playing' | 'finished' = 'playing';
+  /** Seconds until the result can be dismissed, so a last flip doesn't skip it */
+  let resultHold = 0;
 
   // Persistent PB & ghost
   let saved = parseSavedState(
@@ -345,6 +348,8 @@ export function createGame(ctx: GameContext): GameInstance {
     });
   }
 
+  let playAgainBtn: HTMLButtonElement | null = null;
+
   function showFinishScorecard(totalTimeSec: number, isNewBest: boolean): void {
     phase = 'finished';
     finishOverlay.hidden = false;
@@ -392,10 +397,12 @@ export function createGame(ctx: GameContext): GameInstance {
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
 
-    const playAgainBtn = document.createElement('button');
+    playAgainBtn = document.createElement('button');
     playAgainBtn.type = 'button';
+    playAgainBtn.disabled = true;
+    resultHold = RESULT_HOLD;
     playAgainBtn.className = 'arcade-btn arcade-btn-primary';
-    playAgainBtn.textContent = 'Play Again (Space)';
+    playAgainBtn.textContent = isTouch() ? 'Play Again' : 'Play Again (Space)';
     playAgainBtn.addEventListener('click', () => {
       ctx.audio.playClick();
       resetFullRun();
@@ -500,6 +507,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (phase === 'finished') {
       if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
         e.preventDefault();
+        if (resultHold > 0) return;
         ctx.audio.playClick();
         resetFullRun();
       }
@@ -585,6 +593,11 @@ export function createGame(ctx: GameContext): GameInstance {
       if (trail[i].life <= 0) {
         trail.splice(i, 1);
       }
+    }
+
+    if (phase === 'finished' && resultHold > 0) {
+      resultHold -= dt;
+      if (resultHold <= 0 && playAgainBtn) playAgainBtn.disabled = false;
     }
 
     if (phase !== 'playing' || simDt <= 0) {
