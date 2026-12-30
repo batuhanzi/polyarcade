@@ -42,6 +42,7 @@ export interface SupernovaMergeAction {
 
 export type MergeAction = UpgradeMergeAction | SupernovaMergeAction;
 
+/** How long a freshly merged shape can still extend its chain */
 export const CHAIN_WINDOW_SEC = 1.35;
 export const MAX_CHAIN_MULTIPLIER = 6;
 export const DANGER_DWELL_SEC = 2.0;
@@ -149,6 +150,17 @@ export function resolveSimultaneousMerges(pairs: readonly CollisionPair[]): Merg
   const queue = new MergeQueue();
   queue.enqueuePairs(pairs);
   return queue.drain();
+}
+
+/**
+ * A chain is a freshly merged shape merging again: the result continues the longer chain of its two parents.
+ * Merges elsewhere in the well, and shapes that were just dropped, do not count towards it.
+ */
+export function nextChain(
+  a: { readonly chain: number; readonly chainLeft: number },
+  b: { readonly chain: number; readonly chainLeft: number }
+): number {
+  return 1 + Math.max(a.chainLeft > 0 ? a.chain : 0, b.chainLeft > 0 ? b.chain : 0);
 }
 
 export function computeMergeScore(

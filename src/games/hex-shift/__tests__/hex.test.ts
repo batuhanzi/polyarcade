@@ -8,6 +8,7 @@ import {
   axialToPixel,
   createEmptyBoard,
   createInitialBoard,
+  createRng,
   createUndoSnapshot,
   directionFromVector,
   getCellIndex,
@@ -15,6 +16,7 @@ import {
   hasAnyValidMove,
   isInBounds,
   isValidBoard,
+  readRngState,
   restoreUndoSnapshot,
   slideBoard,
   spawnRandomTile,
@@ -187,7 +189,7 @@ describe('Hex Shift — Flat-Top Axial Engine', () => {
       [0, 0, 4],
       [0, 1, 4],
     ]);
-    const snap = createUndoSnapshot(initial, 120, 9);
+    const snap = createUndoSnapshot(initial, 120, 9, 42);
 
     // Mutate after slide
     const slid = slideBoard(initial, 'W');
@@ -199,6 +201,7 @@ describe('Hex Shift — Flat-Top Axial Engine', () => {
     expect(restored.board).toEqual(initial);
     expect(restored.score).toBe(120);
     expect(restored.moves).toBe(9);
+    expect(restored.rng).toBe(42);
 
     // Mutating restored board must not corrupt snapshot
     restored.board[0] = 512;
@@ -221,5 +224,39 @@ describe('Hex Shift — Flat-Top Axial Engine', () => {
     expect(directionFromVector(-45, 26)).toBe('A');
     expect(directionFromVector(45, 26)).toBe('D');
     expect(directionFromVector(5, 5)).toBeNull();
+  });
+});
+
+describe('Hex Shift random state', () => {
+  it('brings the same tile when a move is repeated from the same state', () => {
+    const slid = slideBoard(setCells([[0, 0, 2], [0, 1, 4]]), 'W').board;
+    for (const state of [0, 7, 4294967295]) {
+      const rng = createRng(state);
+      expect(spawnRandomTile(slid, rng.next)).toEqual(spawnRandomTile(slid, createRng(state).next));
+      expect(rng.state()).not.toBe(state);
+      expect(readRngState(rng.state())).toBe(rng.state());
+    }
+  });
+
+  it('spreads tiles over the whole board, about one in ten a 4', () => {
+    const cells = new Set<number>();
+    let fours = 0;
+    let state = 1;
+    for (let i = 0; i < 2000; i++) {
+      const rng = createRng(state);
+      const { spawnedIdx, value } = spawnRandomTile(createEmptyBoard(), rng.next);
+      state = rng.state();
+      cells.add(spawnedIdx);
+      if (value === 4) fours++;
+    }
+    expect(cells.size).toBe(HEX_CELL_COUNT);
+    expect(fours / 2000).toBeGreaterThan(0.07);
+    expect(fours / 2000).toBeLessThan(0.13);
+  });
+
+  it('gives saves without a valid state a new one', () => {
+    for (const raw of [undefined, null, -1, 1.5, 4294967296, 'x']) {
+      expect(readRngState(readRngState(raw))).toBeGreaterThanOrEqual(0);
+    }
   });
 });

@@ -10,8 +10,23 @@ import {
   DANGER_DWELL_SEC,
   hasDangerViolation,
   MergeQueue,
+  nextChain,
   stepDangerDwell,
 } from './merge-logic';
+import {
+  applyRadialPush,
+  clampDropX,
+  computeLanding,
+  createShapeBody,
+  createWellEngine,
+  DANGER_Y,
+  DROP_COOLDOWN_SEC,
+  DROP_Y,
+  FIXED_STEP_MS,
+  FIXED_STEP_SEC,
+  WELL_H,
+  WELL_W,
+} from './physics';
 import {
   drawTierShape,
   getTier,
@@ -23,22 +38,12 @@ import {
 } from './tiers';
 import './style.css';
 
-// Fixed logical container dimensions (Matter.js runs strictly in this stable space)
-const WELL_W = 420;
-const WELL_H = 560;
-const WALL_THICKNESS = 48;
-const DANGER_Y = 92;
 const DANGER_PROXIMITY_BAND = 72;
-const DROP_Y = 38;
-const WALL_PADDING = 5;
-
-const FIXED_STEP_SEC = 1 / 60;
-const FIXED_STEP_MS = 1000 / 60;
 const MAX_PHYSICS_SUBSTEPS = 4;
-
-const DROP_COOLDOWN_SEC = 0.45;
 const KEY_MOVE_SPEED = 360; // logical px/sec
 const SQUASH_ANIM_DURATION = 0.28;
+/** After game over, Space and Enter do nothing for this long, so tapping Space to drop can't skip the result */
+const RESULT_KEY_GUARD_MS = 1000;
 
 interface ShapeEntity {
   body: Matter.Body;
@@ -47,6 +52,9 @@ interface ShapeEntity {
   spawnAnim: number;
   isMergedSpawn: boolean;
   flash: number;
+  /** How many merges in a row led to this shape (0 = dropped), and for how long it can still extend them */
+  chain: number;
+  chainLeft: number;
 }
 
 interface LayoutMetrics {
@@ -88,42 +96,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let theme: ThemePalette = ctx.getTheme();
 
   // Matter.js physics engine stepped manually inside createGameLoop
-  const engine = Matter.Engine.create({
-    gravity: { x: 0, y: 1.45, scale: 0.001 },
-    positionIterations: 8,
-    velocityIterations: 6,
-  });
-
-  // Thick static well walls (invisible colliders outside inner [0..WELL_W, 0..WELL_H])
-  const wallOpts: Matter.IChamferableBodyDefinition = {
-    isStatic: true,
-    friction: 0.12,
-    restitution: 0.14,
-    label: 'geo-wall',
-  };
-  const floorWall = Matter.Bodies.rectangle(
-    WELL_W * 0.5,
-    WELL_H + WALL_THICKNESS * 0.5,
-    WELL_W + WALL_THICKNESS * 2,
-    WALL_THICKNESS,
-    wallOpts
-  );
-  const leftWall = Matter.Bodies.rectangle(
-    -WALL_THICKNESS * 0.5,
-    WELL_H * 0.5,
-    WALL_THICKNESS,
-    WELL_H + WALL_THICKNESS * 4,
-    wallOpts
-  );
-  const rightWall = Matter.Bodies.rectangle(
-    WELL_W + WALL_THICKNESS * 0.5,
-    WELL_H * 0.5,
-    WALL_THICKNESS,
-    WELL_H + WALL_THICKNESS * 4,
-    wallOpts
-  );
-  const staticWalls: Matter.Body[] = [floorWall, leftWall, rightWall];
-  Matter.Composite.add(engine.world, staticWalls);
+  const engine = createWellEngine();
 
   const shapes = new Map<number, ShapeEntity>();
   const mergeQueue = new MergeQueue();
@@ -143,7 +116,8 @@ export function createGame(ctx: GameContext): GameInstance {
   let hasDropped = false;
   let hintAlpha = 1;
 
-  let chainCount = 0;
+  /** Multiplier of the latest chain merge, shown in the banner while chainTimer runs */
+  let chainMultiplier = 0;
   let chainTimer = 0;
   let chainPopAnim = 0;
 
@@ -162,6 +136,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let keyRight = false;
   let activeTouchId: number | null = null;
   let gameOverFxTime = 0;
+  let gameOverAtMs = 0;
 
   // Layout cache
   let layout: LayoutMetrics = {
@@ -356,13 +331,6 @@ export function createGame(ctx: GameContext): GameInstance {
   overlay.append(modal);
   ctx.container.appendChild(overlay);
 
-  const clampDropX = (x: number, tierIndex: number): number => {
-    const r = getTier(tierIndex).radius;
-    const minX = r + WALL_PADDING;
-    const maxX = WELL_W - r - WALL_PADDING;
-    return Math.max(minX, Math.min(maxX, x));
-  };
-
   const computeLayout = (): void => {
     const prevMode = layout.mode;
     const w = surface.width;
@@ -442,34 +410,20 @@ export function createGame(ctx: GameContext): GameInstance {
     tierIndex: number,
     x: number,
     y: number,
-    opts: { settled: boolean; isMergedSpawn: boolean; vx?: number; vy?: number }
+    opts: { settled: boolean; vx: number; vy: number; chain: number }
   ): ShapeEntity => {
-    const spec = getTier(tierIndex);
-    const clampedX = clampDropX(x, tierIndex);
-    const clampedY = Math.min(WELL_H - spec.radius - 2, Math.max(spec.radius * 0.5, y));
-
-    const body = Matter.Bodies.circle(clampedX, clampedY, spec.radius, {
-      friction: 0.08,
-      restitution: 0.18,
-      frictionAir: 0.004,
-      density: 0.0018,
-      slop: 0.02,
-      label: 'geo-shape',
-    });
-
-    if (opts.vx !== undefined || opts.vy !== undefined) {
-      Matter.Body.setVelocity(body, { x: opts.vx ?? 0, y: opts.vy ?? 0 });
-    }
-    // Slight angular velocity so shapes rotate smoothly while falling/merging
-    Matter.Body.setAngularVelocity(body, (Math.random() - 0.5) * 0.045);
+    const isMergedSpawn = opts.chain > 0;
+    const body = createShapeBody(tierIndex, x, y, { x: opts.vx, y: opts.vy });
 
     const entity: ShapeEntity = {
       body,
       tier: tierIndex,
       settled: opts.settled,
       spawnAnim: 0,
-      isMergedSpawn: opts.isMergedSpawn,
-      flash: opts.isMergedSpawn ? 1 : 0,
+      isMergedSpawn,
+      flash: isMergedSpawn ? 1 : 0,
+      chain: opts.chain,
+      chainLeft: isMergedSpawn ? CHAIN_WINDOW_SEC : 0,
     };
 
     shapes.set(body.id, entity);
@@ -487,21 +441,7 @@ export function createGame(ctx: GameContext): GameInstance {
     return entity;
   };
 
-  const applyRadialPush = (cx: number, cy: number, radius: number, strength: number): void => {
-    for (const entity of shapes.values()) {
-      const dx = entity.body.position.x - cx;
-      const dy = entity.body.position.y - cy;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 1 && dist < radius) {
-        const falloff = 1 - dist / radius;
-        const mag = strength * falloff;
-        Matter.Body.applyForce(entity.body, entity.body.position, {
-          x: (dx / dist) * mag,
-          y: (dy / dist) * mag - mag * 0.25,
-        });
-      }
-    }
-  };
+  const shapeBodies = (): Matter.Body[] => Array.from(shapes.values(), (s) => s.body);
 
   const triggerGameOver = (): void => {
     if (gameOver) return;
@@ -511,6 +451,7 @@ export function createGame(ctx: GameContext): GameInstance {
     activeTouchId = null;
     // The loop keeps drawing until the screen shake has played, then tick() stops it
     gameOverFxTime = 0.4;
+    gameOverAtMs = performance.now();
 
     ctx.audio.playFail();
     fx.shakeScreen(6, 0.22);
@@ -592,30 +533,25 @@ export function createGame(ctx: GameContext): GameInstance {
       shapes.delete(idA);
       shapes.delete(idB);
 
-      // Update combo chain
-      if (chainTimer > 0) {
-        chainCount += 1;
-      } else {
-        chainCount = 1;
-      }
-      chainTimer = CHAIN_WINDOW_SEC;
-      if (chainCount >= 2) {
-        chainPopAnim = 1;
-      }
       mergeCount += 1;
 
-      const { points, multiplier } = computeMergeScore(action.basePoints, chainCount);
+      const chain = nextChain(entityA, entityB);
+      const { points, multiplier } = computeMergeScore(action.basePoints, chain);
+      if (multiplier >= 2) {
+        chainMultiplier = multiplier;
+        chainTimer = CHAIN_WINDOW_SEC;
+        chainPopAnim = 1;
+      }
       score += points;
 
-      const sublabel = multiplier >= 2 ? `×${multiplier} Chain` : undefined;
-      ctx.onScoreUpdate(score, sublabel);
+      ctx.onScoreUpdate(score, chainTimer > 0 ? `×${chainMultiplier} Chain` : undefined);
 
       if (action.kind === 'supernova') {
         supernovaCount += 1;
         const starColor = theme.shapes[MAX_TIER_INDEX];
         const accentColor = theme.accent;
 
-        applyRadialPush(action.x, action.y, 260, 0.055);
+        applyRadialPush(shapeBodies(), action.x, action.y, 260, 0.055);
 
         fx.shockwave(action.x, action.y, starColor, {
           startRadius: 24,
@@ -669,12 +605,13 @@ export function createGame(ctx: GameContext): GameInstance {
 
         spawnShapeBody(action.resultTier, action.x, action.y, {
           settled: true,
-          isMergedSpawn: true,
+          chain,
           vx: action.vx * 0.35,
           vy: Math.min(action.vy * 0.35, -1.1),
         });
 
         applyRadialPush(
+          shapeBodies(),
           action.x,
           action.y,
           resultSpec.radius * 2.4,
@@ -744,7 +681,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     spawnShapeBody(currentTier, dropX, DROP_Y, {
       settled: false,
-      isMergedSpawn: false,
+      chain: 0,
       vx: 0,
       vy: 0.4,
     });
@@ -758,25 +695,6 @@ export function createGame(ctx: GameContext): GameInstance {
 
     syncSidebarVisuals();
     syncCooldownBar();
-  };
-
-  // Analytic landing-point preview along the vertical drop path
-  const computeDropLandingY = (dropX: number, dropRadius: number): number => {
-    let landingY = WELL_H - dropRadius;
-    for (const entity of shapes.values()) {
-      const bx = entity.body.position.x;
-      const by = entity.body.position.y;
-      const combinedR = dropRadius + getTier(entity.tier).radius;
-      const dx = Math.abs(dropX - bx);
-      if (dx < combinedR && by > DROP_Y) {
-        const dy = Math.sqrt(combinedR * combinedR - dx * dx);
-        const hitY = by - dy;
-        if (hitY < landingY && hitY >= DROP_Y) {
-          landingY = hitY;
-        }
-      }
-    }
-    return landingY;
   };
 
   // Simulation tick (invoked inside createGameLoop with dt <= 0.05)
@@ -808,10 +726,7 @@ export function createGame(ctx: GameContext): GameInstance {
     }
     if (chainTimer > 0) {
       chainTimer = Math.max(0, chainTimer - dt);
-      if (chainTimer === 0 && chainCount > 0) {
-        chainCount = 0;
-        ctx.onScoreUpdate(score);
-      }
+      if (chainTimer === 0) ctx.onScoreUpdate(score);
     }
     if (chainPopAnim > 0) {
       chainPopAnim = Math.max(0, chainPopAnim - dt * 3.8);
@@ -828,6 +743,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (entity.flash > 0) {
         entity.flash = Math.max(0, entity.flash - dt * 3.8);
       }
+      entity.chainLeft = Math.max(0, entity.chainLeft - dt);
     }
 
     // Fixed-step Matter.js physics updates
@@ -896,6 +812,9 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     }
   };
+
+  /** Font size in well units that stays at least 11px on screen when the well is scaled down */
+  const readable = (size: number): number => Math.max(size, 11 / layout.scale);
 
   const renderWell = (c: CanvasRenderingContext2D): void => {
     const isLight = theme.mode === 'light';
@@ -995,26 +914,16 @@ export function createGame(ctx: GameContext): GameInstance {
     c.stroke();
     c.restore();
 
-    // Danger countdown pill when actively breaching
-    if (dangerElapsed > 0.05) {
-      const remaining = Math.max(0, DANGER_DWELL_SEC - dangerElapsed);
-      const pillW = 118;
-      const pillH = 23;
-      const px = WELL_W - pillW - 10;
-      const py = DANGER_Y - pillH - 8;
-      drawRoundedRect(c, px, py, pillW, pillH, 999);
-      c.fillStyle = theme.canvasBg;
-      c.fill();
-      c.strokeStyle = theme.danger;
-      c.lineWidth = 1.6;
-      c.stroke();
-      drawLabel(c, `DANGER ${remaining.toFixed(1)}s`, px + pillW * 0.5, py + pillH * 0.5 + 0.5, {
+    // The rule, written on the line; the countdown below replaces it while a shape is above
+    const counting = dangerElapsed > 0.1 && !gameOver;
+    if (!counting) {
+      const labelSize = readable(12);
+      drawLabel(c, `${DANGER_DWELL_SEC} s above this line = game over`, 12, DANGER_Y - labelSize * 0.72, {
         color: theme.danger,
-        fontSize: 11,
-        fontWeight: 800,
-        align: 'center',
+        fontSize: labelSize,
+        fontWeight: 700,
+        align: 'left',
         baseline: 'middle',
-        mono: true,
       });
     }
 
@@ -1023,7 +932,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const spec = getTier(currentTier);
       const dropX = clampDropX(aimX, currentTier);
       const dropColor = theme.shapes[spec.colorIndex];
-      const landingY = computeDropLandingY(dropX, spec.radius);
+      const landingY = computeLanding(shapes.values(), dropX, spec.radius).y;
       const ready = dropCooldown <= 0;
 
       // Dotted aim line from dropper down to predicted landing point
@@ -1126,16 +1035,40 @@ export function createGame(ctx: GameContext): GameInstance {
       );
     }
 
+    // Countdown just below the line, on top of the shapes
+    const countdownSize = readable(15);
+    const countdownH = countdownSize * 1.9;
+    if (counting) {
+      const remaining = Math.max(0, DANGER_DWELL_SEC - dangerElapsed);
+      const pillW = countdownSize * 11.5;
+      const px = (WELL_W - pillW) * 0.5;
+      const py = DANGER_Y + 6;
+      drawRoundedRect(c, px, py, pillW, countdownH, countdownH * 0.5);
+      c.fillStyle = theme.canvasBg;
+      c.fill();
+      c.strokeStyle = theme.danger;
+      c.lineWidth = 2;
+      c.stroke();
+      drawLabel(c, `Game over in ${remaining.toFixed(1)} s`, WELL_W * 0.5, py + countdownH * 0.5 + 0.5, {
+        color: theme.danger,
+        fontSize: countdownSize,
+        fontWeight: 800,
+        align: 'center',
+        baseline: 'middle',
+        mono: true,
+      });
+    }
+
     // Bold floating CHAIN ×N! combo banner (pops cleanly in upper play zone)
-    if (chainCount >= 2 && chainTimer > 0 && !gameOver) {
+    if (chainTimer > 0 && !gameOver) {
       const ratio = Math.min(1, chainTimer / CHAIN_WINDOW_SEC);
       const fadeAlpha = Math.min(1, ratio * 3.5);
       const popScale = 1 + chainPopAnim * 0.18;
-      const bannerColor = chainCount >= 4 ? theme.shapes[MAX_TIER_INDEX] : theme.warning;
+      const bannerColor = chainMultiplier >= 4 ? theme.shapes[MAX_TIER_INDEX] : theme.warning;
       const bannerW = 158;
       const bannerH = 38;
       const bannerX = WELL_W * 0.5;
-      const bannerY = DANGER_Y + 34;
+      const bannerY = DANGER_Y + 34 + (counting ? countdownH + 4 : 0);
 
       c.save();
       c.globalAlpha *= fadeAlpha;
@@ -1156,7 +1089,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineWidth = 2;
       c.stroke();
 
-      drawLabel(c, `CHAIN ×${chainCount}!`, 0, -2, {
+      drawLabel(c, `CHAIN ×${chainMultiplier}!`, 0, -2, {
         color: bannerColor,
         fontSize: 15,
         fontWeight: 800,
@@ -1291,7 +1224,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (gameOver) {
       if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
         e.preventDefault();
-        restart();
+        if (performance.now() - gameOverAtMs >= RESULT_KEY_GUARD_MS) restart();
       }
       return;
     }
@@ -1359,7 +1292,7 @@ export function createGame(ctx: GameContext): GameInstance {
     hasDropped = false;
     hintAlpha = 1;
 
-    chainCount = 0;
+    chainMultiplier = 0;
     chainTimer = 0;
     chainPopAnim = 0;
     dangerElapsed = 0;
