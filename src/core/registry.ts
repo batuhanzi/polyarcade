@@ -123,7 +123,7 @@ export const GAMES: readonly GameMeta[] = [
     tagline: 'Shatter multi-HP geometric prism waves with multi-ball, piercing, and laser capsules.',
     controls: 'Mouse or A/D / Arrows to steer paddle · Drag to aim, release to launch (or Space) · Catch power-ups',
     touchControls:
-      'Drag to steer the paddle · Drag to aim, let go to launch · Tap to fire lasers · Catch power-ups',
+      'Slide the paddle to move it · Touch above it to aim, let go to launch · Tap to fire lasers · Catch power-ups',
     scoreLabel: 'Score',
     formatScore: formatInteger,
     accentColor: '#f472b6',
@@ -131,7 +131,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Mouse / A D', action: 'Steer curved deflector paddle' },
       { keys: 'Click / Space', action: 'Launch ball / fire laser pulse' },
-      { keys: 'Capsules', action: 'Catch M / W / P / L power-ups' },
+      { keys: 'Capsules', action: 'Catch falling power-ups' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
