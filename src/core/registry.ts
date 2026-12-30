@@ -223,9 +223,9 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Gravity Flip',
     genre: 'Physics',
     tagline: 'Invert gravity through 12 precision chambers and race your personal-best ghost.',
-    controls: 'A/D or Arrows to run · Space / W / Click to invert gravity · R to restart the run',
+    controls: 'A/D or Arrows to run · Space / W / Click to invert gravity · L to practice a chamber · R to restart',
     touchControls:
-      'Hold ◀ or ▶ to run · Tap the chamber to flip gravity',
+      'Hold ◀ or ▶ to run · Tap the chamber to flip gravity · Practice replays one chamber',
     scoreLabel: 'Time',
     lowerIsBetter: true,
     formatScore: (s) => `${s.toFixed(1)}s`,
@@ -234,7 +234,8 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'A D / ← →', action: 'Run along floor or ceiling' },
       { keys: 'Space / W / Click', action: 'Invert gravity (or use flip orbs)' },
-      { keys: 'R', action: 'Restart run from chamber 1' },
+      { keys: 'L', action: 'Practice a chamber you have reached' },
+      { keys: 'R', action: 'Restart the run (or the practice chamber)' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
