@@ -157,9 +157,9 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Vector Putt',
     genre: 'Physics',
     tagline: '9-hole geometric mini-golf with bumpers, sand traps, and warp portals.',
-    controls: 'Drag anywhere to aim & shoot · Return to the start or right-click to cancel · R to restart the round',
+    controls: 'Drag anywhere to aim & shoot · Return to the start or right-click to cancel · R to restart the round, or the hole in practice',
     touchControls:
-      'Drag back anywhere to aim · Let go to putt · Return to the start to cancel',
+      'Drag back anywhere to aim · Let go to putt · Return to the start to cancel · Tap Practice to play a single hole',
     scoreLabel: 'Strokes',
     lowerIsBetter: true,
     formatScore: (s) => String(Math.round(s)),
@@ -168,7 +168,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Drag', action: 'Aim & shoot slingshot putt' },
       { keys: 'R-Click', action: 'Cancel shot (or drag back to start)' },
-      { keys: 'R', action: 'Restart round from hole 1' },
+      { keys: 'R', action: 'Restart round from hole 1 (in practice: the hole)' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -474,7 +474,7 @@ export const GAMES: readonly GameMeta[] = [
     tagline: 'Classic chess against the computer, with five levels from beginner to expert.',
     controls: 'Tap or drag a piece to move · ← → to look back through the game · Z to take back a move',
     touchControls:
-      'Tap a piece, then its square, or drag it · Use the double and single arrows to look back through the game · The curved arrow or Take Back undoes your move · The flag or Resign gives up the game',
+      'Tap a piece, then its square, or drag it · Use the arrows to look back through the game · Take Back undoes your move · The flag resigns',
     scoreLabel: 'Opponent',
     formatScore: formatLevel,
     accentColor: '#fbbf24',

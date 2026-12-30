@@ -737,7 +737,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const modal = document.createElement('div');
     modal.className = 'arcade-modal vp-picker-modal';
     const heading = document.createElement('h2');
-    heading.textContent = 'Practice a hole';
+    heading.textContent = 'Practise a Hole';
 
     const grid = document.createElement('div');
     grid.className = 'vp-picker-grid';

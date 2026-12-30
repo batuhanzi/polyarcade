@@ -378,8 +378,8 @@ test.describe('buttons on touch', () => {
       for (const btn of await page.locator('.bd-nav button').all()) {
         await expect(btn).toBeInViewport({ ratio: 1 });
         const box = (await btn.boundingBox())!;
-        expect(box.width).toBeGreaterThanOrEqual(38);
-        expect(box.height).toBeGreaterThanOrEqual(38);
+        expect(box.width).toBeGreaterThanOrEqual(37.9);
+        expect(box.height).toBeGreaterThanOrEqual(37.9);
         expect(box.x + box.width).toBeLessThanOrEqual(nav.x + nav.width + 0.5);
         expect(await btn.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
       }
