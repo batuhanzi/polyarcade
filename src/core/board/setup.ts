@@ -1,16 +1,22 @@
 import type { AudioSynth } from '../types';
 
+/** Games in a match: 1, or a best of 3 */
+export type MatchLength = 1 | 3;
+
 export interface SetupOptions {
   /** Accessible name, such as "New chess game" */
   label: string;
-  levels: readonly { name: string; description: string }[];
+  /** `note` stands at the end of the row, such as the player's record against that level */
+  levels: readonly { name: string; description: string; note?: string }[];
   level: number;
   /** iconHtml is trusted markup from the game */
   sides: readonly { id: string; label: string; iconHtml: string }[];
   side: string;
+  /** Offers a single game or a best of three, starting with this choice */
+  matchLength?: MatchLength;
   audio: AudioSynth;
   onLevel: (level: number) => void;
-  onStart: (level: number, side: string) => void;
+  onStart: (level: number, side: string, matchLength: MatchLength) => void;
 }
 
 /** Adds a scrollable prompt over a board game. */
@@ -26,6 +32,7 @@ export function openOverlay(root: HTMLElement, html: string): HTMLElement {
 /** The "New game" card: level, colour, Start. Returns a function that closes it. */
 export function openSetupCard(root: HTMLElement, opts: SetupOptions): () => void {
   let { level, side } = opts;
+  let matchLength: MatchLength = opts.matchLength ?? 1;
   const overlay = openOverlay(
     root,
     `<div class="arcade-modal bd-setup" role="dialog" aria-label="${opts.label}">
@@ -34,7 +41,7 @@ export function openSetupCard(root: HTMLElement, opts: SetupOptions): () => void
         .map(
           (l, i) => `<button type="button" class="bd-level" data-level="${i + 1}">
           <span class="bd-level-no">${i + 1}</span>
-          <span><b>${l.name}</b><small>${l.description}</small></span></button>`
+          <span><b>${l.name}</b><small>${l.description}</small></span>${l.note ? `<span class="bd-level-note">${l.note}</span>` : ''}</button>`
         )
         .join('')}</div>
       <div class="bd-colors" role="group" aria-label="Your colour">${opts.sides
@@ -43,14 +50,22 @@ export function openSetupCard(root: HTMLElement, opts: SetupOptions): () => void
             `<button type="button" class="bd-color" data-side="${s.id}"><span class="bd-color-icon">${s.iconHtml}</span>${s.label}</button>`
         )
         .join('')}</div>
+      ${
+        opts.matchLength
+          ? `<div class="bd-match" role="group" aria-label="Match">
+        <button type="button" class="bd-color" data-match="1">Single game</button>
+        <button type="button" class="bd-color" data-match="3">Best of three</button></div>`
+          : ''
+      }
       <div class="arcade-modal-actions">
         <button type="button" class="arcade-btn arcade-btn-primary" data-act="start">Start Game</button>
       </div></div>`
   );
 
   const sync = (): void => {
-    overlay.querySelectorAll<HTMLElement>('[data-level], [data-side]').forEach((btn) => {
-      const on = btn.dataset.level ? Number(btn.dataset.level) === level : btn.dataset.side === side;
+    overlay.querySelectorAll<HTMLElement>('[data-level], [data-side], [data-match]').forEach((btn) => {
+      const { level: l, side: s, match } = btn.dataset;
+      const on = l ? Number(l) === level : match ? Number(match) === matchLength : s === side;
       btn.classList.toggle('is-active', on);
       btn.setAttribute('aria-pressed', String(on));
     });
@@ -63,7 +78,7 @@ export function openSetupCard(root: HTMLElement, opts: SetupOptions): () => void
     opts.audio.playClick();
     if (btn.dataset.act === 'start') {
       overlay.remove();
-      opts.onStart(level, side);
+      opts.onStart(level, side, matchLength);
       return;
     }
     if (btn.dataset.level) {
@@ -71,6 +86,7 @@ export function openSetupCard(root: HTMLElement, opts: SetupOptions): () => void
       opts.onLevel(level);
     }
     if (btn.dataset.side) side = btn.dataset.side;
+    if (btn.dataset.match) matchLength = btn.dataset.match === '3' ? 3 : 1;
     sync();
   });
   sync();

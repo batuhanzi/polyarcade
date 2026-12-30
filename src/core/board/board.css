@@ -232,6 +232,21 @@
   font-weight: 600;
 }
 
+.bd-level-note {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.bd-match {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+
 .bd-color-icon {
   display: flex;
   justify-content: center;
@@ -367,7 +382,7 @@
   }
 
   .bd-levels {
-    grid-row: 1 / span 3;
+    grid-row: 1 / span 4;
     gap: 3px;
     margin: 0;
     line-height: 1.12;
@@ -378,6 +393,7 @@
   }
 
   .bd-setup .bd-colors,
+  .bd-setup .bd-match,
   .bd-setup .arcade-modal-actions {
     grid-column: 2;
   }
