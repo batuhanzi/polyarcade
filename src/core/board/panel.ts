@@ -1,5 +1,13 @@
 import './board.css';
 
+export interface BoardAction {
+  id: string;
+  label: string;
+  /** Trusted markup, shown instead of the label where a phone has no room for it */
+  iconHtml: string;
+  onPress: () => void;
+}
+
 export interface BoardPanel {
   /** Add to ctx.container; prompts go inside it */
   root: HTMLElement;
@@ -11,6 +19,7 @@ export interface BoardPanel {
   setStatus: (text: string, reviewing: boolean) => void;
   /** Lists the moves two to a row and marks the one on the board (ply 0 = start). */
   setMoves: (labels: readonly string[], viewPly: number) => void;
+  setActionEnabled: (id: string, enabled: boolean) => void;
 }
 
 /** Board on one side; players, status, move list and review buttons on the other. */
@@ -18,7 +27,10 @@ export function createBoardPanel(opts: {
   boardLabel: string;
   onShowPly: (ply: number) => void;
   onNewGame: () => void;
+  /** Extra buttons of this game, next to New Game */
+  actions?: readonly BoardAction[];
 }): BoardPanel {
+  const actions = opts.actions ?? [];
   const root = document.createElement('div');
   root.className = 'bd-root';
   root.innerHTML = `
@@ -28,11 +40,17 @@ export function createBoardPanel(opts: {
         <div class="bd-side" data-el="top"></div>
         <div class="bd-status" data-el="status" role="status"></div>
         <div class="bd-moves" data-el="moves" role="group" aria-label="Moves"></div>
-        <div class="bd-nav">
+        <div class="bd-nav${actions.length ? ' has-actions' : ''}">
           <button type="button" class="arcade-btn" data-nav="first" aria-label="First position">«</button>
           <button type="button" class="arcade-btn" data-nav="prev" aria-label="Previous move">‹</button>
           <button type="button" class="arcade-btn" data-nav="next" aria-label="Next move">›</button>
           <button type="button" class="arcade-btn" data-nav="last" aria-label="Latest position">»</button>
+          ${actions
+            .map(
+              (a) => `<button type="button" class="arcade-btn" data-action="${a.id}" aria-label="${a.label}">
+            <span class="bd-action-icon">${a.iconHtml}</span><span class="bd-action-label">${a.label}</span></button>`
+            )
+            .join('')}
           <button type="button" class="arcade-btn" data-nav="new">New Game</button>
         </div>
         <div class="bd-side" data-el="bottom"></div>
@@ -60,8 +78,9 @@ export function createBoardPanel(opts: {
       if (e.detail === 0) movesEl.querySelector<HTMLElement>(`[data-ply="${ply}"]`)?.focus();
       return;
     }
-    const { nav } = btn.dataset;
-    if (nav === 'new') opts.onNewGame();
+    const { nav, action } = btn.dataset;
+    if (action) actions.find((a) => a.id === action)?.onPress();
+    else if (nav === 'new') opts.onNewGame();
     else if (nav === 'first') opts.onShowPly(0);
     else if (nav === 'prev') opts.onShowPly(current - 1);
     else if (nav === 'next') opts.onShowPly(current + 1);
@@ -122,5 +141,8 @@ export function createBoardPanel(opts: {
       statusEl.classList.toggle('is-reviewing', reviewing);
     },
     setMoves,
+    setActionEnabled(id, enabled) {
+      root.querySelector<HTMLButtonElement>(`[data-action="${id}"]`)!.disabled = !enabled;
+    },
   };
 }

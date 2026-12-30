@@ -184,6 +184,24 @@
   margin-left: 6px;
 }
 
+/* The record stands beside the level's name, so the description keeps the full width */
+.ch-root .bd-level {
+  position: relative;
+}
+
+.ch-root .bd-level-note {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+}
+
+@container (max-height: 420px) and (min-width: 560px) {
+  .ch-root .bd-level-note {
+    top: 3px;
+    right: 10px;
+  }
+}
+
 .bd-color-icon .ch-piece-svg {
   width: 34px;
 }
