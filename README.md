@@ -24,7 +24,7 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 ### Arcade
 | Game | Description |
 | --- | --- |
-| **Orbit Swarm** | Geometric bullet-heaven survivor with 4 auto-weapons, mini-bosses, and 3-card upgrade drafts. |
+| **Orbit Swarm** | Geometric bullet-heaven survivor with 4 auto-weapons, mini-bosses, 3-card upgrade drafts, and weapon evolutions. |
 | **Ricochet Dash** | 60-second slingshot vector dash with capped slow-motion aiming, wall ricochets, and chain combos. |
 | **Prism Breaker** | Geometric brick-breaker with multi-HP prism waves and `M`/`W`/`P`/`L` power-up capsules. |
 
@@ -45,7 +45,7 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 ### Card
 | Game | Description |
 | --- | --- |
-| **PolyHand** | 36-card Latin-square geometric deckbuilder with shape/color flushes, 20 rule modifiers, and an 8-round shop loop. |
+| **PolyHand** | 36-card Latin-square geometric deckbuilder with shape/color flushes, 20 rule modifiers, a deck viewer, and an 8-round shop loop with boss rounds. |
 | **Grid Duel** | 3×3 directional card-capture battler with Equal/Plus combo cascades and a 5-match escalating AI Gauntlet. |
 | **Pyramid Pulse** | 52-card Sum-to-10 geometric solitaire with streak multipliers, hints, and atomic undo. |
 
@@ -64,9 +64,9 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 ### Idle
 | Game | Description |
 | --- | --- |
-| **Node Flow** | Directed-graph automation factory with DAG cycle protection, prestige multipliers, and 8h offline progress. |
-| **Micro Ledger** | 2-column resource & live Canvas sparkline incremental with O(1) bulk-buy, research tech tree, and prestige. |
-| **Orbit Miner** | Autonomous orbital mining drone & asteroid harvester with clickable golden comets and sector prestige. |
+| **Node Flow** | Directed-graph automation factory with DAG cycle protection, contracts, prestige multipliers, and 8h offline progress. |
+| **Micro Ledger** | 2-column resource & live Canvas sparkline incremental with O(1) bulk-buy, research tech tree, prestige, and a permanent shop. |
+| **Orbit Miner** | Autonomous orbital mining drone & asteroid harvester with clickable golden comets and sector prestige, with a twist in every sector. |
 
 ---
 
