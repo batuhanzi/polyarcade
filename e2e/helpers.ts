@@ -12,7 +12,7 @@ export async function openGame(page: Page, title: string): Promise<void> {
   await page.evaluate(() =>
     localStorage.setItem(
       'polyarcade:v1:pref:rulesSeen',
-      JSON.stringify({ v: 1, data: ['tile-tactics', 'grid-duel', 'geo-merge', 'orbit-miner'] })
+      JSON.stringify({ v: 1, data: ['tile-tactics', 'grid-duel', 'geo-merge', 'node-flow', 'orbit-miner'] })
     )
   );
   await unlock(page);

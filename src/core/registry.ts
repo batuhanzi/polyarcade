@@ -620,10 +620,15 @@ export const GAMES: readonly GameMeta[] = [
     id: 'node-flow',
     title: 'Node Flow',
     genre: 'Idle',
-    tagline: 'Minimalist graph automation factory with amplifiers, splitters, and prestige.',
+    tagline: 'Minimalist graph automation factory with amplifiers, splitters, contracts and prestige.',
     controls: 'Select a node to place · Drag or click nodes to wire · Right-click or Eraser to refund',
     touchControls:
       'Pick a node and tap the grid to place it · Drag from node to node to wire them · Eraser gives a full refund',
+    rules: [
+      'Generators make pulses, Amplifiers multiply them, Sinks collect them.',
+      'Contracts ask for a flow with a certain network. Removing nodes refunds everything, so rebuild freely.',
+      'Contract pulses can be spent, but do not count towards Prestige.',
+    ],
     scoreLabel: 'Flow',
     allowBackgroundProgress: true,
     formatScore: formatCompactRate,
