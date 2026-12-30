@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeSlingshotVector,
+  predictDash,
   segmentCircleHit,
   stepArenaMotion,
   sweepSegmentsCircleHit,
-  traceAimPreview,
   type ArenaBounds,
 } from '../collision';
 
@@ -161,49 +161,66 @@ describe('stepArenaMotion', () => {
   });
 });
 
-describe('traceAimPreview', () => {
-  const radius = 10;
-  // Inner bounds: x in [30, 610], y in [30, 410]
+describe('predictDash', () => {
+  // The game's own numbers
+  const bounds: ArenaBounds = { left: 0, top: 0, right: 800, bottom: 500 };
+  const physics = { radius: 13, bounds, restitution: 0.94, drag: 1.55 };
+  const stopSpeed = 22;
 
-  it('returns a straight 2-point segment when no wall is reached within maxLength', () => {
-    const preview = traceAimPreview(300, 200, 1, 0, 150, radius, BOUNDS, 1);
-    expect(preview.bounces).toHaveLength(0);
-    expect(preview.points).toHaveLength(2);
-    expect(preview.points[0]).toEqual({ x: 300, y: 200 });
-    expect(preview.points[1].x).toBeCloseTo(450, 5);
-    expect(preview.points[1].y).toBeCloseTo(200, 5);
-    expect(preview.totalLength).toBeCloseTo(150, 5);
+  const simulate = (x: number, y: number, vx: number, vy: number, dt: number) => {
+    let body = { x, y, vx, vy };
+    let bounces = 0;
+    while (Math.hypot(body.vx, body.vy) >= stopSpeed) {
+      const step = stepArenaMotion(body, { ...physics, dt });
+      bounces += step.bounces.length;
+      body = step;
+    }
+    return { x: body.x, y: body.y, bounces };
+  };
+
+  // 1/300 is a 60 Hz frame in slow motion
+  it.each([1 / 144, 1 / 60, 1 / 30, 1 / 300])('ends where a dash stepped by %f s ends', (dt) => {
+    let mostBounces = 0;
+    for (const speed of [640, 1000, 1440]) {
+      for (let i = 0; i < 48; i++) {
+        const angle = (i / 48) * Math.PI * 2 + 0.05;
+        const x = 60 + ((i * 137) % 680);
+        const y = 60 + ((i * 71) % 380);
+        const vx = Math.cos(angle) * speed;
+        const vy = Math.sin(angle) * speed;
+        const real = simulate(x, y, vx, vy, dt);
+        const path = predictDash({ x, y, vx, vy }, { ...physics, stopSpeed });
+        const end = path.points[path.points.length - 1];
+        // Of up to 900 px; the rest is the size of the simulated steps
+        expect(Math.hypot(end.x - real.x, end.y - real.y)).toBeLessThan(dt > 1 / 40 ? 9 : 6);
+        mostBounces = Math.max(mostBounces, real.bounces);
+      }
+    }
+    expect(mostBounces).toBeGreaterThanOrEqual(3);
   });
 
-  it('computes an exact 45-degree 1-bounce reflection off the top wall', () => {
-    // From (200, 130) moving along (1, -1) normalized: hits top inner wall y=30 at x=300 (dist = 100*sqrt(2) ≈ 141.42)
-    // Remaining length = 100*sqrt(2) reflects downward-right to (400, 130)
-    const maxLen = 200 * Math.SQRT2;
-    const preview = traceAimPreview(200, 130, 1, -1, maxLen, radius, BOUNDS, 1);
-
-    expect(preview.bounces).toHaveLength(1);
-    expect(preview.bounces[0].wall).toBe('top');
-    expect(preview.bounces[0].x).toBeCloseTo(300, 5);
-    expect(preview.bounces[0].y).toBeCloseTo(30, 5);
-    expect(preview.bounces[0].nx).toBeCloseTo(0, 5);
-    expect(preview.bounces[0].ny).toBeCloseTo(1, 5);
-
-    expect(preview.points).toHaveLength(3);
-    expect(preview.points[1].x).toBeCloseTo(300, 5);
-    expect(preview.points[1].y).toBeCloseTo(30, 5);
-    expect(preview.points[2].x).toBeCloseTo(400, 5);
-    expect(preview.points[2].y).toBeCloseTo(130, 5);
-    expect(preview.totalLength).toBeCloseTo(maxLen, 4);
+  it('bends at each wall, losing speed only across that wall', () => {
+    const path = predictDash(
+      { x: 400, y: 250, vx: 900, vy: 900 },
+      { ...physics, drag: 1, stopSpeed }
+    );
+    expect(path.points[1].x).toBeCloseTo(637, 5);
+    expect(path.points[1].y).toBeCloseTo(487, 5);
+    const [, a, b] = path.points;
+    expect((b.y - a.y) / (b.x - a.x)).toBeCloseTo(-0.94, 5);
   });
 
-  it('stops cleanly at the second wall when maxBounces = 1', () => {
-    // Aim right from (510, 200) with maxLength 1000: bounces off right wall (610) then stops at left wall (30)
-    const preview = traceAimPreview(510, 200, 1, 0, 1000, radius, BOUNDS, 1);
-    expect(preview.bounces).toHaveLength(1);
-    expect(preview.bounces[0].wall).toBe('right');
-    expect(preview.points).toHaveLength(3);
-    expect(preview.points[1].x).toBeCloseTo(610, 5);
-    expect(preview.points[2].x).toBeCloseTo(30, 5);
+  it('turns straight back out of a corner', () => {
+    const path = predictDash({ x: 100, y: 100, vx: -700, vy: -700 }, { ...physics, stopSpeed });
+    expect(path.points[1].x).toBeCloseTo(13, 5);
+    expect(path.points[1].y).toBeCloseTo(13, 5);
+    expect(path.points[2].x).toBeCloseTo(path.points[2].y, 5);
+    expect(path.points[2].x).toBeGreaterThan(100);
+  });
+
+  it('is a single point when there is no speed', () => {
+    const path = predictDash({ x: 50, y: 60, vx: 0, vy: 0 }, { ...physics, stopSpeed });
+    expect(path).toEqual({ points: [{ x: 50, y: 60 }], totalLength: 0 });
   });
 });
 
