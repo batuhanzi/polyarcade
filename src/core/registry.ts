@@ -157,9 +157,9 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Vector Putt',
     genre: 'Physics',
     tagline: '9-hole geometric mini-golf with bumpers, sand traps, and warp portals.',
-    controls: 'Drag anywhere to aim & shoot · Return to the start or right-click to cancel · R to restart the round',
+    controls: 'Drag anywhere to aim & shoot · Return to the start or right-click to cancel · R to restart the round, or the hole in practice',
     touchControls:
-      'Drag back anywhere to aim · Let go to putt · Return to the start to cancel',
+      'Drag back anywhere to aim · Let go to putt · Return to the start to cancel · Tap Practice to play a single hole',
     scoreLabel: 'Strokes',
     lowerIsBetter: true,
     formatScore: (s) => String(Math.round(s)),
@@ -168,7 +168,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Drag', action: 'Aim & shoot slingshot putt' },
       { keys: 'R-Click', action: 'Cancel shot (or drag back to start)' },
-      { keys: 'R', action: 'Restart round from hole 1' },
+      { keys: 'R', action: 'Restart round from hole 1 (in practice: the hole)' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -223,9 +223,9 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Gravity Flip',
     genre: 'Physics',
     tagline: 'Invert gravity through 12 precision chambers and race your personal-best ghost.',
-    controls: 'A/D or Arrows to run · Space / W / Click to invert gravity · R to restart the run',
+    controls: 'A/D or Arrows to run · Space / W / Click to invert gravity · L to practise a chamber · R to restart',
     touchControls:
-      'Hold ◀ or ▶ to run · Tap the chamber to flip gravity',
+      'Hold ◀ or ▶ to run · Tap the chamber to flip gravity · Practice replays one chamber',
     scoreLabel: 'Time',
     lowerIsBetter: true,
     formatScore: (s) => `${s.toFixed(1)}s`,
@@ -234,7 +234,8 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'A D / ← →', action: 'Run along floor or ceiling' },
       { keys: 'Space / W / Click', action: 'Invert gravity (or use flip orbs)' },
-      { keys: 'R', action: 'Restart run from chamber 1' },
+      { keys: 'L', action: 'Practise a chamber you have reached' },
+      { keys: 'R', action: 'Restart the run (or the practice chamber)' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -471,9 +472,9 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Chess',
     genre: 'Board',
     tagline: 'Classic chess against the computer, with five levels from beginner to expert.',
-    controls: 'Tap or drag a piece to move · ← → to look back through the game',
+    controls: 'Tap or drag a piece to move · ← → to look back through the game · Z to take back a move',
     touchControls:
-      'Tap a piece, then its square, or drag it · Use the arrows to look back through the game',
+      'Tap a piece, then its square, or drag it · Use the arrows to look back through the game · Take Back undoes your move · The flag resigns',
     scoreLabel: 'Opponent',
     formatScore: formatLevel,
     accentColor: '#fbbf24',
@@ -481,6 +482,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Tap / Drag', action: 'Select a piece, then its square' },
       { keys: '← / →', action: 'Step back and forth through the moves' },
+      { keys: 'Z', action: 'Take back your move (makes it a practice game)' },
       { keys: 'Tab, arrows, Enter', action: 'Play from the keyboard' },
       { keys: 'R', action: 'New game: pick a level and colour' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
@@ -502,18 +504,19 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Reversi',
     genre: 'Board',
     tagline: 'Trap discs to flip them and own the board, with five computer levels.',
-    controls: 'Tap a marked square to place a disc · ← → to look back through the game',
+    controls: 'Tap a marked square to place a disc · Hover to see what it turns · ← → to look back through the game',
     touchControls:
-      'Tap a marked square to place a disc · Use the arrows to look back through the game',
+      'Tap a marked square to see which discs turn, tap it again to place yours · Use the arrows to look back through the game',
     scoreLabel: 'Opponent',
     formatScore: formatLevel,
     accentColor: '#38bdf8',
     sessionLength: '5–10 min',
     controlHints: [
       { keys: 'Tap', action: 'Place a disc on a marked square' },
+      { keys: 'Hover', action: 'See which discs a move turns' },
       { keys: '← / →', action: 'Step back and forth through the moves' },
       { keys: 'Tab, arrows, Enter', action: 'Play from the keyboard' },
-      { keys: 'R', action: 'New game: pick a level and colour' },
+      { keys: 'R', action: 'New game: level, colour, single or best of three' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -545,7 +548,7 @@ export const GAMES: readonly GameMeta[] = [
       { keys: 'Tap / 1–7', action: 'Drop a disc into a column' },
       { keys: '← / →', action: 'Step back and forth through the moves' },
       { keys: 'Tab, arrows, Enter', action: 'Play from the keyboard' },
-      { keys: 'R', action: 'New game: pick a level and colour' },
+      { keys: 'R', action: 'New game: level, colour, single or best of three' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
@@ -577,9 +580,9 @@ export const GAMES: readonly GameMeta[] = [
     title: 'Flag Guess',
     genre: 'Quiz',
     tagline: 'Name the flags of 195 countries, from the famous ones to the really tricky ones.',
-    controls: 'Tap an answer, or press 1–4 · Three lives · Classic and Reverse modes',
+    controls: 'Tap an answer, or press 1–4 · Three lives · Classic, Reverse and Practice modes',
     touchControls:
-      'Tap an answer · Three lives · Classic and Reverse modes',
+      'Tap an answer · Three lives · Classic, Reverse and Practice modes',
     scoreLabel: 'Flags',
     formatScore: formatInteger,
     describeBest: describeFlagBests,
@@ -588,7 +591,7 @@ export const GAMES: readonly GameMeta[] = [
     controlHints: [
       { keys: 'Tap / 1–4', action: 'Choose an answer' },
       { keys: 'Enter / Space', action: 'Next flag' },
-      { keys: 'R', action: 'New game: Classic or Reverse' },
+      { keys: 'R', action: 'New game: Classic, Reverse or Practice' },
       { keys: 'P / Esc', action: 'Pause / Resume' },
     ],
     thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">

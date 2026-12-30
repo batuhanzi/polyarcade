@@ -5,6 +5,8 @@ export type Mode = 'classic' | 'reverse';
 export const MODES: readonly Mode[] = ['classic', 'reverse'];
 export const LIVES = 3;
 export const CHOICES = 4;
+/** The most flags in one practice session */
+export const PRACTICE_SIZE = 12;
 
 const BY_CODE = new Map(COUNTRIES.map((c) => [c.code, c]));
 export const countryOf = (code: string): Country => BY_CODE.get(code)!;
@@ -29,14 +31,35 @@ export interface Question {
   picked: string | null;
 }
 
-export interface Run {
+/** What a run and a practice session share */
+export interface Round {
+  /** How the current question is asked; in practice this changes from flag to flag */
   mode: Mode;
-  /** Every country once, in the order asked; the current question is deck[index] */
+  /** The countries in the order asked; the current question is deck[index] */
   deck: string[];
   index: number;
+  question: Question;
+}
+
+export interface Mistake {
+  code: string;
+  picked: string;
+}
+
+/** Its deck holds every country once */
+export interface Run extends Round {
   score: number;
   lives: number;
-  question: Question;
+  mistakes: Mistake[];
+}
+
+/** A flag on the practice list */
+export interface Missed {
+  code: string;
+  /** The mode of the last mistake */
+  mode: Mode;
+  /** Right answers in practice since then. The second one takes the flag off the list. */
+  right: 0 | 1;
 }
 
 function shuffle<T>(items: readonly T[], rng: () => number): T[] {
@@ -97,23 +120,31 @@ export function makeQuestion(answer: string, index: number, rng: () => number): 
 
 export function startRun(mode: Mode, rng: () => number = Math.random): Run {
   const deck = makeDeck(rng);
-  return { mode, deck, index: 0, score: 0, lives: LIVES, question: makeQuestion(deck[0], 0, rng) };
+  const question = makeQuestion(deck[0], 0, rng);
+  return { mode, deck, index: 0, score: 0, lives: LIVES, mistakes: [], question };
+}
+
+function pickChoice(q: Question, code: string): boolean | null {
+  if (q.picked !== null || !q.choices.includes(code)) return null;
+  q.picked = code;
+  return code === q.answer;
 }
 
 /** Records an answer. Returns whether it was right, or null if it does not count. */
 export function answer(run: Run, code: string): boolean | null {
-  const q = run.question;
-  if (q.picked !== null || !q.choices.includes(code)) return null;
-  q.picked = code;
-  const isRight = code === q.answer;
+  const isRight = pickChoice(run.question, code);
   if (isRight) run.score++;
-  else run.lives--;
+  else if (isRight === false) {
+    run.lives--;
+    run.mistakes.push({ code: run.question.answer, picked: code });
+  }
   return isRight;
 }
 
-/** True once the last answer ended the run: no lives left, or every flag asked */
-export const isOver = (run: Run): boolean =>
-  run.question.picked !== null && (run.lives === 0 || run.index === run.deck.length - 1);
+/** True once the last answer ended the round: no lives left, or every flag asked */
+export const isOver = (round: Round | Run): boolean =>
+  round.question.picked !== null &&
+  (('lives' in round && round.lives === 0) || round.index === round.deck.length - 1);
 
 /** Moves on from an answered question. */
 export function nextQuestion(run: Run, rng: () => number = Math.random): void {
@@ -122,30 +153,124 @@ export function nextQuestion(run: Run, rng: () => number = Math.random): void {
   run.question = makeQuestion(run.deck[run.index], run.index, rng);
 }
 
+// ---- Practice ----
+
+/** Puts a flag missed in a run at the front of the list, so the next session has it. */
+export function addMissed(missed: Missed[], code: string, mode: Mode): void {
+  const at = missed.findIndex((m) => m.code === code);
+  if (at >= 0) missed.splice(at, 1);
+  missed.unshift({ code, mode, right: 0 });
+}
+
+/** Asked the way it was missed; after a right answer, the other way round */
+function askMissed(missed: readonly Missed[], code: string, rng: () => number): Pick<Round, 'mode' | 'question'> {
+  const { mode, right } = missed.find((m) => m.code === code)!;
+  const other = mode === 'classic' ? 'reverse' : 'classic';
+  return { mode: right ? other : mode, question: makeQuestion(code, 15, rng) };
+}
+
+/** A session with the flags at the front of the list, which must not be empty */
+export function startPractice(missed: readonly Missed[], rng: () => number = Math.random): Round {
+  const deck = shuffle(missed.slice(0, PRACTICE_SIZE), rng).map((m) => m.code);
+  return { deck, index: 0, ...askMissed(missed, deck[0], rng) };
+}
+
+/** Like answer, but updates the list. A flag that stays on it moves to the back. */
+export function answerPractice(round: Round, missed: Missed[], code: string): boolean | null {
+  const isRight = pickChoice(round.question, code);
+  if (isRight === null) return null;
+  const at = missed.findIndex((m) => m.code === round.question.answer);
+  const [flag] = missed.splice(at, 1);
+  if (!isRight) missed.push({ code: flag.code, mode: round.mode, right: 0 });
+  else if (flag.right === 0) missed.push({ ...flag, right: 1 });
+  return isRight;
+}
+
+export function nextPractice(round: Round, missed: readonly Missed[], rng: () => number = Math.random): void {
+  if (round.question.picked === null || isOver(round)) return;
+  round.index++;
+  Object.assign(round, askMissed(missed, round.deck[round.index], rng));
+}
+
+/** The flags answered so far: off the list, right for the first time, or wrong */
+export function practiceResult(round: Round, missed: readonly Missed[]): Record<'learnt' | 'once' | 'wrong', string[]> {
+  const result = { learnt: [] as string[], once: [] as string[], wrong: [] as string[] };
+  for (const code of round.deck.slice(0, round.index + (round.question.picked === null ? 0 : 1))) {
+    const flag = missed.find((m) => m.code === code);
+    result[!flag ? 'learnt' : flag.right ? 'once' : 'wrong'].push(code);
+  }
+  return result;
+}
+
+// ---- Saved data ----
+
 export interface SavedFlags {
   v: 1;
   best: Record<Mode, number>;
+  /** At most one of run and practice is under way */
   run: Run | null;
+  practice: Round | null;
+  missed: Missed[];
 }
 
 const isCount = (n: unknown, max: number): n is number =>
   Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
 
-function readRun(raw: unknown): Run | null {
+const isCode = (code: unknown): code is string => BY_CODE.has(code as string);
+
+function readRound(raw: unknown): Round | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { mode, deck, index, score, lives, question } = raw as Partial<Run>;
+  const { mode, deck, index, question } = raw as Partial<Round>;
   if (!MODES.includes(mode as Mode) || !Array.isArray(deck) || !question) return null;
-  if (deck.length !== COUNTRIES.length || new Set(deck).size !== deck.length) return null;
-  if (!deck.every((c) => BY_CODE.has(c))) return null;
-  if (!isCount(index, deck.length - 1) || !isCount(score, deck.length) || !isCount(lives, LIVES)) return null;
+  if (new Set(deck).size !== deck.length || !deck.every(isCode)) return null;
+  if (!isCount(index, deck.length - 1)) return null;
   const { answer: right, choices, picked } = question;
   if (right !== deck[index] || !Array.isArray(choices) || !choices.includes(right)) return null;
   if (choices.length !== CHOICES || new Set(choices).size !== CHOICES) return null;
-  if (!choices.every((c) => BY_CODE.has(c)) || (picked !== null && !choices.includes(picked))) return null;
+  if (!choices.every(isCode) || (picked !== null && !choices.includes(picked))) return null;
+  return { mode: mode as Mode, deck, index, question: { answer: right, choices, picked } };
+}
+
+function readRun(raw: unknown): Run | null {
+  const round = readRound(raw);
+  if (!round || round.deck.length !== COUNTRIES.length) return null;
+  const { score, lives, mistakes } = raw as Partial<Run>;
+  if (!isCount(score, COUNTRIES.length) || !isCount(lives, LIVES)) return null;
   // Every answer so far was either a point or a lost life
-  if (score + (LIVES - lives) !== index + (picked === null ? 0 : 1)) return null;
-  if (lives === 0 && picked === null) return null;
-  return { mode: mode as Mode, deck, index, score, lives, question: { answer: right, choices, picked } };
+  const answered = round.index + (round.question.picked === null ? 0 : 1);
+  if (score + (LIVES - lives) !== answered) return null;
+  if (lives === 0 && round.question.picked === null) return null;
+  // Runs saved before mistakes were kept go on without the early ones
+  const asked = round.deck.slice(0, answered);
+  const isValid =
+    Array.isArray(mistakes) &&
+    mistakes.length <= LIVES - lives &&
+    new Set(mistakes.map((m) => m?.code)).size === mistakes.length &&
+    mistakes.every((m) => asked.includes(m?.code) && isCode(m.picked) && m.picked !== m.code);
+  return {
+    ...round,
+    score,
+    lives,
+    mistakes: isValid ? mistakes.map(({ code, picked }) => ({ code, picked })) : [],
+  };
+}
+
+function readMissed(raw: unknown): Missed[] {
+  const out: Missed[] = [];
+  for (const m of Array.isArray(raw) ? (raw as (Partial<Missed> | null)[]) : []) {
+    if (!m || !isCode(m.code) || !MODES.includes(m.mode as Mode) || !isCount(m.right, 1)) continue;
+    if (!out.some((o) => o.code === m.code)) out.push({ code: m.code, mode: m.mode!, right: m.right });
+  }
+  return out;
+}
+
+function readPractice(raw: unknown, missed: readonly Missed[]): Round | null {
+  const round = readRound(raw);
+  if (!round || round.deck.length > PRACTICE_SIZE) return null;
+  const { index, question, deck } = round;
+  // Whatever is still to be asked, or was just missed, must be on the list
+  const waiting = deck.slice(question.picked === question.answer ? index + 1 : index);
+  return waiting.every((code) => missed.some((m) => m.code === code)) ? round : null;
 }
 
 /** Reads saved data, keeping whatever part of it is valid. */
@@ -155,9 +280,13 @@ export function readSave(raw: unknown): SavedFlags {
     const n = s.best?.[mode];
     return isCount(n, COUNTRIES.length) ? n : 0;
   };
+  const run = s.v === 1 ? readRun(s.run) : null;
+  const missed = readMissed(s.missed);
   return {
     v: 1,
     best: { classic: best('classic'), reverse: best('reverse') },
-    run: s.v === 1 ? readRun(s.run) : null,
+    run,
+    practice: s.v === 1 && !run ? readPractice(s.practice, missed) : null,
+    missed,
   };
 }

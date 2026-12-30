@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, pauseOverlay, unlock } from './helpers';
+import { openGame, pauseOverlay, unlock, widenText } from './helpers';
 
 const square = (page: Page, name: string) => page.locator(`[data-sq="${name}"]`);
 const moves = (page: Page) => page.locator('.bd-move');
@@ -7,13 +7,13 @@ const status = (page: Page) => page.locator('.bd-status');
 const counts = (page: Page) => page.locator('.rv-count');
 
 /** Opens Reversi on a saved game, so results do not depend on what the computer plays. */
-async function openSaved(page: Page, line: string, color: 1 | -1, level = 3): Promise<void> {
+async function openSaved(page: Page, line: string, color: 1 | -1, level = 3, match?: number[]): Promise<void> {
   await page.addInitScript(
     (data) => {
       const key = 'polyarcade:v1:state:reversi';
       if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: 1, data }));
     },
-    { v: 1, level, color, moves: line.split(' ') }
+    { v: 1, level, color, moves: line.split(' ').filter(Boolean), match }
   );
   await openGame(page, 'Reversi');
 }
@@ -188,6 +188,7 @@ test('Reversi: a damaged save starts a new game', async ({ page }) => {
 for (const [width, height] of [[360, 640], [740, 360]]) {
   test(`Reversi: everything is reachable at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await widenText(page);
     await openGame(page, 'Reversi');
     const start = page.getByRole('button', { name: 'Start Game', exact: true });
     await expect(start).toBeInViewport({ ratio: 1 });
@@ -206,3 +207,104 @@ for (const [width, height] of [[360, 640], [740, 360]]) {
     await expect(moves(page)).toHaveCount(2);
   });
 }
+
+const WIN_IN_ONE = 'f5 f6 d3 e3 f3 f4 g7 f7'; // Black takes every disc with f8
+const wins = (page: Page) => page.locator('.bd-wins'); // computer, then player
+const result = (page: Page) => page.locator('.rv-root .arcade-modal');
+const best = (page: Page) => page.evaluate(() => localStorage.getItem('polyarcade:v1:best:reversi'));
+
+test('Reversi: best of three goes on after leaving on the result, with colours swapped', async ({ page }) => {
+  await openSaved(page, WIN_IN_ONE, 1, 3, []);
+  await expect(wins(page)).toHaveText(['Wins 0', 'Wins 0']);
+  await square(page, 'f8').click();
+  await expect(page.getByRole('heading', { name: 'You win game 1!' })).toBeVisible();
+  await expect(result(page)).toContainText('Match score: you 1, computer 0.');
+  await expect(page.locator('.arcade-badge-best')).toHaveCount(0);
+  expect(await best(page)).toBeNull();
+
+  await page.getByRole('button', { name: 'Back to Arcade catalog' }).click();
+  await page.getByRole('button', { name: 'Play Reversi', exact: true }).click();
+  await expect(result(page)).toContainText('Match score: you 1, computer 0.');
+  await result(page).getByRole('button', { name: 'Review Game' }).click();
+  await page.locator('.bd-nav').getByRole('button', { name: 'Next Game' }).click();
+  await expect(wins(page)).toHaveText(['Wins 0', 'Wins 1']);
+  await expect(page.locator('.bd-side').last().locator('.rv-disc')).toHaveClass(/is-white/);
+  await expect(moves(page)).toHaveCount(1); // the computer opens as Black
+
+  // Leaving during game 2 keeps the match, and R asks although the player has not moved
+  await openGame(page, 'Reversi');
+  await expect(wins(page)).toHaveText(['Wins 0', 'Wins 1']);
+  await page.keyboard.press('r');
+  await expect(page.getByText('The match you are playing now will be lost.')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep Playing' }).click();
+  await expect(wins(page)).toHaveText(['Wins 0', 'Wins 1']);
+});
+
+test('Reversi: winning the match records the level, and the next card starts with it', async ({ page }) => {
+  await openSaved(page, WIN_IN_ONE, 1, 3, [1]);
+  await square(page, 'f8').click();
+  await expect(page.getByRole('heading', { name: 'You win the match!' })).toBeVisible();
+  await expect(page.locator('.arcade-badge-best')).toBeVisible();
+  expect(JSON.parse((await best(page))!).data).toBe(3);
+  await result(page).getByRole('button', { name: 'New Game' }).click();
+  await expect(page.getByRole('button', { name: 'Best of three' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Reversi: R between two games asks, and saying no returns to the result', async ({ page }) => {
+  await openSaved(page, `${WIN_IN_ONE} f8`, 1, 3, [-1]);
+  await expect(result(page)).toContainText('Match score: you 1, computer 1.');
+  await page.keyboard.press('r');
+  await page.keyboard.press('r');
+  await expect(page.getByText('The match you are playing now will be lost.')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep Playing' }).click();
+  await result(page).getByRole('button', { name: 'Next Game' }).click();
+  await expect(wins(page)).toHaveText(['Wins 1', 'Wins 1']);
+});
+
+test('Reversi: hovering or focusing a legal square shows what it turns', async ({ page }) => {
+  await openSaved(page, 'd3 c3', 1);
+  const turning = page.locator('.rv-sq:has(.is-turning)');
+  await square(page, 'a1').hover();
+  await expect(turning).toHaveCount(0);
+  await square(page, 'c4').hover();
+  await expect(square(page, 'c4')).toHaveClass(/is-aimed/);
+  await expect(turning).toHaveCount(1);
+  await expect(turning).toHaveAttribute('data-sq', 'd4');
+  await page.locator('.bd-status').hover();
+  await expect(turning).toHaveCount(0);
+
+  await page.keyboard.press('Tab');
+  await square(page, 'c4').focus();
+  await expect(turning).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(moves(page).nth(2)).toHaveText('c4');
+  await expect(turning).toHaveCount(0);
+});
+
+test.describe('touch', () => {
+  test.use({ hasTouch: true });
+  test('Reversi: the first tap shows what turns, the second plays', async ({ page }) => {
+    await openSaved(page, 'd3 c3', 1);
+    const aimed = page.locator('.rv-sq.is-aimed');
+    await square(page, 'c4').tap();
+    await expect(aimed).toHaveAttribute('data-sq', 'c4');
+    await expect(status(page)).toHaveText('Tap again to place your disc');
+    await expect(moves(page)).toHaveCount(2);
+
+    const other = await page.locator('.rv-sq.is-legal:not([data-sq="c4"])').first().getAttribute('data-sq');
+    await square(page, other!).tap(); // moves the preview
+    await expect(aimed).toHaveAttribute('data-sq', other!);
+    await square(page, 'h8').tap(); // not legal: clears it
+    await expect(aimed).toHaveCount(0);
+    await square(page, 'c4').tap();
+    await page.locator('.bd-status').tap(); // off the board: clears it too
+    await expect(aimed).toHaveCount(0);
+    await expect(status(page)).toHaveText('Your move');
+    await expect(moves(page)).toHaveCount(2);
+
+    await square(page, 'c4').tap();
+    await square(page, 'c4').tap();
+    await expect(moves(page).nth(2)).toHaveText('c4');
+    await expect(aimed).toHaveCount(0);
+  });
+});

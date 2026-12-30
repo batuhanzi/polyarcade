@@ -21,3 +21,14 @@ export async function openGame(page: Page, title: string): Promise<void> {
 }
 
 export const pauseOverlay = (page: Page) => page.locator('.stage-pause-overlay');
+
+/** Phones use their own fonts, some wider than the ones on this machine. Call before opening the page. */
+export const widenText = (page: Page): Promise<void> =>
+  page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent =
+        '.stage-shell, .stage-shell * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
+      document.head.append(style);
+    });
+  });

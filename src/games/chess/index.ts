@@ -1,11 +1,12 @@
 import { createBoardPanel } from '../../core/board/panel';
 import { openOverlay, openSetupCard } from '../../core/board/setup';
 import { createThinker } from '../../core/board/thinker';
-import { openConfirm } from '../../core/confirm';
+import { openConfirm, type ConfirmOptions } from '../../core/confirm';
 import type { GameContext, GameInstance } from '../../core/types';
 import { LEVELS, chooseMove } from './ai';
 import { ChessGame, restoreGame, type EndReason, type SavedChess } from './game';
 import { pieceName, pieceSvg } from './pieces';
+import { recordNote, restoreRecord } from './record';
 import {
   BISHOP,
   BLACK,
@@ -28,7 +29,12 @@ type Side = 'white' | 'black' | 'random';
 const DRAG_START_PX = 5;
 const PIECE_POINTS = [0, 1, 3, 3, 5, 9, 0];
 
-const DRAW_TEXT: Record<Exclude<EndReason, 'checkmate'>, string> = {
+const icon = (path: string): string =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+const TAKE_BACK_ICON = icon('M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3');
+const RESIGN_ICON = icon('M6 21V4h12l-3 4 3 4H6');
+
+const DRAW_TEXT: Record<Exclude<EndReason, 'checkmate' | 'resign'>, string> = {
   stalemate: 'Stalemate: there is no legal move left.',
   material: 'Neither side has enough pieces left to give checkmate.',
   repetition: 'The same position came up three times.',
@@ -44,6 +50,10 @@ export function createGame(ctx: GameContext): GameInstance {
   let color: Color = WHITE;
   let side: Side = 'white';
   let started = false;
+  /** A move was taken back: the result no longer counts */
+  let practice = false;
+  const stored = ctx.loadState<unknown>(null);
+  const record = restoreRecord(stored);
 
   /** Position shown on the board; follows the game unless the player steps back */
   let viewPly = 0;
@@ -72,6 +82,10 @@ export function createGame(ctx: GameContext): GameInstance {
     onNewGame: () => {
       if (started && !shellPaused) requestNewGame();
     },
+    actions: [
+      { id: 'take-back', label: 'Take Back', iconHtml: TAKE_BACK_ICON, onPress: requestTakeBack },
+      { id: 'resign', label: 'Resign', iconHtml: RESIGN_ICON, onPress: requestResign },
+    ],
   });
   const { root, boardEl, topEl, bottomEl } = panel;
   root.classList.add('ch-root');
@@ -193,7 +207,7 @@ export function createGame(ctx: GameContext): GameInstance {
     for (const piece of game.boardAt(viewPly)) {
       lead += Math.sign(piece) * who * PIECE_POINTS[Math.abs(piece)];
     }
-    const name = who === color ? 'You' : `Computer · ${LEVELS[level - 1].name}`;
+    const name = who === color ? (practice ? 'You · Practice game' : 'You') : `Computer · ${LEVELS[level - 1].name}`;
     node.innerHTML = `<span class="ch-side-dot ${who === WHITE ? 'is-white' : 'is-black'}"></span>
       <span class="bd-side-name">${name}</span>
       <span class="ch-taken">${taken.map(pieceSvg).join('')}${lead > 0 ? `<b>+${lead}</b>` : ''}</span>`;
@@ -205,6 +219,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const { outcome } = game;
     if (outcome) {
       if (outcome.winner === null) return 'Draw';
+      if (outcome.reason === 'resign') return 'You resigned. The computer wins';
       return outcome.winner === color ? 'Checkmate. You win!' : 'Checkmate. The computer wins';
     }
     if (game.turn !== color) return 'Computer is thinking…';
@@ -216,6 +231,9 @@ export function createGame(ctx: GameContext): GameInstance {
     renderSide(bottomEl, color);
     panel.setStatus(statusText(), started && !isLive());
     panel.setMoves(game.history.map((m) => m.san), viewPly);
+    const hasMoved = started && game.movesBy(color) > 0;
+    panel.setActionEnabled('take-back', hasMoved);
+    panel.setActionEnabled('resign', hasMoved && !game.outcome);
   }
 
   function render(): void {
@@ -228,7 +246,9 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   function save(): void {
     const data: SavedChess = { v: 1, level, color, moves: game.history.map((m) => m.uci) };
-    ctx.saveState(data);
+    if (game.outcome?.reason === 'resign') data.resigned = true;
+    if (practice) data.practice = true;
+    ctx.saveState({ ...data, record });
   }
 
   function playMove(uci: string, slide: boolean): void {
@@ -323,7 +343,11 @@ export function createGame(ctx: GameContext): GameInstance {
     dismissPrompt(); // the computer can end the game while the restart question is open
     const outcome = game.outcome!;
     const won = outcome.winner === color;
-    const isBest = won && ctx.submitScore(level);
+    if (!practice) {
+      record[level - 1][won ? 0 : outcome.winner === null ? 1 : 2]++;
+      save();
+    }
+    const isBest = won && !practice && ctx.submitScore(level);
     if (won) ctx.audio.playWin();
     else ctx.audio.playFail();
 
@@ -333,10 +357,12 @@ export function createGame(ctx: GameContext): GameInstance {
         ? won
           ? `Checkmate. You beat level ${level}, ${LEVELS[level - 1].name}.`
           : `Checkmate by level ${level}, ${LEVELS[level - 1].name}.`
-        : DRAW_TEXT[outcome.reason];
+        : outcome.reason === 'resign'
+          ? `You resigned against level ${level}, ${LEVELS[level - 1].name}.`
+          : DRAW_TEXT[outcome.reason];
     const overlay = openOverlay(root, `<div class="arcade-modal" role="dialog" aria-label="${title}">
       ${isBest ? '<span class="arcade-badge-best">New highest level</span>' : ''}
-      <h2>${title}</h2><p>${text}</p>
+      <h2>${title}</h2><p>${text}${practice ? ' This was a practice game, so it does not count.' : ''}</p>
       <div class="arcade-modal-actions">
         <button type="button" class="arcade-btn" data-act="review">Review Game</button>
         <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">New Game</button>
@@ -357,16 +383,17 @@ export function createGame(ctx: GameContext): GameInstance {
     cancelDrag();
     dismissPrompt();
     closeSetup?.();
-    ctx.clearState();
+    ctx.saveState({ v: 1, record });
     game = new ChessGame();
     started = false;
+    practice = false;
     viewPly = 0;
     selected = -1;
     render();
 
     closeSetup = openSetupCard(root, {
       label: 'New chess game',
-      levels: LEVELS,
+      levels: LEVELS.map((l, i) => ({ ...l, note: recordNote(record[i]) })),
       level,
       sides: [
         { id: 'white', label: 'White', iconHtml: pieceSvg(KING) },
@@ -397,17 +424,25 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function requestNewGame(): void {
     if (closeSetup || (closePrompt && !game.outcome)) return;
-    const playerMoves = game.history.filter((_, i) => (i % 2 === 0) === (color === WHITE)).length;
-    if (game.outcome || playerMoves === 0) {
+    if (game.outcome || game.movesBy(color) === 0) {
       openSetup();
       return;
     }
-    cancelDrag();
-    const close = openConfirm(root, {
+    ask({
       title: 'Start a new game?',
-      message: 'The game you are playing now will be lost.',
+      message: practice
+        ? 'You can’t return to the game you are playing now.'
+        : 'You can’t return to the game you are playing now. It won’t count in your record.',
       cancelLabel: 'Keep Playing',
       confirmLabel: 'New Game',
+      onConfirm: openSetup,
+    });
+  }
+
+  function ask(opts: Omit<ConfirmOptions, 'onCancel'>): void {
+    cancelDrag();
+    closePrompt = openConfirm(root, {
+      ...opts,
       onCancel: () => {
         closePrompt = null;
         ctx.audio.playClick();
@@ -415,10 +450,59 @@ export function createGame(ctx: GameContext): GameInstance {
       onConfirm: () => {
         closePrompt = null;
         ctx.audio.playClick();
-        openSetup();
+        opts.onConfirm();
       },
     });
-    closePrompt = close;
+  }
+
+  function requestTakeBack(): void {
+    if (!started || shellPaused || closePrompt || game.movesBy(color) === 0) return;
+    if (practice) {
+      ctx.audio.playClick();
+      takeBack();
+      return;
+    }
+    ask({
+      title: 'Take back your move?',
+      message: game.outcome
+        ? 'You carry on in a practice game. The result you already have stays.'
+        : 'This becomes a practice game: it won’t count for your highest level or your record.',
+      cancelLabel: 'Cancel',
+      confirmLabel: 'Take Back',
+      onConfirm: takeBack,
+    });
+  }
+
+  function takeBack(): void {
+    thinker.stop();
+    cancelDrag();
+    if (!game.takeBack(color)) return;
+    practice = true;
+    selected = -1;
+    viewPly = game.history.length;
+    save();
+    render();
+  }
+
+  function requestResign(): void {
+    if (!started || shellPaused || closePrompt || game.outcome || game.movesBy(color) === 0) return;
+    ask({
+      title: 'Resign this game?',
+      message: practice
+        ? 'The computer wins. This is a practice game, so it does not count.'
+        : 'The computer wins, and it counts as a loss.',
+      cancelLabel: 'Keep Playing',
+      confirmLabel: 'Resign',
+      onConfirm: () => {
+        if (!game.resign(color)) return;
+        thinker.stop();
+        selected = -1;
+        viewPly = game.history.length;
+        save();
+        render();
+        finish();
+      },
+    });
   }
 
   // =========================================================================
@@ -495,6 +579,7 @@ export function createGame(ctx: GameContext): GameInstance {
   function onKeyDown(e: KeyboardEvent): void {
     if (destroyed || shellPaused || closePrompt || !started) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyZ' && !e.repeat) requestTakeBack();
     if (boardEl.contains(e.target as Node)) return;
     // The header's game list uses the arrow keys itself
     if (e.target instanceof Element && e.target.closest('[role="menu"]')) return;
@@ -506,9 +591,9 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   // Start: carry on with a saved game, or choose a new one
   // =========================================================================
-  const saved = restoreGame(ctx.loadState<unknown>(null));
+  const saved = restoreGame(stored);
   if (saved) {
-    ({ game, level, color } = saved);
+    ({ game, level, color, practice } = saved);
     side = color === WHITE ? 'white' : 'black';
     started = true;
     viewPly = game.history.length;

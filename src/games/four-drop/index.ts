@@ -1,5 +1,6 @@
 import { createBoardPanel } from '../../core/board/panel';
-import { openOverlay, openSetupCard } from '../../core/board/setup';
+import { matchSummary, scoreMatch, type GameResult, type Match } from '../../core/board/match';
+import { openOverlay, openSetupCard, type MatchLength } from '../../core/board/setup';
 import { createThinker } from '../../core/board/thinker';
 import { openConfirm } from '../../core/confirm';
 import type { GameContext, GameInstance } from '../../core/types';
@@ -27,6 +28,9 @@ const RESULT_DELAY_MS = 900;
 const colorName = (color: number): string => (color === YELLOW ? 'yellow' : 'purple');
 const discHtml = (color: Color): string => `<span class="fd-disc is-${colorName(color)}" aria-hidden="true"></span>`;
 
+/** Kept while the page is open, so the next New Game card starts with it */
+let lastMatchLength: MatchLength = 1;
+
 export function createGame(ctx: GameContext): GameInstance {
   let destroyed = false;
   let shellPaused = false;
@@ -36,6 +40,8 @@ export function createGame(ctx: GameContext): GameInstance {
   let color: Color = YELLOW;
   let side: Side = 'yellow';
   let started = false;
+  /** Results of the match's earlier games; null when this is a single game */
+  let earlier: GameResult[] | null = null;
 
   /** Position shown on the board; follows the game unless the player steps back */
   let viewPly = 0;
@@ -65,12 +71,15 @@ export function createGame(ctx: GameContext): GameInstance {
       if (started && !shellPaused) showPly(ply);
     },
     onNewGame: () => {
-      if (started && !shellPaused) requestNewGame();
+      if (!started || shellPaused) return;
+      if (isBetweenGames()) nextGame();
+      else requestNewGame();
     },
   });
   const { root, boardEl, topEl, bottomEl } = panel;
   root.classList.add('fd-root');
   ctx.container.appendChild(root);
+  const newGameBtn = root.querySelector<HTMLElement>('[data-nav="new"]')!;
 
   // From back to front: discs, the board face with its holes, marks, column buttons
   boardEl.innerHTML = `
@@ -106,6 +115,25 @@ export function createGame(ctx: GameContext): GameInstance {
     columnEls.forEach((btn, i) => (btn.tabIndex = i === col ? 0 : -1));
   }
   setTabStop(3);
+
+  // =========================================================================
+  // Best of three
+  // =========================================================================
+  /** The finished game from the player's side */
+  const resultNow = (): GameResult => ((game.outcome!.winner ?? 0) * color) as GameResult;
+
+  /** The match with the game on the board counted in once it is over; null for a single game */
+  function matchNow(): Match | null {
+    return earlier && scoreMatch(game.outcome === null ? earlier : [...earlier, resultNow()]);
+  }
+
+  /** The game is over but its match goes on */
+  const isBetweenGames = (): boolean => game.outcome !== null && matchNow()?.over === false;
+
+  function winsHtml(isPlayer: boolean): string {
+    const match = matchNow();
+    return match ? `<span class="bd-wins">Wins ${isPlayer ? match.you : match.computer}</span>` : '';
+  }
 
   // =========================================================================
   // Rendering
@@ -190,8 +218,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function sideHtml(who: Color): string {
     const name = who === color ? 'You' : `Computer · ${LEVELS[level - 1].name}`;
-    const note = who === YELLOW && viewPly === 0 ? '<span class="fd-first">goes first</span>' : '';
-    return `${discHtml(who)}<span class="bd-side-name">${name}</span>${note}`;
+    const note = who === YELLOW && viewPly === 0 ? `<span class="fd-first">${earlier ? '1st' : 'goes first'}</span>` : '';
+    return `${discHtml(who)}<span class="bd-side-name">${name}</span>${note}${winsHtml(who === color)}`;
   }
 
   function statusText(): string {
@@ -212,6 +240,7 @@ export function createGame(ctx: GameContext): GameInstance {
     topEl.innerHTML = sideHtml(-color as Color);
     bottomEl.innerHTML = sideHtml(color);
     panel.setStatus(statusText(), started && !isLive());
+    newGameBtn.textContent = isBetweenGames() ? 'Next Game' : 'New Game';
     panel.setMoves(game.moves.map((col) => String(col + 1)), viewPly);
   }
 
@@ -220,6 +249,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   function save(): void {
     const data: SavedFourDrop = { v: 1, level, color, moves: game.moves };
+    if (earlier) data.match = earlier;
     ctx.saveState(data);
   }
 
@@ -276,7 +306,9 @@ export function createGame(ctx: GameContext): GameInstance {
   function finish(): void {
     dismissPrompt(); // the computer can end the game while the restart question is open
     const won = game.outcome!.winner === color;
-    const isBest = won && ctx.submitScore(level);
+    const match = matchNow();
+    // In a match only winning the match counts
+    const isBest = (match ? match.over && match.leader === 1 : won) && ctx.submitScore(level);
     if (won) ctx.audio.playWin();
     else ctx.audio.playFail();
     pendingResult = { isBest, timer: null };
@@ -302,18 +334,21 @@ export function createGame(ctx: GameContext): GameInstance {
   function openResult(isBest: boolean): void {
     const { winner } = game.outcome!;
     const name = `level ${level}, ${LEVELS[level - 1].name}`;
-    const [title, text] =
+    const match = matchNow();
+    const summary = match && matchSummary(match, resultNow());
+    const [gameTitle, text] =
       winner === null
         ? ['Draw', 'The board is full and nobody has four in a row.']
         : winner === color
           ? ['You win!', `Four in a row. You beat ${name}.`]
           : ['The computer wins', `Four in a row for ${name}.`];
+    const title = summary?.title ?? gameTitle;
     const overlay = openOverlay(root, `<div class="arcade-modal" role="dialog" aria-label="${title}">
       ${isBest ? '<span class="arcade-badge-best">New highest level</span>' : ''}
-      <h2>${title}</h2><p>${text}</p>
+      <h2>${title}</h2><p>${text}</p>${summary ? `<p>${summary.text}</p>` : ''}
       <div class="arcade-modal-actions">
         <button type="button" class="arcade-btn" data-act="review">Review Game</button>
-        <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">New Game</button>
+        <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">${isBetweenGames() ? 'Next Game' : 'New Game'}</button>
       </div></div>`);
     closePrompt = () => overlay.remove();
     overlay.addEventListener('click', (e) => {
@@ -321,8 +356,25 @@ export function createGame(ctx: GameContext): GameInstance {
       if (!act) return;
       ctx.audio.playClick();
       dismissPrompt();
-      if (act === 'new') openSetup();
+      if (act !== 'new') return;
+      if (isBetweenGames()) nextGame();
+      else openSetup();
     });
+  }
+
+  /** The next game of the match, with the colours swapped */
+  function nextGame(): void {
+    holdResult();
+    pendingResult = null;
+    pressId = null;
+    dismissPrompt();
+    earlier = [...earlier!, resultNow()];
+    game = new FourDropGame();
+    color = -color as Color;
+    viewPly = 0;
+    save();
+    render();
+    think();
   }
 
   function openSetup(): void {
@@ -335,6 +387,7 @@ export function createGame(ctx: GameContext): GameInstance {
     ctx.clearState();
     game = new FourDropGame();
     started = false;
+    earlier = null;
     viewPly = 0;
     render();
 
@@ -348,10 +401,13 @@ export function createGame(ctx: GameContext): GameInstance {
         { id: 'random', label: 'Random', iconHtml: discHtml(YELLOW) + discHtml(PURPLE) },
       ],
       side,
+      matchLength: lastMatchLength,
       audio: ctx.audio,
       onLevel: (n) => ctx.onScoreUpdate(n),
-      onStart: (n, s) => {
+      onStart: (n, s, length) => {
         level = n;
+        lastMatchLength = length;
+        earlier = length === 3 ? [] : null;
         side = s as Side;
         startGame();
       },
@@ -371,19 +427,24 @@ export function createGame(ctx: GameContext): GameInstance {
   function requestNewGame(): void {
     if (closeSetup || (closePrompt && !game.outcome)) return;
     const playerHasMoved = game.history.length > (color === YELLOW ? 0 : 1);
-    if (game.outcome || !playerHasMoved) {
+    const isMatchOn = isBetweenGames() || (!game.outcome && !!earlier?.length);
+    if (!isMatchOn && (game.outcome || !playerHasMoved)) {
       openSetup();
       return;
     }
     pressId = null;
+    holdResult();
+    pendingResult = null;
+    dismissPrompt();
     closePrompt = openConfirm(root, {
       title: 'Start a new game?',
-      message: 'The game you are playing now will be lost.',
+      message: `The ${earlier ? 'match' : 'game'} you are playing now will be lost.`,
       cancelLabel: 'Keep Playing',
       confirmLabel: 'New Game',
       onCancel: () => {
         closePrompt = null;
         ctx.audio.playClick();
+        if (isBetweenGames()) openResult(false);
       },
       onConfirm: () => {
         closePrompt = null;
@@ -457,12 +518,14 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   const saved = restoreGame(ctx.loadState<unknown>(null));
   if (saved) {
-    ({ game, level, color } = saved);
+    ({ game, level, color, earlier } = saved);
+    lastMatchLength = earlier ? 3 : 1;
     side = color === YELLOW ? 'yellow' : 'purple';
     started = true;
     viewPly = game.history.length;
     ctx.onScoreUpdate(level);
     render();
+    if (isBetweenGames()) openResult(false);
     think();
   } else {
     openSetup();

@@ -32,14 +32,9 @@ import {
   sampleGhostPosition,
   stepPlayer,
   type GhostRecorder,
-  type GhostSample,
   type PlayerState,
 } from './physics';
-
-interface SavedGravityFlipState {
-  pbTime: number | null;
-  ghost: GhostSample[];
-}
+import { parseSavedState, recordClear, roundTime } from './progress';
 
 interface ViewportTransform {
   scale: number;
@@ -67,31 +62,8 @@ const SAFE_BOTTOM_PX = 22;
 const SAFE_SIDE_PX = 18;
 const MAX_TRAIL_POINTS = 14;
 const RESULT_HOLD = 1;
-
-function parseSavedState(raw: SavedGravityFlipState | null | undefined): SavedGravityFlipState {
-  if (!raw || typeof raw !== 'object') {
-    return { pbTime: null, ghost: [] };
-  }
-  const pbTime =
-    typeof raw.pbTime === 'number' && Number.isFinite(raw.pbTime) && raw.pbTime > 0
-      ? raw.pbTime
-      : null;
-  const ghost: GhostSample[] = [];
-  if (Array.isArray(raw.ghost)) {
-    for (const item of raw.ghost) {
-      if (
-        Array.isArray(item) &&
-        item.length === 3 &&
-        typeof item[0] === 'number' &&
-        typeof item[1] === 'number' &&
-        typeof item[2] === 'number'
-      ) {
-        ghost.push([Math.round(item[0]), Math.round(item[1]), Math.round(item[2])]);
-      }
-    }
-  }
-  return { pbTime, ghost };
-}
+/** Shorter in practice, where the player wants to retry at once */
+const PRACTICE_RESULT_HOLD = 0.5;
 
 function drawRoundedRect(
   c: CanvasRenderingContext2D,
@@ -127,11 +99,11 @@ export function createGame(ctx: GameContext): GameInstance {
   let resultHold = 0;
 
   // Persistent PB & ghost
-  let saved = parseSavedState(
-    ctx.loadState<SavedGravityFlipState>({ pbTime: null, ghost: [] })
-  );
+  let saved = parseSavedState(ctx.loadState<unknown>(null));
 
   // Run state
+  /** One chamber on its own: runTime then times that chamber only */
+  let practice = false;
   let chamberIdx = 0;
   let chamber: ChamberDef = CHAMBERS[0];
   let player: PlayerState = createPlayer(
@@ -208,7 +180,24 @@ export function createGame(ctx: GameContext): GameInstance {
   hudPb.className = 'gf-hud-pb';
 
   hudPill.append(hudGroup, sep1, stepsWrap, sep2, hudDeaths, hudPb);
-  hudBar.appendChild(hudPill);
+
+  const practiceBtn = document.createElement('button');
+  practiceBtn.type = 'button';
+  practiceBtn.className = 'gf-practice-btn';
+  practiceBtn.title = isTouch() ? 'Choose a chamber' : 'Choose a chamber (L)';
+  practiceBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  practiceBtn.addEventListener('keydown', (e) => {
+    // Reached with Tab: the key presses the button instead of flipping gravity
+    if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();
+  });
+  practiceBtn.addEventListener('click', () => {
+    practiceBtn.blur();
+    if (shellPaused || chooser || closeConfirm || phase !== 'playing') return;
+    ctx.audio.playClick();
+    openChooser();
+  });
+
+  hudBar.append(hudPill, practiceBtn);
   ctx.container.appendChild(hudBar);
 
   const hintEl = document.createElement('div');
@@ -240,7 +229,7 @@ export function createGame(ctx: GameContext): GameInstance {
     btn.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      if (!shellPaused && !closeConfirm && phase === 'playing') keysDown.add(code);
+      if (!shellPaused && !closeConfirm && !chooser && phase === 'playing') keysDown.add(code);
     });
     btn.addEventListener('pointerup', release);
     btn.addEventListener('pointercancel', release);
@@ -288,12 +277,15 @@ export function createGame(ctx: GameContext): GameInstance {
     hudName.textContent = chamber.name;
     hudDeaths.textContent = deaths === 1 ? '1 slip' : `${deaths} slips`;
 
-    if (saved.pbTime !== null) {
-      hudPb.hidden = false;
-      hudPb.textContent = `PB ${saved.pbTime.toFixed(1)}s`;
-    } else {
-      hudPb.hidden = true;
+    const best = practice ? saved.chamberBests[chamberIdx] : saved.pbTime;
+    hudPb.hidden = best === null;
+    if (best !== null) {
+      hudPb.textContent = practice ? `Best ${best.toFixed(2)}s` : `PB ${best.toFixed(1)}s`;
     }
+
+    practiceBtn.textContent = practice ? 'Chambers' : 'Practice';
+    stepsWrap.hidden = practice;
+    sep1.hidden = practice;
 
     for (let i = 0; i < stepEls.length; i++) {
       const el = stepEls[i];
@@ -305,7 +297,12 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function reportScore(): void {
-    ctx.onScoreUpdate(runTime, `Chamber ${chamberIdx + 1}/${CHAMBERS.length}`);
+    ctx.onScoreUpdate(
+      runTime,
+      practice
+        ? `Practice · Chamber ${chamberIdx + 1}`
+        : `Chamber ${chamberIdx + 1}/${CHAMBERS.length}`
+    );
   }
 
   // =========================================================================
@@ -348,7 +345,87 @@ export function createGame(ctx: GameContext): GameInstance {
     });
   }
 
-  let playAgainBtn: HTMLButtonElement | null = null;
+  function makeButton(label: string, primary: boolean, action: () => void): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = primary ? 'arcade-btn arcade-btn-primary' : 'arcade-btn';
+    btn.textContent = label;
+    btn.addEventListener('click', () => {
+      btn.blur();
+      ctx.audio.playClick();
+      action();
+    });
+    return btn;
+  }
+
+  let resultBtns: HTMLButtonElement[] = [];
+
+  function showResultButtons(hold: number, buttons: HTMLButtonElement[]): void {
+    const actions = document.createElement('div');
+    actions.className = 'arcade-modal-actions';
+    actions.append(...buttons);
+    finishModal.appendChild(actions);
+    resultHold = hold;
+    resultBtns = buttons;
+    for (const btn of buttons) btn.disabled = true;
+  }
+
+  function showPracticeResult(time: number, previousBest: number | null): void {
+    phase = 'finished';
+    finishOverlay.hidden = false;
+    finishModal.innerHTML = '';
+
+    const isNewBest = previousBest === null || time < previousBest;
+    if (isNewBest) {
+      const badge = document.createElement('span');
+      badge.className = 'arcade-badge-best';
+      badge.textContent = 'New Chamber Best';
+      finishModal.appendChild(badge);
+    }
+
+    const title = document.createElement('h2');
+    title.textContent = `Chamber ${chamberIdx + 1} Cleared`;
+    const sub = document.createElement('p');
+    sub.className = 'gf-modal-sub';
+    sub.textContent = chamber.name;
+    if (previousBest !== null) {
+      const diff = Math.abs(time - previousBest).toFixed(2);
+      sub.textContent += isNewBest
+        ? ` · ${diff}s faster than before`
+        : time > previousBest
+          ? ` · ${diff}s slower than your best`
+          : ' · Same as your best';
+    }
+
+    const stats = document.createElement('div');
+    stats.className = 'gf-modal-stats';
+    stats.innerHTML = `
+      <div class="gf-stat-card">
+        <span class="gf-stat-label">Time</span>
+        <span class="gf-stat-value is-accent">${time.toFixed(2)}s</span>
+      </div>
+      <div class="gf-stat-card">
+        <span class="gf-stat-label">Best</span>
+        <span class="gf-stat-value">${Math.min(time, previousBest ?? time).toFixed(2)}s</span>
+      </div>
+      <div class="gf-stat-card">
+        <span class="gf-stat-label">Slips</span>
+        <span class="gf-stat-value">${deaths}</span>
+      </div>
+    `;
+    finishModal.append(title, sub, stats);
+
+    const buttons = [
+      makeButton(isTouch() ? 'Again' : 'Again (Space)', true, () => startPractice(chamberIdx)),
+    ];
+    if (chamberIdx + 1 < CHAMBERS.length) {
+      buttons.push(makeButton('Next Chamber', false, () => startPractice(chamberIdx + 1)));
+    }
+    // The chooser also offers a full run
+    buttons.push(makeButton('Choose Chamber', false, openChooser));
+    showResultButtons(PRACTICE_RESULT_HOLD, buttons);
+    syncHud();
+  }
 
   function showFinishScorecard(totalTimeSec: number, isNewBest: boolean): void {
     phase = 'finished';
@@ -394,22 +471,10 @@ export function createGame(ctx: GameContext): GameInstance {
     `;
     finishModal.appendChild(stats);
 
-    const actions = document.createElement('div');
-    actions.className = 'arcade-modal-actions';
-
-    playAgainBtn = document.createElement('button');
-    playAgainBtn.type = 'button';
-    playAgainBtn.disabled = true;
-    resultHold = RESULT_HOLD;
-    playAgainBtn.className = 'arcade-btn arcade-btn-primary';
-    playAgainBtn.textContent = isTouch() ? 'Play Again' : 'Play Again (Space)';
-    playAgainBtn.addEventListener('click', () => {
-      ctx.audio.playClick();
-      resetFullRun();
-    });
-
-    actions.appendChild(playAgainBtn);
-    finishModal.appendChild(actions);
+    showResultButtons(RESULT_HOLD, [
+      makeButton(isTouch() ? 'Play Again' : 'Play Again (Space)', true, resetFullRun),
+      makeButton('Practice', false, openChooser),
+    ]);
     syncHud();
   }
 
@@ -418,12 +483,10 @@ export function createGame(ctx: GameContext): GameInstance {
     // STRICTLY submit score only on Chamber 12 completion
     const isNewBest = ctx.submitScore(finalTime);
     if (isNewBest || saved.pbTime === null || finalTime < saved.pbTime) {
-      saved = {
-        pbTime: finalTime,
-        ghost: recorder.samples.slice(),
-      };
-      ctx.saveState<SavedGravityFlipState>(saved);
+      saved = { ...saved, pbTime: finalTime, ghost: recorder.samples.slice() };
+      ctx.saveState(saved);
     }
+    ctx.showBest(ctx.getBest());
 
     ctx.onScoreUpdate(finalTime, '12/12 Cleared');
     ctx.audio.playWin();
@@ -446,9 +509,16 @@ export function createGame(ctx: GameContext): GameInstance {
   /** Closes the open restart prompt; the run and its timer are frozen while this is set */
   let closeConfirm: (() => void) | null = null;
 
+  const runAtStake = (): boolean => !practice && phase === 'playing' && chamberIdx > 0;
+
   function requestRestart(): void {
     if (closeConfirm) return;
-    if (chamberIdx === 0 || phase === 'finished') {
+    closeChooser();
+    if (practice) {
+      startPractice(chamberIdx);
+      return;
+    }
+    if (!runAtStake()) {
       resetFullRun();
       return;
     }
@@ -472,6 +542,18 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function resetFullRun(): void {
+    if (practice) ctx.showBest(ctx.getBest());
+    practice = false;
+    startAt(0);
+  }
+
+  function startPractice(idx: number): void {
+    practice = true;
+    startAt(idx);
+    ctx.showBest(saved.chamberBests[idx]);
+  }
+
+  function startAt(idx: number): void {
     phase = 'playing';
     finishOverlay.hidden = true;
     runStarted = false;
@@ -483,10 +565,122 @@ export function createGame(ctx: GameContext): GameInstance {
     keysDown.clear();
     fx.clear();
     recorder = createGhostRecorder();
-    saved = parseSavedState(
-      ctx.loadState<SavedGravityFlipState>({ pbTime: null, ghost: [] })
+    saved = parseSavedState(ctx.loadState<unknown>(null));
+    loadChamber(idx);
+  }
+
+  // =========================================================================
+  // Chamber Chooser (the game is frozen while it is open)
+  // =========================================================================
+
+  let chooser: HTMLElement | null = null;
+
+  function closeChooser(): void {
+    if (!chooser) return;
+    chooser.remove();
+    chooser = null;
+    finishOverlay.hidden = phase !== 'finished';
+  }
+
+  function openChooser(): void {
+    keysDown.clear();
+    pendingFlipPress = false;
+    finishOverlay.hidden = true;
+
+    chooser = document.createElement('div');
+    chooser.className = 'arcade-overlay';
+    chooser.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+    const title = document.createElement('h2');
+    title.textContent = 'Practise a Chamber';
+    const sub = document.createElement('p');
+    sub.className = 'gf-modal-sub';
+    sub.textContent = 'Reach a chamber to unlock it. Best times come from runs and practice.';
+
+    const grid = document.createElement('div');
+    grid.className = 'gf-chooser-grid';
+    CHAMBERS.forEach((def, i) => {
+      const locked = i >= saved.reached;
+      const best = saved.chamberBests[i];
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'gf-chooser-cell';
+      cell.classList.toggle('is-current', i === chamberIdx);
+      cell.disabled = locked;
+      cell.setAttribute(
+        'aria-label',
+        `Chamber ${def.id}, ${def.name}, ${locked ? 'locked' : best === null ? 'no time yet' : `best ${best.toFixed(2)}s`}`
+      );
+      for (const [part, text] of [
+        ['num', String(def.id)],
+        ['name', def.name],
+        ['time', locked ? 'Locked' : best === null ? '–' : `${best.toFixed(2)}s`],
+      ]) {
+        const el = document.createElement('span');
+        el.className = `gf-chooser-${part}`;
+        el.textContent = text;
+        cell.appendChild(el);
+      }
+      cell.addEventListener('click', () => {
+        ctx.audio.playClick();
+        choosePractice(i);
+      });
+      grid.appendChild(cell);
+    });
+
+    const actions = document.createElement('div');
+    actions.className = 'arcade-modal-actions';
+    if (practice) {
+      actions.appendChild(
+        makeButton('Play a Run', true, () => {
+          closeChooser();
+          resetFullRun();
+        })
+      );
+    }
+    actions.appendChild(makeButton('Close', false, closeChooser));
+
+    const modal = document.createElement('div');
+    modal.className = 'arcade-modal gf-chooser';
+    modal.append(title, sub, grid, actions);
+    chooser.appendChild(modal);
+    ctx.container.appendChild(chooser);
+    (grid.children[chamberIdx] as HTMLElement).focus({ preventScroll: true });
+  }
+
+  /** Arrow keys move through the grid; the shell lets Space and Enter press the focused button */
+  function moveChooserFocus(code: string): void {
+    const cells = Array.from(
+      chooser?.querySelectorAll<HTMLButtonElement>('.gf-chooser-cell') ?? []
     );
-    loadChamber(0);
+    const cols = cells.filter((cell) => cell.offsetTop === cells[0].offsetTop).length;
+    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[code];
+    if (delta === undefined) return;
+    const from = cells.indexOf(document.activeElement as HTMLButtonElement);
+    cells[from < 0 ? 0 : from + delta]?.focus();
+  }
+
+  function choosePractice(idx: number): void {
+    closeChooser();
+    if (!runAtStake()) {
+      startPractice(idx);
+      return;
+    }
+    closeConfirm = openConfirm(ctx.container, {
+      title: 'Leave the run?',
+      message: `Practice ends this run (chamber ${chamberIdx + 1} of ${CHAMBERS.length}, ${runTime.toFixed(1)}s).`,
+      cancelLabel: 'Keep Playing',
+      confirmLabel: 'Start Practice',
+      onCancel: () => {
+        closeConfirm = null;
+        ctx.audio.playClick();
+      },
+      onConfirm: () => {
+        closeConfirm = null;
+        ctx.audio.playClick();
+        startPractice(idx);
+      },
+    });
   }
 
   // =========================================================================
@@ -504,12 +698,26 @@ export function createGame(ctx: GameContext): GameInstance {
   function onKeyDown(e: KeyboardEvent): void {
     if (destroyed || shellPaused || closeConfirm) return;
 
+    if (chooser) {
+      if (e.code === 'KeyL' && !e.repeat) closeChooser();
+      else moveChooserFocus(e.code);
+      return;
+    }
+
+    if (e.code === 'KeyL' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (phase === 'finished' && resultHold > 0) return;
+      ctx.audio.playClick();
+      openChooser();
+      return;
+    }
+
     if (phase === 'finished') {
       if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
         e.preventDefault();
         if (resultHold > 0) return;
         ctx.audio.playClick();
-        resetFullRun();
+        if (practice) startPractice(chamberIdx);
+        else resetFullRun();
       }
       return;
     }
@@ -547,7 +755,7 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function onCanvasPointerDown(e: PointerEvent): void {
-    if (destroyed || shellPaused || closeConfirm || phase !== 'playing') return;
+    if (destroyed || shellPaused || closeConfirm || chooser || phase !== 'playing') return;
     if (e.button !== 0) return;
     pendingFlipPress = true;
   }
@@ -597,7 +805,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     if (phase === 'finished' && resultHold > 0) {
       resultHold -= dt;
-      if (resultHold <= 0 && playAgainBtn) playAgainBtn.disabled = false;
+      if (resultHold <= 0) for (const btn of resultBtns) btn.disabled = false;
     }
 
     if (phase !== 'playing' || simDt <= 0) {
@@ -746,7 +954,12 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     if (step.reachedExit) {
-      if (chamberIdx + 1 < CHAMBERS.length) {
+      const time = roundTime(chamberTime);
+      const previousBest = saved.chamberBests[chamberIdx];
+      saved = recordClear(saved, chamberIdx, time).saved;
+      ctx.saveState(saved);
+
+      if (practice || chamberIdx + 1 < CHAMBERS.length) {
         ctx.audio.playLevelUp();
         fx.burst(chamber.exit.x, chamber.exit.y, theme.success, 18, {
           speedMin: 70,
@@ -761,7 +974,13 @@ export function createGame(ctx: GameContext): GameInstance {
           life: 0.34,
           lineWidth: 2.5,
         });
-        loadChamber(chamberIdx + 1);
+        if (practice) {
+          ctx.onScoreUpdate(time, `Practice · Chamber ${chamberIdx + 1}`);
+          ctx.showBest(saved.chamberBests[chamberIdx]);
+          showPracticeResult(time, previousBest);
+        } else {
+          loadChamber(chamberIdx + 1);
+        }
       } else {
         completeRun();
       }
@@ -1178,7 +1397,7 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function renderGhost(c: CanvasRenderingContext2D): void {
-    if (saved.ghost.length === 0 || !runStarted) return;
+    if (practice || saved.ghost.length === 0 || !runStarted) return;
     const pos = sampleGhostPosition(saved.ghost, runTime, chamberIdx);
     if (!pos) return;
 
@@ -1342,7 +1561,7 @@ export function createGame(ctx: GameContext): GameInstance {
   loadChamber(0);
 
   const loop = createGameLoop((dt) => {
-    if (destroyed || shellPaused || closeConfirm) return;
+    if (destroyed || shellPaused || closeConfirm || chooser) return;
     update(dt);
     render();
   });
@@ -1371,8 +1590,12 @@ export function createGame(ctx: GameContext): GameInstance {
       }
       render();
     },
-    losesRun: (action) => action === 'leave' && phase !== 'finished' && chamberIdx > 0,
+    losesRun: (action) => action === 'leave' && runAtStake(),
     onEscape() {
+      if (chooser) {
+        closeChooser();
+        return true;
+      }
       if (!closeConfirm) return false;
       closeConfirm();
       closeConfirm = null;
@@ -1400,6 +1623,7 @@ export function createGame(ctx: GameContext): GameInstance {
       touchPad.remove();
       finishOverlay.remove();
       closeConfirm?.();
+      chooser?.remove();
       surface.destroy();
     },
   };

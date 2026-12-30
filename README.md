@@ -31,9 +31,9 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 ### Physics
 | Game | Description |
 | --- | --- |
-| **Vector Putt** | 9-hole geometric mini-golf with angled walls, diamond bumpers, sand traps, boost pads, and warp portals. |
+| **Vector Putt** | 9-hole geometric mini-golf with angled walls, diamond bumpers, sand traps, boost pads, and warp portals; includes single-hole practice. |
 | **Geo Merge** | Lazy-loaded `matter-js` polygon merge sandbox from Dot to Star with chain multipliers and Tier-8 Supernova. |
-| **Gravity Flip** | 12-chamber precision gravity-inversion time-trial with coyote time, flip orbs, and a 10 Hz PB ghost replay. |
+| **Gravity Flip** | 12-chamber precision gravity-inversion time-trial with coyote time, flip orbs, and a 10 Hz PB ghost replay; includes chamber practice. |
 
 ### Puzzle
 | Game | Description |
@@ -52,14 +52,14 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 ### Board
 | Game | Description |
 | --- | --- |
-| **Chess** | Classic chess against a built-in computer player with 5 levels, full rules, a move list, and step-back review. |
-| **Reversi** | Trap-and-flip disc battle on an 8×8 board against 5 computer levels, with move list and review. |
-| **Four Drop** | Quick four-in-a-row disc dropper on a 7×6 board against 5 computer levels, with move list and review. |
+| **Chess** | Classic chess against a built-in computer player with 5 levels, full rules, a move list, and step-back review; includes take back, resign and a record per level. |
+| **Reversi** | Trap-and-flip disc battle on an 8×8 board against 5 computer levels, with move list and review; includes a flip preview and best of three. |
+| **Four Drop** | Quick four-in-a-row disc dropper on a 7×6 board against 5 computer levels, with move list and review; includes best of three. |
 
 ### Quiz
 | Game | Description |
 | --- | --- |
-| **Flag Guess** | Name the flags of 195 countries, or find the flag for a name; three lives, harder flags and trickier choices as you go. Flag images from [flag-icons](https://github.com/lipis/flag-icons) (MIT). |
+| **Flag Guess** | Name the flags of 195 countries, or find the flag for a name; three lives, harder flags and trickier choices as you go. Flag images from [flag-icons](https://github.com/lipis/flag-icons) (MIT); includes a practice mode for missed flags. |
 
 ### Idle
 | Game | Description |
