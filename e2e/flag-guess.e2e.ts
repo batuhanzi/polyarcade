@@ -2,9 +2,15 @@ import { expect, test, type Page } from '@playwright/test';
 import { openGame, pauseOverlay, unlock } from './helpers';
 
 const TITLE = 'Flag Guess';
+interface Round {
+  index: number;
+  question: { answer: string; choices: string[] };
+}
 interface Saved {
   best: { classic: number; reverse: number };
-  run: { index: number; score: number; lives: number; question: { answer: string; choices: string[] } } | null;
+  run: (Round & { score: number; lives: number }) | null;
+  practice: Round | null;
+  missed: { code: string; mode: string; right: number }[];
 }
 const saved = (page: Page): Promise<Saved> =>
   page.evaluate(() => JSON.parse(localStorage.getItem('polyarcade:v1:state:flag-guess')!).data);
@@ -18,7 +24,8 @@ async function start(page: Page, mode: 'Classic' | 'Reverse'): Promise<void> {
 
 /** Picks the right or a wrong choice for the question on screen. */
 async function choose(page: Page, right: boolean): Promise<void> {
-  const { answer, choices } = (await saved(page)).run!.question;
+  const { run, practice } = await saved(page);
+  const { answer, choices } = (run ?? practice)!.question;
   const code = right ? answer : choices.find((c) => c !== answer)!;
   await page.locator(`.fg-choice[data-code="${code}"]`).click();
 }
@@ -193,7 +200,7 @@ for (const [width, height] of [[360, 640], [740, 360], [1280, 720]]) {
       await page.setViewportSize({ width, height });
       await openGame(page, TITLE);
       const modes = page.locator('.fg-mode-btn');
-      for (let i = 0; i < 2; i++) await expect(modes.nth(i)).toBeInViewport({ ratio: 1 });
+      for (let i = 0; i < 3; i++) await expect(modes.nth(i)).toBeInViewport({ ratio: 1 });
       await page.getByRole('button', { name: new RegExp(mode) }).click();
       await choose(page, false);
       const stage = (await page.locator('.stage-container').boundingBox())!;
@@ -211,3 +218,122 @@ for (const [width, height] of [[360, 640], [740, 360], [1280, 720]]) {
     });
   }
 }
+
+/** Opens the game with these flags waiting for practice. */
+async function openWithMissed(page: Page, codes: string[], right = 0): Promise<void> {
+  await page.addInitScript(
+    ([list, n]) => {
+      const key = 'polyarcade:v1:state:flag-guess';
+      const missed = (list as string[]).map((code) => ({ code, mode: 'classic', right: n }));
+      // Without the newer fields that an old save lacks
+      const data = { v: 1, best: { classic: 5, reverse: 0 }, run: null, missed };
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: 1, data }));
+    },
+    [codes, right] as const
+  );
+  await openGame(page, TITLE);
+}
+const practiceBtn = (page: Page) => page.getByRole('button', { name: /^Practice/ });
+const LONG_NAMES = ['st', 'cf', 'vc', 'ag', 'cd', 'pg', 'td', 'ro', 'ba', 'tt', 'ae', 'kn'];
+
+for (const [width, height] of [[360, 640], [740, 360], [1280, 720]]) {
+  test(`Flag Guess: missed flags lead to practice at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openGame(page, TITLE);
+    await expect(practiceBtn(page)).toBeDisabled();
+    await expect(practiceBtn(page)).toContainText('No missed flags yet');
+    await page.getByRole('button', { name: /Classic/ }).click();
+    for (let i = 0; i < 3; i++) {
+      await choose(page, false);
+      await next(page).click();
+    }
+    const rows = page.locator('.fg-missed li');
+    await expect(rows).toHaveCount(3);
+    for (const row of await rows.all()) {
+      await expect(row).toBeInViewport({ ratio: 1 });
+      await expect(row).toContainText('You picked');
+    }
+    for (const btn of await page.locator('.fg-overlay button').all()) await expect(btn).toBeInViewport({ ratio: 1 });
+
+    await page.getByRole('button', { name: 'Practise Missed Flags' }).click();
+    await expect(page.locator('.fg-lives')).toHaveText('1 of 3');
+    await expect(page.locator('.stage-best-pill .stage-hud-value')).toHaveText('—');
+    await choose(page, true);
+    await expect(page.locator('.fg-lives')).toHaveText('2 of 3');
+    await choose(page, false);
+    await next(page).click();
+    await choose(page, true);
+    await next(page).click();
+    await expect(page.locator('.fg-overlay')).toContainText('You knew 2 of 3 flags. 3 flags still on your list.');
+    await expect(page.locator('.fg-group li')).toHaveCount(3);
+    const { best, practice, missed } = await saved(page);
+    expect(best).toEqual({ classic: 0, reverse: 0 });
+    expect(practice).toBeNull();
+    expect(missed.map((m) => m.right).sort()).toEqual([0, 1, 1]);
+    expect(await page.evaluate(() => localStorage.getItem('polyarcade:v1:best:flag-guess'))).toBeNull();
+    await page.getByRole('button', { name: 'Change Mode' }).click();
+    await expect(practiceBtn(page)).toContainText('3 flags waiting');
+  });
+
+  test(`Flag Guess: a full practice summary can be read at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openWithMissed(page, LONG_NAMES);
+    await practiceBtn(page).click();
+    for (let i = 0; i < LONG_NAMES.length; i++) {
+      await choose(page, i % 2 === 0);
+      if (i % 2) await next(page).click();
+      else await expect.poll(async () => (await saved(page)).practice!.index).toBe(i + 1);
+    }
+    await expect(page.locator('.fg-group li')).toHaveCount(12);
+    const again = page.getByRole('button', { name: 'Practise Again' });
+    await again.scrollIntoViewIfNeeded();
+    await expect(again).toBeInViewport({ ratio: 1 });
+    const modal = page.locator('.fg-overlay .arcade-modal');
+    expect(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
+}
+
+test('Flag Guess: a flag answered right a second time is learnt, with the keyboard', async ({ page }) => {
+  await openWithMissed(page, ['fr'], 1);
+  await practiceBtn(page).click();
+  const { answer, choices } = (await saved(page)).practice!.question;
+  await expect(page.locator('.fg-name')).toHaveText('France'); // the other way round this time
+  await page.keyboard.press(String(choices.indexOf(answer) + 1));
+  await expect(status(page)).toHaveText('Yes, France! Learnt.');
+  await page.keyboard.press(' ');
+  await expect(page.getByRole('heading', { name: 'No missed flags left!' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Practise Again' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Change Mode' }).click();
+  await expect(practiceBtn(page)).toBeDisabled();
+  await expect(page.locator('.stage-best-pill .stage-hud-value')).toHaveText('5');
+});
+
+test('Flag Guess: practice survives a lock, a reload and R', async ({ page }) => {
+  await openWithMissed(page, ['fr', 'td', 'jp']);
+  await practiceBtn(page).click();
+  await choose(page, true);
+  await page.keyboard.press('Alt+c');
+  await page.waitForTimeout(1300);
+  expect((await saved(page)).practice!.index).toBe(0);
+  await unlock(page);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await saved(page)).practice!.index).toBe(1);
+
+  const before = await saved(page);
+  await page.reload();
+  await unlock(page);
+  await page.getByRole('button', { name: `Play ${TITLE}`, exact: true }).click();
+  await expect(page.locator('.fg-lives')).toHaveText('2 of 3');
+  expect(await saved(page)).toEqual(before);
+
+  const prompt = page.getByRole('heading', { name: 'End this practice?' });
+  await page.keyboard.press('r');
+  await page.keyboard.press('r');
+  await expect(prompt).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(prompt).toBeHidden();
+  await page.locator('[data-act="new"]').click();
+  await page.locator('.fg-root .arcade-modal').getByRole('button', { name: 'New Game' }).click();
+  await expect(practiceBtn(page)).toContainText('3 flags waiting');
+  expect((await saved(page)).missed).toEqual(before.missed);
+});
