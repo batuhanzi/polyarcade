@@ -104,6 +104,7 @@ export const t = createText({
   'Nova Lattice': 'Nova Örgüsü',
   'Hex Monolith': 'Altıgen Taş',
   'West Sovereign': 'Batı Hükümdarı',
+  'AI': 'Rakip',
 });
 
 export type Text = Parameters<typeof t>[0];

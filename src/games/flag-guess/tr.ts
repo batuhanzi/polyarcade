@@ -59,6 +59,8 @@ export const t = createText({
     'Şimdiye kadarki cevapların saklanır. Kalan bayraklar listende durur.',
   'Keep Playing': 'Oynamaya Devam Et',
   'Loading the flag…': 'Bayrak yükleniyor…',
+  '{n} of {total}': '{n} / {total}',
+  'Flag {n} of {total}': 'Bayrak {n} / {total}',
 });
 
 export type Text = Parameters<typeof t>[0];

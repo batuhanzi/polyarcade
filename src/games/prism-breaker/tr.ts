@@ -43,6 +43,7 @@ export const t = createText({
   'WIDE PADDLE!': 'GENİŞ RAKET!',
   'PIERCING!': 'DELİCİ!',
   'LASER PULSE!': 'LAZER!',
+  'WAVE {n} CLEAR! +{bonus}': '{n}. DALGA BİTTİ! +{bonus}',
 });
 
 export type Text = Parameters<typeof t>[0];

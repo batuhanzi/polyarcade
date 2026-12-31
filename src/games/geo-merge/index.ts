@@ -198,7 +198,7 @@ export function createGame(ctx: GameContext): GameInstance {
   evoTitle.textContent = t('Evolution');
   const evoTag = document.createElement('span');
   evoTag.className = 'gm-card-tag';
-  evoTag.textContent = '8 Tiers';
+  evoTag.textContent = t('8 Tiers');
   evoHeader.append(evoTitle, evoTag);
 
   const evoList = document.createElement('div');
@@ -233,7 +233,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const evoFooter = document.createElement('div');
   evoFooter.className = 'gm-evo-footer';
-  evoFooter.textContent = '★ + ★ = Supernova +1,500';
+  evoFooter.textContent = t('★ + ★ = Supernova +{n}', { n: formatInteger(1500) });
 
   evoCard.append(evoHeader, evoList, evoFooter);
   sidebar.append(nextCard, evoCard);
@@ -286,7 +286,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const bestBadge = document.createElement('div');
   bestBadge.className = 'arcade-badge-best';
-  bestBadge.textContent = '★ NEW BEST!';
+  bestBadge.textContent = t('★ NEW BEST!');
   bestBadge.hidden = true;
 
   const heading = document.createElement('h2');

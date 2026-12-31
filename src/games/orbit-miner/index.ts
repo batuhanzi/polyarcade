@@ -553,7 +553,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const cost = getUpgradeCost(def.key, lv, state.sector);
       const canAfford = state.crystals >= cost;
 
-      refs.lvEl.textContent = def.key === 'drones' ? `×${lv}` : `Lv.${lv}`;
+      refs.lvEl.textContent = def.key === 'drones' ? `×${lv}` : t('Lv.{n}', { n: lv });
       refs.costEl.textContent = `${formatCompactNumber(cost)} ◈`;
       refs.effEl.textContent = def.formatEffect(state, metrics);
 

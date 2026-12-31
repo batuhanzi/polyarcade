@@ -51,7 +51,7 @@ export const t = createText({
   Erase: 'Sil',
   Pulses: 'Atım',
   'Place an Amplifier and wire Generator → Amplifier → Sink':
-    'Bir Yükseltici koy ve bağla: Üreteç → Yükseltici → Toplayıcı',
+    'Yükseltici koy ve bağla: Üreteç → Yükseltici → Toplayıcı',
   'Dismiss hint': 'İpucunu kapat',
   'Contract pulses can be spent, but do not count towards Prestige':
     'Sözleşme atımları harcanabilir ama Prestij için sayılmaz',
@@ -72,15 +72,15 @@ export const t = createText({
   '{n} wire': '{n} bağlantı',
   '{n} wires': '{n} bağlantı',
   '{name} selected · Click target to wire · Del to refund':
-    '{name} seçili · Bağlamak için hedefe tıkla · İade için Del',
-  '{name} selected · Del or right-click to refund': '{name} seçili · İade için Del ya da sağ tık',
-  'Click node (100% refund) or wire to remove': 'Kaldırmak için düğüme (tam iade) ya da bağlantıya tıkla',
+    'Bağlamak için hedefe tıkla · Del: iade',
+  '{name} selected · Del or right-click to refund': '{name} seçili · İade: Del ya da sağ tık',
+  'Click node (100% refund) or wire to remove': 'Kaldırmak için tıkla · Tam iade',
   'Drag from node to node to wire · Eraser refunds 100%':
     'Bağlamak için düğümden düğüme sürükle · Silgi tam iade verir',
   'Drag or click nodes to wire · Right-click refunds 100%':
-    'Bağlamak için düğümleri sürükle ya da tıkla · Sağ tık tam iade verir',
+    'Bağla: sürükle ya da tıkla · Sağ tık: iade',
   'Click dot to place {name} · Drag nodes to wire':
-    '{name} için bir noktaya tıkla · Bağlamak için düğümleri sürükle',
+    '{name} için bir noktaya tıkla',
   'Amp ×{n}': 'Yükselt. ×{n}',
   Free: 'Ücretsiz',
   'Reset for ×{n} mult': '×{n} için sıfırla',

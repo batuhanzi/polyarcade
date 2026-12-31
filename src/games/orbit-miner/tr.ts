@@ -67,6 +67,7 @@ export const t = createText({
   '{h}h {m}m': '{h} sa {m} dk',
   '{m}m {s}s': '{m} dk {s} sn',
   '{s}s': '{s} sn',
+  'Lv.{n}': 'Sv.{n}',
 });
 
 export type Text = Parameters<typeof t>[0];

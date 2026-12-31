@@ -158,7 +158,7 @@ function renderCardMarkup(
 
   const keyHtml = opts?.keyHint ? `<span class="gd-hand-key">${opts.keyHint}</span>` : '';
 
-  return `<div class="${classes.join(' ')}" title="${card.name} (N:${card.edges.N} E:${card.edges.E} S:${card.edges.S} W:${card.edges.W})">
+  return `<div class="${classes.join(' ')}" title="${t(card.name)} (↑${card.edges.N} →${card.edges.E} ↓${card.edges.S} ←${card.edges.W})">
     ${renderTierPips(card.tier)}
     ${renderEmblemSvg(card.emblem)}
     ${edgeHtml}
@@ -810,7 +810,7 @@ export function createGame(ctx: GameContext): GameInstance {
           <div class="gd-scoreboard" aria-label="${t('Match Scoreboard')}">
             <span class="gd-score-side gd-side-player">${t('You')} <span class="gd-score-num">${counts.player}</span></span>
             <span class="gd-score-sep">—</span>
-            <span class="gd-score-side gd-side-ai"><span class="gd-score-num">${counts.ai}</span> AI</span>
+            <span class="gd-score-side gd-side-ai"><span class="gd-score-num">${counts.ai}</span> ${t('AI')}</span>
           </div>
         </div>
         <div class="gd-top-right">

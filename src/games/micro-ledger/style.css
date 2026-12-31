@@ -1060,3 +1060,17 @@
     margin-bottom: 6px;
   }
 }
+
+/* Phones scroll, so long words get the room they need */
+@media (max-width: 640px), (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .ml-tech-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ml-tech-name,
+  .ml-tech-footer,
+  .ml-prestige-preview,
+  .ml-shop-header h2 {
+    white-space: normal;
+  }
+}

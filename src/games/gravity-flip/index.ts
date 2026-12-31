@@ -497,7 +497,7 @@ export function createGame(ctx: GameContext): GameInstance {
     }
     ctx.showBest(ctx.getBest());
 
-    ctx.onScoreUpdate(finalTime, '12/12 Cleared');
+    ctx.onScoreUpdate(finalTime, t('12/12 Cleared'));
     ctx.audio.playWin();
     fx.burst(chamber.exit.x, chamber.exit.y, theme.success, 26, {
       speedMin: 80,

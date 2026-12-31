@@ -1945,6 +1945,7 @@
 
   .ph-ranks-btn {
     padding: 6px 8px;
+    white-space: nowrap;
   }
 
   .ph-ranks-btn span {
@@ -1952,7 +1953,7 @@
   }
 
   .ph-ranks-btn span::after {
-    content: 'Ranks';
+    content: attr(data-short);
     font-size: 0.74rem;
   }
 
@@ -2099,5 +2100,18 @@
   .ph-shop-badges,
   .ph-shop-footer {
     display: none;
+  }
+}
+
+/* The description needs the full width of a narrow phone */
+@media (max-width: 480px) {
+  .ph-rank-row {
+    grid-template-columns: 1fr auto;
+    gap: 2px 10px;
+  }
+
+  .ph-rank-row-desc {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
 }

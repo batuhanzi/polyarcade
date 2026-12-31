@@ -1090,7 +1090,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const ranksBtn = document.createElement('button');
     ranksBtn.type = 'button';
     ranksBtn.className = 'ph-ranks-btn';
-    ranksBtn.innerHTML = `${ranksIconSvg()}<span>${t('Hand Ranks')}</span>`;
+    ranksBtn.innerHTML = `${ranksIconSvg()}<span data-short="${t('Ranks')}">${t('Hand Ranks')}</span>`;
     ranksBtn.title = t('View all 10 hand ranks & deck rules');
     ranksBtn.addEventListener('click', () => {
       ranksBtn.blur();

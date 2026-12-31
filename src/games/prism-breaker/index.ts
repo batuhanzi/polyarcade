@@ -455,7 +455,7 @@ export function createGame(ctx: GameContext): GameInstance {
           fx.floatText(
             state.arenaWidth / 2,
             state.arenaHeight * 0.42,
-            `WAVE ${ev.wave} CLEAR! +${ev.bonus}`,
+            t('WAVE {n} CLEAR! +{bonus}', { n: ev.wave, bonus: ev.bonus }),
             theme.success,
             { size: 18, life: 1.2, vy: -36, weight: '800' }
           );

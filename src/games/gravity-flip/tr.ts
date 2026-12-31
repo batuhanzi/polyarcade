@@ -86,6 +86,7 @@ export const t = createText({
     'Antrenman bu turu bitirir (oda {n} / {total}, {time} sn).',
   'Start Practice': 'Antrenmana Başla',
   CHECKPOINT: 'KAYIT NOKTASI',
+  '12/12 Cleared': '12/12 Bitti',
 });
 
 export type Text = Parameters<typeof t>[0];

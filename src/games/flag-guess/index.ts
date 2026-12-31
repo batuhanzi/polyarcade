@@ -94,10 +94,10 @@ export function createGame(ctx: GameContext): GameInstance {
     layout.hidden = !run && !practice;
     if (practice) {
       const { learnt, once } = practiceResult(practice, save.missed);
-      const at = `${practice.index + 1} of ${practice.deck.length}`;
+      const at = { n: practice.index + 1, total: practice.deck.length };
       find('.fg-mode').textContent = t('Practice');
-      livesEl.setAttribute('aria-label', `Flag ${at}`);
-      livesEl.textContent = at;
+      livesEl.setAttribute('aria-label', t('Flag {n} of {total}', at));
+      livesEl.textContent = t('{n} of {total}', at);
       // Practice has no best
       ctx.showBest(null);
       ctx.onScoreUpdate(learnt.length + once.length);

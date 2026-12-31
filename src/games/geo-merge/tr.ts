@@ -30,6 +30,9 @@ export const t = createText({
   Heptagon: 'Yedigen',
   Octagon: 'Sekizgen',
   Star: 'Yıldız',
+  '8 Tiers': '8 Kademe',
+  '★ + ★ = Supernova +{n}': '★ + ★ = Süpernova +{n}',
+  '★ NEW BEST!': '★ YENİ REKOR!',
 });
 
 export type Text = Parameters<typeof t>[0];

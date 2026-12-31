@@ -9,7 +9,7 @@ export const t = createText({
   Shifter: 'Takasçı',
   'Swap in line': 'Hizada yer değiştir',
   Wave: 'Dalga',
-  Core: 'Çekirdek',
+  Core: 'Can',
   'Your Turn': 'Senin Turun',
   Undo: 'Geri Al',
   Space: 'Boşluk',
