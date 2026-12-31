@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 export async function unlock(page: Page): Promise<void> {
-  await page.keyboard.type('1337');
+  await page.keyboard.type('33');
   await page.keyboard.press('Enter');
   await page.locator('#arcade-layer:not(.is-stealth-locked)').waitFor();
 }

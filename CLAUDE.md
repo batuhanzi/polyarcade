@@ -51,7 +51,7 @@ Their `__tests__/pacing.test.ts` plays the economy and checks that the first res
 ## Cover invariants: do not break
 
 1. The tab title is always `CalcDesk — Online Calculator & Unit Tools`. No game or portal titles, no URL hashes. `#arcade-layer` has no children until the first unlock.
-2. Only a standalone `1337` then `=` / Enter unlocks. `1000 + 337 =` never does, including a repeated `=`. `1337` never reaches the history.
+2. Only a standalone `33` then `=` / Enter unlocks. `30 + 3 =` never does, including a repeated `=`. `33` never reaches the history.
 3. While locked, the capture-phase `keydown`/`keyup` handlers in `calculator.ts` stop every event from reaching games. Inputs and non-Standard tabs still type normally.
 4. Hide the locked arcade with `visibility: hidden` + `inert`, never `display: none`, which would collapse canvases to 1×1 through `ResizeObserver`.
 5. Tab hide, window blur, Alt+C and the calculator icon lock instantly: calculator reset, audio cut without changing the mute setting, game paused. Unlocking returns to the game's pause overlay.
