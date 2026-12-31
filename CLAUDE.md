@@ -21,7 +21,8 @@ Every push to `main` deploys to GitHub Pages (`deploy.yml`). Pull requests run `
 |---|---|
 | `src/main.ts` | Lock/unlock, in-memory routing, lazy arcade mount |
 | `src/ui/stage.ts` | Hosts a game: pause, restart, popovers, HUD, resize |
-| `src/ui/portal.ts` | Game catalogue: Continue row, filters, favourites, and the place to return to after a game |
+| `src/ui/portal.ts` | Games page: search, full list with filters, and the place to return to after a game |
+| `src/ui/home.ts`, `src/core/news.ts` | Above the list: banner, rows and the What's New list; the news itself and its labels |
 | `src/ui/calculator.ts`, `calculator-engine.ts`, `calc-tools.ts` | CalcDesk UI and its pure logic |
 | `src/core/` | Types, game registry, storage, audio, theme, loop, fx, canvas |
 | `src/core/board/` | Shared by the Board games: layout and move list, New Game card, Web Worker runner |
@@ -88,4 +89,5 @@ The arcade is in English or Turkish (`src/core/i18n.ts`); the calculator cover i
 1. Create `src/games/<id>/` with `index.ts`, pure rules modules with tests, and a `style.css` using a unique class prefix.
 2. Register it in `src/core/registry.ts` and update the counts in `registry.test.ts`.
 3. Add a probe in `e2e/restart.e2e.ts` (a test fails until you do).
-4. Run all three checks, then try unlock → play → Alt+C → unlock → resume in both themes.
+4. Add a line for it at the top of `src/core/news.ts`. Do the same for every change players would notice; mark big ones `big` for the banner.
+5. Run all three checks, then try unlock → play → Alt+C → unlock → resume in both themes.

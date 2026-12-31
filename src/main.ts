@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { audio } from './core/audio';
 import { getLang } from './core/i18n';
+import { markNewsSeen } from './core/news';
 import { getGameById, localizeGame } from './core/registry';
 import { storage } from './core/storage';
 import './core/theme';
@@ -78,6 +79,7 @@ function renderRoute(): void {
   if (currentRoute.view === 'play') {
     const meta = getGameById(currentRoute.id);
     if (meta) {
+      markNewsSeen(meta.id);
       activeStageHandle = mountStage(arcadeLayer, localizeGame(meta), {
         onBack: () => navigate({ view: 'portal' }),
         onSelectGame: (gameId) => navigate({ view: 'play', id: gameId }),
