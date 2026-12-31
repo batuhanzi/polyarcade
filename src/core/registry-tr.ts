@@ -58,6 +58,23 @@ export const GAMES_TR: Readonly<Record<string, GameTexts>> = {
       PAUSE,
     ],
   },
+  'car-park': {
+    title: 'Otopark',
+    tagline: 'Sür, geri git ve işaretli yere park et: minibüs, römork, trafik ve buzla 60 otopark.',
+    controls: 'Gaz ve geri için ↑ ↓ / W S · Direksiyon için ← → / A D · El freni için Boşluk · Seviye listesi için L',
+    touchControls: 'Gaz ve geri için ▲ ya da ▼ basılı tut · Direksiyon için ◀ ya da ▶ basılı tut · İşaretli yerin içinde dur',
+    scoreLabel: 'Yıldız',
+    sessionLength: '1–2 dk',
+    controlHints: [
+      ['↑ ↓ / W S', 'Gaz, fren ve geri'],
+      ['← → / A D', 'Direksiyon'],
+      ['Boşluk', 'El freni: daha çabuk dur'],
+      ['L', 'Seviye listesi'],
+      ['Enter', 'Sonraki seviye ya da tekrar dene'],
+      ['R', 'Seviyeyi yeniden başlat'],
+      PAUSE,
+    ],
+  },
   'vector-putt': {
     tagline: 'Tamponlar, kum tuzakları ve ışınlanma kapılarıyla 9 delikli geometrik mini golf.',
     controls:

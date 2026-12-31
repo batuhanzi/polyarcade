@@ -1,6 +1,6 @@
 # PolyArcade / CalcDesk
 
-A 19-game browser arcade (7 genres; Quiz has one game, the others three) behind **CalcDesk**, a working calculator site. Vite, strict TypeScript, vanilla DOM / Canvas 2D, Vitest, Playwright. `matter-js` is the only runtime dependency and is used only by `geo-merge`.
+A 20-game browser arcade (7 genres; Arcade has four games, Quiz one, the others three) behind **CalcDesk**, a working calculator site. Vite, strict TypeScript, vanilla DOM / Canvas 2D, Vitest, Playwright. `matter-js` is the only runtime dependency and is used only by `geo-merge`.
 
 ## Commands
 
@@ -71,6 +71,7 @@ Their `__tests__/pacing.test.ts` plays the economy and checks that the first res
 - A game with one best score must be equally hard on every screen: use a fixed world and scale the drawing (`updateView` in Ricochet Dash and Orbit Swarm), never the canvas size, for speeds, counts or spawn distances.
 - Where a mouse gets a hover preview, the first touch tap previews and the second acts (Tile Tactics, Grid Duel).
 - Micro Ledger fits without scrolling on desktop.
+- Car Park must give the same result for the same keys: fixed steps, no chance. `solutions.ts` holds a hit-free drive for each of the 60 levels and a test replays them. After changing a level or the driving, find new drives with `__tests__/solve.ts` and update `targets.ts`.
 
 ## Languages
 
