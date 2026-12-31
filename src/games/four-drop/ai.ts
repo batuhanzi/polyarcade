@@ -1,8 +1,9 @@
 import { CELLS, COLS, FourDropGame } from './game';
+import type { Text } from './tr';
 
 export interface LevelDef {
-  name: string;
-  description: string;
+  name: Text;
+  description: Text;
   /** Moves looked ahead after its own; forced replies do not count */
   depth: number;
   timeMs: number;

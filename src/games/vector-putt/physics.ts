@@ -1,3 +1,5 @@
+import type { Text } from './tr';
+
 export interface Vec2 {
   x: number;
   y: number;
@@ -49,7 +51,7 @@ export interface PortalPair {
 
 export interface HoleDef {
   id: number;
-  name: string;
+  name: Text;
   par: number;
   /** One or more closed polygons defining the playable course & outer walls */
   outlines: readonly (readonly Vec2[])[];

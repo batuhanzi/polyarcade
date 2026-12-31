@@ -1,3 +1,6 @@
+import { formatFixed, formatInteger, getLang } from './i18n';
+import { GAMES_TR } from './registry-tr';
+import { t } from './texts';
 import type { GameGenre, GameMeta } from './types';
 
 export const CANONICAL_GENRES: readonly GameGenre[] = [
@@ -20,36 +23,33 @@ const COMPACT_RATE_TIERS: readonly [number, string][] = [
 ];
 
 export function formatCompactRate(value: number): string {
-  if (!Number.isFinite(value)) return '0/s';
+  if (!Number.isFinite(value)) return t('{n}/s', { n: 0 });
   const abs = Math.abs(value);
   const sign = value < 0 ? '-' : '';
   if (abs >= 1e21) {
-    return `${sign}${abs.toExponential(1).replace('+', '')}/s`;
+    return t('{n}/s', { n: `${sign}${abs.toExponential(1).replace('+', '')}` });
   }
   for (const [threshold, suffix] of COMPACT_RATE_TIERS) {
     if (abs >= threshold) {
-      return `${sign}${(abs / threshold).toFixed(1)}${suffix}/s`;
+      return t('{n}/s', { n: `${sign}${formatFixed(abs / threshold, 1)}${suffix}` });
     }
   }
-  return `${sign}${abs % 1 === 0 ? abs.toFixed(0) : abs.toFixed(1)}/s`;
-}
-
-function formatInteger(value: number): string {
-  return Math.round(value).toLocaleString('en-US');
+  return t('{n}/s', { n: `${sign}${formatFixed(abs, abs % 1 === 0 ? 0 : 1)}` });
 }
 
 /** Board games: the best score is the highest level beaten */
 function formatLevel(level: number): string {
-  return level > 0 ? `Level ${Math.round(level)}` : '—';
+  return level > 0 ? t('Level {n}', { n: Math.round(level) }) : '—';
 }
 
 const describeFlagBests = (state: unknown): string | null => {
   const best = (state as { best?: { classic?: unknown; reverse?: unknown } } | null)?.best;
   const classic = Number(best?.classic) || 0;
   const reverse = Number(best?.reverse) || 0;
-  if (classic && reverse) return `Classic\u00a0${classic} · Reverse\u00a0${reverse}`;
+  if (classic && reverse) return `${t('Classic')}\u00a0${classic} · ${t('Reverse')}\u00a0${reverse}`;
   const only = classic || reverse;
-  return only ? `${only} ${only === 1 ? 'flag' : 'flags'} (${classic ? 'Classic' : 'Reverse'})` : null;
+  const mode = t(classic ? 'Classic' : 'Reverse');
+  return only ? `${t(only === 1 ? '{n} flag' : '{n} flags', { n: only })} (${mode})` : null;
 };
 
 export const GAMES: readonly GameMeta[] = [
@@ -229,7 +229,7 @@ export const GAMES: readonly GameMeta[] = [
       'Hold ◀ or ▶ to run · Tap the chamber to flip gravity · Practice replays one chamber',
     scoreLabel: 'Time',
     lowerIsBetter: true,
-    formatScore: (s) => `${s.toFixed(1)}s`,
+    formatScore: (s) => t('{n}s', { n: formatFixed(s, 1) }),
     accentColor: '#22d3ee',
     sessionLength: '2–5 min',
     controlHints: [
@@ -264,7 +264,7 @@ export const GAMES: readonly GameMeta[] = [
     touchControls:
       'Tap a tile to turn it 90° · Light every target with a beam of its colour',
     scoreLabel: 'Cleared',
-    formatScore: (s) => (s > 0 ? `Lv. ${Math.round(s)}` : '0'),
+    formatScore: (s) => (s > 0 ? t('Lv. {n}', { n: Math.round(s) }) : '0'),
     accentColor: '#22d3ee',
     sessionLength: '2–5 min',
     controlHints: [
@@ -729,6 +729,13 @@ export const GAMES: readonly GameMeta[] = [
   },
 ];
 
+/** The game with its texts in the current language. `genre` stays the English key: show `t(genre)`. */
+export function localizeGame(meta: GameMeta): GameMeta {
+  const tr = getLang() === 'tr' ? GAMES_TR[meta.id] : undefined;
+  if (!tr) return meta;
+  return { ...meta, ...tr, controlHints: tr.controlHints.map(([keys, action]) => ({ keys, action })) };
+}
+
 export function getGameById(id: string): GameMeta | undefined {
   return GAMES.find((g) => g.id === id);
 }
@@ -742,15 +749,15 @@ export function formatBestWithUnit(meta: GameMeta, score: number | null): string
   if (score === null || !Number.isFinite(score)) return '—';
   if (meta.id === 'vector-putt') {
     const n = Math.round(score);
-    return `${n} ${n === 1 ? 'stroke' : 'strokes'}`;
+    return t(n === 1 ? '{n} stroke' : '{n} strokes', { n });
   }
   if (meta.id === 'flag-guess') {
     const n = Math.round(score);
-    return `${n} ${n === 1 ? 'flag' : 'flags'}`;
+    return t(n === 1 ? '{n} flag' : '{n} flags', { n });
   }
   if (meta.id === 'tile-tactics') {
     const n = Math.round(score);
-    return `${n} ${n === 1 ? 'wave' : 'waves'}`;
+    return t(n === 1 ? '{n} wave' : '{n} waves', { n });
   }
   return formatGameScore(meta, score);
 }

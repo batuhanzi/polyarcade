@@ -1,13 +1,13 @@
 import { openConfirm } from '../../core/confirm';
 import type { GameContext, GameInstance } from '../../core/types';
 import { COUNTRIES } from './countries';
+import { countryName } from './countries-tr';
 import {
   LIVES,
   MODES,
   addMissed,
   answer,
   answerPractice,
-  countryOf,
   isOver,
   nextPractice,
   nextQuestion,
@@ -19,6 +19,7 @@ import {
   type Round,
   type Run,
 } from './quiz';
+import { t, type Text } from './tr';
 import './style.css';
 
 const FLAG_URLS = import.meta.glob<string>('./flags/*.svg', {
@@ -31,7 +32,7 @@ const flagUrl = (code: string): string => FLAG_URLS[`./flags/${code}.svg`];
 /** A right answer moves on by itself after this long */
 const NEXT_DELAY_MS = 900;
 
-const MODE_TEXT: Record<Mode, { name: string; hint: string }> = {
+const MODE_TEXT: Record<Mode, { name: Text; hint: Text }> = {
   classic: { name: 'Classic', hint: 'See a flag, pick the country' },
   reverse: { name: 'Reverse', hint: 'See a country, pick the flag' },
 };
@@ -39,8 +40,8 @@ const LIFE_SVG =
   '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5 2.5 9.5v-4L5.5 3h2L10 5.5 12.5 3h2l3 2.5v4z"/></svg>';
 
 const askText = (mode: Mode): string =>
-  mode === 'classic' ? 'Which country is this?' : 'Which flag is it?';
-const count = (n: number): string => `${n} ${n === 1 ? 'flag' : 'flags'}`;
+  mode === 'classic' ? t('Which country is this?') : t('Which flag is it?');
+const count = (n: number): string => t(n === 1 ? '{n} flag' : '{n} flags', { n });
 
 export function createGame(ctx: GameContext): GameInstance {
   let destroyed = false;
@@ -63,13 +64,13 @@ export function createGame(ctx: GameContext): GameInstance {
       <div class="fg-top">
         <span class="fg-mode"></span>
         <span class="fg-lives" role="img"></span>
-        <button type="button" class="arcade-btn arcade-btn-sm" data-act="new">New Game</button>
+        <button type="button" class="arcade-btn arcade-btn-sm" data-act="new">${t('New Game')}</button>
       </div>
       <div class="fg-ask"></div>
-      <div class="fg-choices" role="group" aria-label="Choices"></div>
+      <div class="fg-choices" role="group" aria-label="${t('Choices')}"></div>
       <div class="fg-foot">
         <p class="fg-status" role="status"></p>
-        <button type="button" class="arcade-btn arcade-btn-primary" data-act="next">Next</button>
+        <button type="button" class="arcade-btn arcade-btn-primary" data-act="next">${t('Next')}</button>
       </div>
     </div>`;
   ctx.container.appendChild(root);
@@ -93,10 +94,10 @@ export function createGame(ctx: GameContext): GameInstance {
     layout.hidden = !run && !practice;
     if (practice) {
       const { learnt, once } = practiceResult(practice, save.missed);
-      const at = `${practice.index + 1} of ${practice.deck.length}`;
-      find('.fg-mode').textContent = 'Practice';
-      livesEl.setAttribute('aria-label', `Flag ${at}`);
-      livesEl.textContent = at;
+      const at = { n: practice.index + 1, total: practice.deck.length };
+      find('.fg-mode').textContent = t('Practice');
+      livesEl.setAttribute('aria-label', t('Flag {n} of {total}', at));
+      livesEl.textContent = t('{n} of {total}', at);
       // Practice has no best
       ctx.showBest(null);
       ctx.onScoreUpdate(learnt.length + once.length);
@@ -110,8 +111,8 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
     ctx.showBest(save.best[run.mode] || null);
-    find('.fg-mode').textContent = MODE_TEXT[run.mode].name;
-    livesEl.setAttribute('aria-label', `${run.lives} of ${LIVES} lives left`);
+    find('.fg-mode').textContent = t(MODE_TEXT[run.mode].name);
+    livesEl.setAttribute('aria-label', t('{n} of {total} lives left', { n: run.lives, total: LIVES }));
     livesEl.innerHTML = Array.from({ length: LIVES }, (_, i) =>
       i < run.lives ? LIFE_SVG : LIFE_SVG.replace('<svg', '<svg class="is-lost"')
     ).join('');
@@ -126,14 +127,14 @@ export function createGame(ctx: GameContext): GameInstance {
     layout.classList.toggle('is-reverse', mode === 'reverse');
     askEl.innerHTML =
       mode === 'classic'
-        ? flagImg(question.answer, 'Flag to name')
-        : `<h2 class="fg-name">${countryOf(question.answer).name}</h2>`;
+        ? flagImg(question.answer, t('Flag to name'))
+        : `<h2 class="fg-name">${countryName(question.answer)}</h2>`;
     choicesEl.innerHTML = question.choices
       .map((code, i) => {
         const body =
           mode === 'classic'
-            ? `<span class="fg-label">${countryOf(code).name}</span>`
-            : flagImg(code, `Flag ${i + 1}`);
+            ? `<span class="fg-label">${countryName(code)}</span>`
+            : flagImg(code, t('Flag {n}', { n: i + 1 }));
         return `<button type="button" class="fg-choice" data-code="${code}"><span class="fg-key" aria-hidden="true">${i + 1}</span>${body}</button>`;
       })
       .join('');
@@ -159,17 +160,18 @@ export function createGame(ctx: GameContext): GameInstance {
       // After a mistake, show which flag belongs to which name
       if (isRight) return;
       if (mode === 'classic') btn.insertAdjacentHTML('beforeend', flagImg(code, ''));
-      else btn.insertAdjacentHTML('beforeend', `<span class="fg-label">${countryOf(code).name}</span>`);
+      else btn.insertAdjacentHTML('beforeend', `<span class="fg-label">${countryName(code)}</span>`);
     });
-    const right = countryOf(question.answer).name;
-    const picked = countryOf(question.picked!).name;
+    const right = countryName(question.answer);
+    const picked = countryName(question.picked!);
     statusEl.textContent = isRight
-      ? `Yes, ${right}!${save.practice && !save.missed.some((m) => m.code === question.answer) ? ' Learnt.' : ''}`
+      ? t('Yes, {country}!', { country: right }) +
+        (save.practice && !save.missed.some((m) => m.code === question.answer) ? ` ${t('Learnt.')}` : '')
       : mode === 'classic'
-        ? `That is ${right}, not ${picked}.`
-        : `You picked ${picked}.`;
+        ? t('That is {right}, not {picked}.', { right, picked })
+        : t('You picked {country}.', { country: picked });
     nextBtn.hidden = isRight && !isOver(round);
-    nextBtn.textContent = isOver(round) ? 'See Result' : 'Next';
+    nextBtn.textContent = isOver(round) ? t('See Result') : t('Next');
   }
 
   // =========================================================================
@@ -283,18 +285,18 @@ export function createGame(ctx: GameContext): GameInstance {
         mode === 'classic'
           ? '<i class="is-flag"></i><i></i><i></i>'
           : '<i></i><i class="is-flag"></i><i class="is-flag"></i>';
-      const best = save.best[mode] ? `Best: ${count(save.best[mode])}` : 'Not played yet';
+      const best = save.best[mode] ? t('Best: {flags}', { flags: count(save.best[mode]) }) : t('Not played yet');
       return `<button type="button" class="fg-mode-btn" data-act="${mode}">
         <span class="fg-art is-${mode}" aria-hidden="true">${art}</span>
-        <span><b>${name}</b><small>${hint}</small><small>${best}</small></span></button>`;
+        <span><b>${t(name)}</b><small>${t(hint)}</small><small>${best}</small></span></button>`;
     });
     const waiting = save.missed.length;
     buttons.push(`<button type="button" class="fg-mode-btn" data-act="practice" ${waiting ? '' : 'disabled'}>
         <span class="fg-art is-practice" aria-hidden="true">${waiting ? flagImg(save.missed[0].code, '') : '<i class="is-flag"></i>'}</span>
-        <span><b>Practice</b><small>Flags you got wrong, no lives</small><small>${waiting ? `${count(waiting)} waiting` : 'Nothing to practise now'}</small></span></button>`);
+        <span><b>${t('Practice')}</b><small>${t('Flags you got wrong, no lives')}</small><small>${waiting ? t('{flags} waiting', { flags: count(waiting) }) : t('Nothing to practise now')}</small></span></button>`);
     openCard(
-      'New Flag Guess game',
-      `<h2>Flag Guess</h2><p>Three lives. The flags get harder as you go.</p>
+      t('New Flag Guess game'),
+      `<h2>${t('Flag Guess')}</h2><p>${t('Three lives. The flags get harder as you go.')}</p>
       <div class="fg-modes">${buttons.join('')}</div>`,
       (act) => begin(act as Mode | 'practice')
     );
@@ -310,28 +312,30 @@ export function createGame(ctx: GameContext): GameInstance {
     save.run = null;
     store();
     if (lives > 0 || isBest) ctx.audio.playWin();
-    const title = lives > 0 ? 'You went around the world!' : 'Out of lives';
+    const title = lives > 0 ? t('You went around the world!') : t('Out of lives');
     const total = COUNTRIES.length;
     const text =
       lives > 0
-        ? `All ${total} flags seen, and you knew ${score} of them.`
-        : `You knew ${count(score)} in ${MODE_TEXT[mode].name} mode.`;
-    const bestLine = isBest || before === 0 ? '' : ` Your best is ${before}.`;
+        ? t('All {total} flags seen, and you knew {score} of them.', { total, score })
+        : t(mode === 'classic' ? 'You knew {flags} in Classic mode.' : 'You knew {flags} in Reverse mode.', {
+            flags: count(score),
+          });
+    const bestLine = isBest || before === 0 ? '' : ` ${t('Your best is {n}.', { n: before })}`;
     const rows = mistakes.map(({ code, picked }) => {
-      const wrong = countryOf(picked).name;
-      return `<li>${flagImg(code, '')}<span><b>${countryOf(code).name}</b>
-        <small>You picked ${flagImg(picked, '')} ${wrong}</small></span></li>`;
+      const wrong = countryName(picked);
+      return `<li>${flagImg(code, '')}<span><b>${countryName(code)}</b>
+        <small>${t('You picked')} ${flagImg(picked, '')} ${wrong}</small></span></li>`;
     });
-    const missedList = rows.length ? `<ul class="fg-missed" aria-label="Flags you missed">${rows.join('')}</ul>` : '';
+    const missedList = rows.length ? `<ul class="fg-missed" aria-label="${t('Flags you missed')}">${rows.join('')}</ul>` : '';
     openCard(
       title,
-      `${isBest ? '<span class="arcade-badge-best">New best</span>' : ''}
+      `${isBest ? `<span class="arcade-badge-best">${t('New best')}</span>` : ''}
       <h2>${title}</h2><p>${text}${bestLine}</p>
       ${missedList}
       <div class="arcade-modal-actions">
-        <button type="button" class="arcade-btn" data-act="menu">Change Mode</button>
-        ${mistakes.length ? '<button type="button" class="arcade-btn" data-act="practice">Practise Missed Flags</button>' : ''}
-        <button type="button" class="arcade-btn arcade-btn-primary" data-act="again">Play Again</button>
+        <button type="button" class="arcade-btn" data-act="menu">${t('Change Mode')}</button>
+        ${mistakes.length ? `<button type="button" class="arcade-btn" data-act="practice">${t('Practise Missed Flags')}</button>` : ''}
+        <button type="button" class="arcade-btn arcade-btn-primary" data-act="again">${t('Play Again')}</button>
       </div>`,
       (act) => (act === 'again' ? begin(mode) : act === 'practice' ? begin(act) : openMenu())
     );
@@ -344,23 +348,23 @@ export function createGame(ctx: GameContext): GameInstance {
     save.practice = null;
     store();
     if (learnt.length > 0) ctx.audio.playWin();
-    const title = missed.length === 0 ? 'No missed flags left!' : 'Practice done';
+    const title = missed.length === 0 ? t('No missed flags left!') : t('Practice done');
     const right = learnt.length + once.length;
     const total = practice.deck.length;
-    const waiting = missed.length === 0 ? '' : ` ${count(missed.length)} still on your list.`;
+    const waiting = missed.length === 0 ? '' : ` ${t('{flags} still on your list.', { flags: count(missed.length) })}`;
     const group = (label: string, codes: readonly string[]): string =>
       codes.length === 0
         ? ''
         : `<h3>${label}</h3><ul class="fg-group">${codes
-            .map((code) => `<li>${flagImg(code, '')}<span>${countryOf(code).name}</span></li>`)
+            .map((code) => `<li>${flagImg(code, '')}<span>${countryName(code)}</span></li>`)
             .join('')}</ul>`;
     openCard(
       title,
-      `<h2>${title}</h2><p>You knew ${right} of ${count(total)}.${waiting}</p>
-      ${group('Learnt', learnt)}${group('Right, once more to go', once)}${group('Not yet', wrong)}
+      `<h2>${title}</h2><p>${t('You knew {right} of {flags}.', { right, flags: count(total) })}${waiting}</p>
+      ${group(t('Learnt'), learnt)}${group(t('Right, once more to go'), once)}${group(t('Not yet'), wrong)}
       <div class="arcade-modal-actions">
-        <button type="button" class="arcade-btn" data-act="menu">Change Mode</button>
-        ${missed.length ? '<button type="button" class="arcade-btn arcade-btn-primary" data-act="practice">Practise Again</button>' : ''}
+        <button type="button" class="arcade-btn" data-act="menu">${t('Change Mode')}</button>
+        ${missed.length ? `<button type="button" class="arcade-btn arcade-btn-primary" data-act="practice">${t('Practise Again')}</button>` : ''}
       </div>`,
       (act) => (act === 'practice' ? begin(act) : openMenu())
     );
@@ -392,12 +396,12 @@ export function createGame(ctx: GameContext): GameInstance {
       }
     };
     closeConfirm = openConfirm(root, {
-      title: run ? 'Start a new game?' : 'End this practice?',
+      title: run ? t('Start a new game?') : t('End this practice?'),
       message: run
-        ? `This run ends here. Your score of ${count(run.score)} still counts.`
-        : 'Your answers so far are kept. The other flags stay on your list.',
-      cancelLabel: 'Keep Playing',
-      confirmLabel: 'New Game',
+        ? t('This run ends here. Your score of {flags} still counts.', { flags: count(run.score) })
+        : t('Your answers so far are kept. The other flags stay on your list.'),
+      cancelLabel: t('Keep Playing'),
+      confirmLabel: t('New Game'),
       onCancel: done(false),
       onConfirm: done(true),
     });
@@ -421,7 +425,7 @@ export function createGame(ctx: GameContext): GameInstance {
     (e) => {
       const img = e.target;
       if (!(img instanceof HTMLImageElement)) return;
-      if (current()?.question.picked === null) statusEl.textContent = 'Loading the flag…';
+      if (current()?.question.picked === null) statusEl.textContent = t('Loading the flag…');
       window.setTimeout(() => {
         if (!destroyed && img.isConnected) img.src = String(img.src);
       }, 2000);

@@ -2,6 +2,7 @@ import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
+import { formatInteger } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   HEX_CELL_COUNT,
@@ -26,6 +27,7 @@ import {
   type UndoSnapshot,
 } from './hex-logic';
 import './style.css';
+import { t } from './tr';
 
 interface SavedHexState {
   version: 1;
@@ -208,7 +210,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const maxDot = document.createElement('span');
   maxDot.className = 'hs-tile-dot';
   const maxLabel = document.createElement('span');
-  maxLabel.textContent = 'Max';
+  maxLabel.textContent = t('Max');
   const maxValEl = document.createElement('span');
   maxValEl.className = 'hs-stat-val';
   maxStat.append(maxDot, maxLabel, maxValEl);
@@ -219,7 +221,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const movesStat = document.createElement('span');
   movesStat.className = 'hs-stat';
   const movesLabel = document.createElement('span');
-  movesLabel.textContent = 'Moves';
+  movesLabel.textContent = t('Moves');
   const movesValEl = document.createElement('span');
   movesValEl.className = 'hs-stat-val';
   movesStat.append(movesLabel, movesValEl);
@@ -233,7 +235,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const undoBtn = document.createElement('button');
   undoBtn.type = 'button';
   undoBtn.className = 'hs-undo-btn';
-  undoBtn.innerHTML = 'Undo <kbd class="arcade-kbd">Z</kbd>';
+  undoBtn.innerHTML = `${t('Undo')} <kbd class="arcade-kbd">Z</kbd>`;
   controlsPill.appendChild(undoBtn);
 
   hudTop.append(statsPill, controlsPill);
@@ -243,8 +245,8 @@ export function createGame(ctx: GameContext): GameInstance {
   const hintEl = document.createElement('div');
   hintEl.className = 'hs-hint';
   hintEl.textContent = isTouch()
-    ? 'Swipe or tap an arrow to slide · Merge to 2048'
-    : 'Slide with Q W E / A S D, drag, or click outer chevrons · Merge to 2048';
+    ? t('Swipe or tap an arrow to slide · Merge to 2048')
+    : t('Slide with Q W E / A S D, drag, or click outer chevrons · Merge to 2048');
   root.appendChild(hintEl);
 
   // Modal overlay (reuses shared .arcade-overlay / .arcade-modal classes)
@@ -353,7 +355,7 @@ export function createGame(ctx: GameContext): GameInstance {
     maxDot.style.background = getTileColor(Math.max(2, maxTile), theme);
     movesValEl.textContent = String(moves);
     undoBtn.disabled = undoSnapshot === null || !canUndoNow();
-    ctx.onScoreUpdate(score, `Max ${maxTile}`);
+    ctx.onScoreUpdate(score, t('Max {n}', { n: maxTile }));
 
     if (moves > 0) {
       hintEl.classList.add('hs-hint--hidden');
@@ -380,66 +382,71 @@ export function createGame(ctx: GameContext): GameInstance {
 
     if (mode === 'win2048') {
       modalEl.innerHTML = `
-        <div class="arcade-badge-best">2048 Reached</div>
-        <h2>Hex Shift Mastery</h2>
-        <p>You forged the <strong>2048</strong> hex tile! Keep pushing into Endless mode or start a fresh honeycomb.</p>
+        <div class="arcade-badge-best">${t('2048 Reached')}</div>
+        <h2>${t('Hex Shift Mastery')}</h2>
+        <p>${t('You forged the {n} hex tile! Keep pushing into Endless mode or start a fresh honeycomb.', { n: '<strong>2048</strong>' })}</p>
         <div class="hs-modal-stats">
           <div class="hs-modal-stat">
-            <span class="hs-modal-stat-label">Score</span>
-            <span class="hs-modal-stat-val">${score.toLocaleString()}</span>
+            <span class="hs-modal-stat-label">${t('Score')}</span>
+            <span class="hs-modal-stat-val">${formatInteger(score)}</span>
           </div>
           <div class="hs-modal-stat">
-            <span class="hs-modal-stat-label">Max Tile</span>
+            <span class="hs-modal-stat-label">${t('Max Tile')}</span>
             <span class="hs-modal-stat-val">${maxTile}</span>
           </div>
           <div class="hs-modal-stat">
-            <span class="hs-modal-stat-label">Moves</span>
+            <span class="hs-modal-stat-label">${t('Moves')}</span>
             <span class="hs-modal-stat-val">${moves}</span>
           </div>
         </div>
         <div class="arcade-modal-actions">
-          <button type="button" class="arcade-btn arcade-btn-primary" data-action="continue">Continue Endless</button>
-          <button type="button" class="arcade-btn" data-action="restart">New Game</button>
+          <button type="button" class="arcade-btn arcade-btn-primary" data-action="continue">${t('Continue Endless')}</button>
+          <button type="button" class="arcade-btn" data-action="restart">${t('New Game')}</button>
         </div>
       `;
     } else if (mode === 'confirm-restart') {
       modalEl.innerHTML = `
-        <h2>Start a new game?</h2>
-        <p>Your current game (${score.toLocaleString()} points, ${moves} ${moves === 1 ? 'move' : 'moves'}) will be lost.</p>
+        <h2>${t('Start a new game?')}</h2>
+        <p>${t(
+          moves === 1
+            ? 'Your current game ({score} points, {n} move) will be lost.'
+            : 'Your current game ({score} points, {n} moves) will be lost.',
+          { score: formatInteger(score), n: moves }
+        )}</p>
         <div class="arcade-modal-actions">
-          <button type="button" class="arcade-btn arcade-btn-primary" data-action="cancel">Keep Playing</button>
-          <button type="button" class="arcade-btn arcade-btn-danger" data-action="restart">New Game</button>
+          <button type="button" class="arcade-btn arcade-btn-primary" data-action="cancel">${t('Keep Playing')}</button>
+          <button type="button" class="arcade-btn arcade-btn-danger" data-action="restart">${t('New Game')}</button>
         </div>
       `;
     } else {
       const bestBadge = isNewBestModal
-        ? '<div class="arcade-badge-best">New Personal Best</div>'
+        ? `<div class="arcade-badge-best">${t('New Personal Best')}</div>`
         : '';
       const undoAction =
         undoSnapshot !== null
-          ? '<button type="button" class="arcade-btn" data-action="undo">Undo Last Move</button>'
+          ? `<button type="button" class="arcade-btn" data-action="undo">${t('Undo Last Move')}</button>`
           : '';
       modalEl.innerHTML = `
         ${bestBadge}
-        <h2>No Moves Left</h2>
-        <p>The honeycomb is locked. Review your final run, undo the last slide, or deal a fresh grid.</p>
+        <h2>${t('No Moves Left')}</h2>
+        <p>${t('The honeycomb is locked. Review your final run, undo the last slide, or deal a fresh grid.')}</p>
         <div class="hs-modal-stats">
           <div class="hs-modal-stat">
-            <span class="hs-modal-stat-label">Score</span>
-            <span class="hs-modal-stat-val">${score.toLocaleString()}</span>
+            <span class="hs-modal-stat-label">${t('Score')}</span>
+            <span class="hs-modal-stat-val">${formatInteger(score)}</span>
           </div>
           <div class="hs-modal-stat">
-            <span class="hs-modal-stat-label">Max Tile</span>
+            <span class="hs-modal-stat-label">${t('Max Tile')}</span>
             <span class="hs-modal-stat-val">${maxTile}</span>
           </div>
           <div class="hs-modal-stat">
-            <span class="hs-modal-stat-label">Moves</span>
+            <span class="hs-modal-stat-label">${t('Moves')}</span>
             <span class="hs-modal-stat-val">${moves}</span>
           </div>
         </div>
         <div class="arcade-modal-actions">
           ${undoAction}
-          <button type="button" class="arcade-btn arcade-btn-primary" data-action="restart">Play Again</button>
+          <button type="button" class="arcade-btn arcade-btn-primary" data-action="restart">${t('Play Again')}</button>
         </div>
       `;
     }

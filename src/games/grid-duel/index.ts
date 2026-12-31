@@ -1,6 +1,7 @@
 import './style.css';
 import { createGameLoop } from '../../core/loop';
 import { isTouch } from '../../core/viewport';
+import { formatInteger } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   BOARD_SIZE,
@@ -27,6 +28,7 @@ import {
   type ShapeEmblem,
 } from './duel-engine';
 import { getTurn, parseGauntlet, serializeGauntlet, upgradeSave } from './save';
+import { t } from './tr';
 
 const AI_THINK_DURATION = 0.5; // 500ms AI thinking delay
 const FLIP_WAVE_DURATION = 0.25; // 250ms per flip animation wave
@@ -156,7 +158,7 @@ function renderCardMarkup(
 
   const keyHtml = opts?.keyHint ? `<span class="gd-hand-key">${opts.keyHint}</span>` : '';
 
-  return `<div class="${classes.join(' ')}" title="${card.name} (N:${card.edges.N} E:${card.edges.E} S:${card.edges.S} W:${card.edges.W})">
+  return `<div class="${classes.join(' ')}" title="${t(card.name)} (↑${card.edges.N} →${card.edges.E} ↓${card.edges.S} ←${card.edges.W})">
     ${renderTierPips(card.tier)}
     ${renderEmblemSvg(card.emblem)}
     ${edgeHtml}
@@ -164,22 +166,28 @@ function renderCardMarkup(
   </div>`;
 }
 
+const BASE_LABEL = {
+  win: 'Match Base (WIN)',
+  draw: 'Match Base (DRAW)',
+  loss: 'Match Base (LOSS)',
+} as const;
+
 function getPreviewBadgeText(preview: PlacementResult): { text: string; isCombo: boolean } | null {
   const totalFlips = preview.flips.length;
   if (totalFlips === 0) return null;
   if (preview.comboCount > 0) {
-    return { text: `COMBO +${totalFlips}!`, isCombo: true };
+    return { text: t('COMBO +{n}!', { n: totalFlips }), isCombo: true };
   }
   if (preview.triggeredEqual && preview.triggeredPlus) {
-    return { text: `EQ+PLUS +${totalFlips}!`, isCombo: true };
+    return { text: t('EQ+PLUS +{n}!', { n: totalFlips }), isCombo: true };
   }
   if (preview.triggeredEqual) {
-    return { text: `EQUAL +${totalFlips}!`, isCombo: true };
+    return { text: t('EQUAL +{n}!', { n: totalFlips }), isCombo: true };
   }
   if (preview.triggeredPlus) {
-    return { text: `PLUS +${totalFlips}!`, isCombo: true };
+    return { text: t('PLUS +{n}!', { n: totalFlips }), isCombo: true };
   }
-  return { text: `+${totalFlips} FLIP!`, isCombo: false };
+  return { text: t('+{n} FLIP!', { n: totalFlips }), isCombo: false };
 }
 
 function groupFlipsByWave(flips: readonly FlipEvent[]): FlipEvent[][] {
@@ -299,7 +307,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let tappedCell: number | null = null;
 
   const pushHudScore = (): void => {
-    ctx.onScoreUpdate(state.gauntletScore, `Match ${state.matchNumber}/${TOTAL_GAUNTLET_MATCHES}`);
+    ctx.onScoreUpdate(state.gauntletScore, t('Match {n}', { n: `${state.matchNumber}/${TOTAL_GAUNTLET_MATCHES}` }));
   };
 
   const triggerCallout = (text: string, owner: Owner | 'combo'): void => {
@@ -388,15 +396,15 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // Callout for Equal / Plus / Combo
     if (result.comboCount > 0) {
-      triggerCallout(`COMBO +${result.flips.length}!`, 'combo');
+      triggerCallout(t('COMBO +{n}!', { n: result.flips.length }), 'combo');
     } else if (result.triggeredEqual && result.triggeredPlus) {
-      triggerCallout(`EQUAL + PLUS!`, 'combo');
+      triggerCallout(t('EQUAL + PLUS!'), 'combo');
     } else if (result.triggeredEqual) {
-      triggerCallout(`EQUAL +${result.flips.length}!`, 'combo');
+      triggerCallout(t('EQUAL +{n}!', { n: result.flips.length }), 'combo');
     } else if (result.triggeredPlus) {
-      triggerCallout(`PLUS +${result.flips.length}!`, 'combo');
+      triggerCallout(t('PLUS +{n}!', { n: result.flips.length }), 'combo');
     } else if (result.flips.length >= 2) {
-      triggerCallout(`DOUBLE FLIP +${result.flips.length}!`, actor);
+      triggerCallout(t('DOUBLE FLIP +{n}!', { n: result.flips.length }), actor);
     }
 
     state.phase = 'animating-flips';
@@ -586,12 +594,12 @@ export function createGame(ctx: GameContext): GameInstance {
           : '';
     const turnLabel =
       state.phase === 'player-turn'
-        ? 'Your Turn'
+        ? t('Your Turn')
         : state.phase === 'ai-thinking'
-          ? 'AI Thinking…'
+          ? t('AI Thinking…')
           : state.phase === 'animating-flips'
-            ? 'Capturing…'
-            : 'Match Complete';
+            ? t('Capturing…')
+            : t('Match Complete');
 
     // Player Hand Slots (always 5 slots in a 2-2-1 layout)
     let playerHandHtml = '';
@@ -655,7 +663,7 @@ export function createGame(ctx: GameContext): GameInstance {
         const isPlaced = state.lastPlacedCell === i;
         const previewFlip = previewFlipMap.get(i);
         const tagHtml = previewFlip
-          ? `<span class="gd-preview-tag">${previewFlip.reason === 'combo' ? 'COMBO' : 'FLIP'}</span>`
+          ? `<span class="gd-preview-tag">${previewFlip.reason === 'combo' ? t('COMBO') : t('FLIP')}</span>`
           : '';
         inner = `${renderCardMarkup(cell.card, cell.owner, { isFlipping, isPlaced })}${tagHtml}`;
       } else if (isHovered && preview && state.selectedCardIdx !== null) {
@@ -674,7 +682,7 @@ export function createGame(ctx: GameContext): GameInstance {
         inner = `<span class="gd-cell-coords">${row},${col}</span>`;
       }
 
-      boardHtml += `<button type="button" class="${cellClasses.join(' ')}" data-action="board-cell" data-cell="${i}" aria-label="Board cell ${i + 1}">
+      boardHtml += `<button type="button" class="${cellClasses.join(' ')}" data-action="board-cell" data-cell="${i}" aria-label="${t('Board cell {n}', { n: i + 1 })}">
         ${inner}
       </button>`;
     }
@@ -693,16 +701,27 @@ export function createGame(ctx: GameContext): GameInstance {
     // Contextual Footer Hint
     let hintHtml = '';
     if (!state.hasMadeFirstMove && state.phase === 'player-turn') {
-      hintHtml = `<strong>How to play:</strong> ${isTouch() ? 'Select a card, tap an open cell to see the result, tap again to place it.' : 'Select a card, hover any open cell to preview flips, then click to place.'}`;
+      hintHtml = `<strong>${t('How to play:')}</strong> ${t(
+        isTouch()
+          ? 'Select a card, tap an open cell to see the result, tap again to place it.'
+          : 'Select a card, hover any open cell to preview flips, then click to place.'
+      )}`;
     } else if (state.phase === 'player-turn' && state.selectedCardIdx !== null) {
       const card = state.playerHand[state.selectedCardIdx];
-      hintHtml = `Selected <strong>${card.name}</strong> — ${isTouch() ? 'tap a cell to see the result, again to place it.' : 'Hover a cell to preview edge ticks, Equal &amp; Plus combos.'}`;
+      hintHtml = t(
+        isTouch()
+          ? 'Selected {card} — tap a cell to see the result, again to place it.'
+          : 'Selected {card} — Hover a cell to preview edge ticks, Equal & Plus combos.',
+        { card: `<strong>${t(card.name)}</strong>` }
+      );
     } else if (state.phase === 'player-turn') {
-      hintHtml = `Select a card. A higher number captures the enemy card it touches.`;
+      hintHtml = t('Select a card. A higher number captures the enemy card it touches.');
     } else if (state.phase === 'ai-thinking') {
-      hintHtml = `<strong>${state.config.title} AI</strong> is evaluating the board…`;
+      hintHtml = t('{name} is evaluating the board…', {
+        name: `<strong>${t('{name} AI', { name: t(state.config.title) })}</strong>`,
+      });
     } else {
-      hintHtml = state.config.description;
+      hintHtml = t(state.config.description);
     }
 
     // Match-Over Modal
@@ -710,11 +729,11 @@ export function createGame(ctx: GameContext): GameInstance {
     if (confirmingRestart) {
       modalHtml = `<div class="arcade-overlay">
         <div class="arcade-modal">
-          <h2>Restart the Gauntlet?</h2>
-          <p>You will go back to Match 1. Points from finished matches still count toward your best.</p>
+          <h2>${t('Restart the Gauntlet?')}</h2>
+          <p>${t('You will go back to Match 1. Points from finished matches still count toward your best.')}</p>
           <div class="arcade-modal-actions">
-            <button type="button" class="arcade-btn arcade-btn-primary" data-action="cancel-restart">Keep Playing</button>
-            <button type="button" class="arcade-btn arcade-btn-danger" data-action="restart-gauntlet">Restart Gauntlet</button>
+            <button type="button" class="arcade-btn arcade-btn-primary" data-action="cancel-restart">${t('Keep Playing')}</button>
+            <button type="button" class="arcade-btn arcade-btn-danger" data-action="restart-gauntlet">${t('Restart Gauntlet')}</button>
           </div>
         </div>
       </div>`;
@@ -723,23 +742,29 @@ export function createGame(ctx: GameContext): GameInstance {
       const isFinal = state.matchNumber >= TOTAL_GAUNTLET_MATCHES;
       const heading = isFinal
         ? state.matchesWon > TOTAL_GAUNTLET_MATCHES / 2
-          ? 'Gauntlet Won!'
-          : 'Gauntlet Lost'
+          ? t('Gauntlet Won!')
+          : t('Gauntlet Lost')
         : bd.outcome === 'win'
-          ? `Match ${state.matchNumber} Victory!`
+          ? t('Match {n} Victory!', { n: state.matchNumber })
           : bd.outcome === 'draw'
-            ? `Match ${state.matchNumber} Draw`
-            : `Match ${state.matchNumber} Defeat`;
+            ? t('Match {n} Draw', { n: state.matchNumber })
+            : t('Match {n} Defeat', { n: state.matchNumber });
 
       const subtext = isFinal
-        ? `You won ${state.matchesWon} of ${TOTAL_GAUNTLET_MATCHES} matches. Winning the gauntlet takes 3.`
-        : `Next opponent: Match ${state.matchNumber + 1}/${TOTAL_GAUNTLET_MATCHES} · ${GAUNTLET_MATCHES[state.matchNumber].title}`;
+        ? t('You won {n} of {total} matches. Winning the gauntlet takes 3.', {
+            n: state.matchesWon,
+            total: TOTAL_GAUNTLET_MATCHES,
+          })
+        : t('Next opponent: Match {n} · {name}', {
+            n: `${state.matchNumber + 1}/${TOTAL_GAUNTLET_MATCHES}`,
+            name: t(GAUNTLET_MATCHES[state.matchNumber].title),
+          });
 
       const bestBadge = isFinal && state.isNewBest
-        ? `<div class="arcade-badge-best">New High Score!</div>`
+        ? `<div class="arcade-badge-best">${t('New High Score!')}</div>`
         : '';
 
-      const primaryBtnLabel = isFinal ? 'Play Again' : 'Next Match';
+      const primaryBtnLabel = isFinal ? t('Play Again') : t('Next Match');
 
       modalHtml = `<div class="arcade-overlay">
         <div class="arcade-modal">
@@ -748,26 +773,26 @@ export function createGame(ctx: GameContext): GameInstance {
           <p>${subtext}</p>
           <div class="gd-modal-tally">
             <div class="gd-tally-col gd-tally-player">
-              <span class="gd-tally-label">You</span>
+              <span class="gd-tally-label">${t('You')}</span>
               <span class="gd-tally-val">${counts.player}</span>
             </div>
             <span class="gd-tally-vs">—</span>
             <div class="gd-tally-col gd-tally-ai">
-              <span class="gd-tally-label">${state.config.title}</span>
+              <span class="gd-tally-label">${t(state.config.title)}</span>
               <span class="gd-tally-val">${counts.ai}</span>
             </div>
           </div>
           <div class="gd-breakdown">
-            <div class="gd-breakdown-row"><span>Match Base (${bd.outcome.toUpperCase()})</span><strong>+${bd.base}</strong></div>
-            <div class="gd-breakdown-row"><span>Margin Bonus</span><strong>+${bd.marginBonus}</strong></div>
-            <div class="gd-breakdown-row"><span>Equal / Plus / Combo Bonus</span><strong>+${bd.comboBonus}</strong></div>
-            <div class="gd-breakdown-row gd-breakdown-total"><span>Gauntlet Total</span><strong>${state.gauntletScore.toLocaleString()}</strong></div>
+            <div class="gd-breakdown-row"><span>${t(BASE_LABEL[bd.outcome])}</span><strong>+${bd.base}</strong></div>
+            <div class="gd-breakdown-row"><span>${t('Margin Bonus')}</span><strong>+${bd.marginBonus}</strong></div>
+            <div class="gd-breakdown-row"><span>${t('Equal / Plus / Combo Bonus')}</span><strong>+${bd.comboBonus}</strong></div>
+            <div class="gd-breakdown-row gd-breakdown-total"><span>${t('Gauntlet Total')}</span><strong>${formatInteger(state.gauntletScore)}</strong></div>
           </div>
           <div class="arcade-modal-actions">
             <button type="button" class="arcade-btn arcade-btn-primary" data-action="next-match">${primaryBtnLabel}</button>
             ${
               !isFinal
-                ? `<button type="button" class="arcade-btn" data-action="restart-gauntlet">Restart Gauntlet</button>`
+                ? `<button type="button" class="arcade-btn" data-action="restart-gauntlet">${t('Restart Gauntlet')}</button>`
                 : ''
             }
           </div>
@@ -778,40 +803,40 @@ export function createGame(ctx: GameContext): GameInstance {
     root.innerHTML = `
       <header class="gd-topbar">
         <div class="gd-top-left">
-          <span class="gd-match-pill">Match ${state.matchNumber}/${TOTAL_GAUNTLET_MATCHES} · ${state.config.title}</span>
+          <span class="gd-match-pill">${t('Match {n}', { n: `${state.matchNumber}/${TOTAL_GAUNTLET_MATCHES}` })} · ${t(state.config.title)}</span>
           <span class="gd-turn-pill ${turnClass}"><span class="gd-turn-dot"></span>${turnLabel}</span>
         </div>
         <div class="gd-top-center">
-          <div class="gd-scoreboard" aria-label="Match Scoreboard">
-            <span class="gd-score-side gd-side-player">You <span class="gd-score-num">${counts.player}</span></span>
+          <div class="gd-scoreboard" aria-label="${t('Match Scoreboard')}">
+            <span class="gd-score-side gd-side-player">${t('You')} <span class="gd-score-num">${counts.player}</span></span>
             <span class="gd-score-sep">—</span>
-            <span class="gd-score-side gd-side-ai"><span class="gd-score-num">${counts.ai}</span> AI</span>
+            <span class="gd-score-side gd-side-ai"><span class="gd-score-num">${counts.ai}</span> ${t('AI')}</span>
           </div>
         </div>
         <div class="gd-top-right">
-          <span class="gd-rules-tag" title="Equal: 2+ matching touching numbers. Plus: 2+ equal touching sums. Both trigger Combo cascades!"><strong>Rules:</strong> Equal · Plus · Combo</span>
-          <span class="gd-gauntlet-pts">Gauntlet <strong>${state.gauntletScore.toLocaleString()}</strong></span>
+          <span class="gd-rules-tag" title="${t('Equal: 2+ matching touching numbers. Plus: 2+ equal touching sums. Both trigger Combo cascades!')}"><strong>${t('Rules:')}</strong> ${t('Equal · Plus · Combo')}</span>
+          <span class="gd-gauntlet-pts">${t('Gauntlet')} <strong>${formatInteger(state.gauntletScore)}</strong></span>
         </div>
       </header>
 
       <main class="gd-arena">
-        <section class="gd-hand-panel gd-hand-player" aria-label="Your Hand">
+        <section class="gd-hand-panel gd-hand-player" aria-label="${t('Your Hand')}">
           <div class="gd-hand-head">
-            <span class="gd-hand-title">Your Hand</span>
-            <span class="gd-hand-count">${state.playerHand.length} left</span>
+            <span class="gd-hand-title">${t('Your Hand')}</span>
+            <span class="gd-hand-count">${t('{n} left', { n: state.playerHand.length })}</span>
           </div>
           <div class="gd-hand-grid">${playerHandHtml}</div>
         </section>
 
-        <section class="gd-board-wrap" aria-label="3 by 3 Duel Board">
+        <section class="gd-board-wrap" aria-label="${t('3 by 3 Duel Board')}">
           ${calloutHtml}
           <div class="gd-board">${boardHtml}</div>
         </section>
 
-        <section class="gd-hand-panel gd-hand-ai" aria-label="Opponent Hand">
+        <section class="gd-hand-panel gd-hand-ai" aria-label="${t('Opponent Hand')}">
           <div class="gd-hand-head">
-            <span class="gd-hand-title">${state.config.title} AI</span>
-            <span class="gd-hand-count">${state.aiHand.length} left</span>
+            <span class="gd-hand-title">${t('{name} AI', { name: t(state.config.title) })}</span>
+            <span class="gd-hand-count">${t('{n} left', { n: state.aiHand.length })}</span>
           </div>
           <div class="gd-hand-grid">${aiHandHtml}</div>
         </section>
@@ -820,8 +845,8 @@ export function createGame(ctx: GameContext): GameInstance {
       <footer class="gd-footer">
         <span class="gd-hint-text">${hintHtml}</span>
         <span class="gd-key-hints">
-          <span class="gd-key-pair"><kbd class="arcade-kbd">1–5</kbd> Card</span>
-          <span class="gd-key-pair"><kbd class="arcade-kbd">Click</kbd> Place</span>
+          <span class="gd-key-pair"><kbd class="arcade-kbd">1–5</kbd> ${t('Card')}</span>
+          <span class="gd-key-pair"><kbd class="arcade-kbd">${t('Click')}</kbd> ${t('Place')}</span>
         </span>
       </footer>
       ${modalHtml}

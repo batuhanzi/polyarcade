@@ -1,3 +1,4 @@
+import type { Text } from './tr';
 import type { BeamColor, Dir, LevelDef, TargetColor, Tile } from './raytrace';
 
 function empty(): Tile {
@@ -13,12 +14,12 @@ interface PlacedTile {
 
 function buildLevel(
   id: number,
-  name: string,
+  name: Text,
   width: number,
   height: number,
   par: number,
   placements: PlacedTile[],
-  hint?: string
+  hint?: Text
 ): LevelDef {
   const tiles: Tile[] = Array.from({ length: width * height }, () => empty());
   const solutionRotations: Record<number, Dir> = {};

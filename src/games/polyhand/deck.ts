@@ -1,3 +1,5 @@
+import type { Text } from './tr';
+
 export type ShapeType = 'circle' | 'triangle' | 'square' | 'diamond';
 export type ShapeIndex = 0 | 1 | 2 | 3;
 export type ColorIndex = 0 | 1 | 2 | 3;
@@ -13,14 +15,14 @@ export interface Card {
 
 export const SHAPES: readonly ShapeType[] = ['circle', 'triangle', 'square', 'diamond'] as const;
 
-export const SHAPE_LABELS: Record<ShapeType, string> = {
+export const SHAPE_LABELS = {
   circle: 'Circle',
   triangle: 'Triangle',
   square: 'Square',
   diamond: 'Diamond',
-};
+} as const satisfies Record<ShapeType, Text>;
 
-export const COLOR_LABELS: readonly [string, string, string, string] = [
+export const COLOR_LABELS: readonly [Text, Text, Text, Text] = [
   'Sky',
   'Violet',
   'Emerald',

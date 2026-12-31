@@ -1,0 +1,52 @@
+import { createText } from '../../core/i18n';
+
+/** Turkish texts of this game */
+export const t = createText({
+  'Deal {n}': 'El {n}',
+  Left: 'Kalan',
+  Playable: 'Oynanır',
+  '×{n} Streak!': '×{n} Seri!',
+  'Pair exposed cards summing to 10 · Tap any 10 to auto-clear':
+    'Toplamı 10 olan açık kartları eşleştir · 10’lara tek dokun',
+  'Pair exposed cards summing to 10 · Click any 10 to auto-clear':
+    'Toplamı 10 olan açık kartları eşleştir · 10’lara tek tıkla',
+  'No moves left — Undo or New Deal': 'Hamle kalmadı: geri al ya da yeni el dağıt',
+  Undo: 'Geri Al',
+  'New Deal': 'Yeni El',
+  'Draw from Stock': 'Desteden çek',
+  Stock: 'Deste',
+  '2 recycles': '2 karma',
+  '1 recycle': '1 karma',
+  '{n} recycles': '{n} karma',
+  Waste: 'Açılan',
+  Empty: 'Boş',
+  'Highlight a valid move (H)': 'Geçerli bir hamle göster (H)',
+  Hint: 'İpucu',
+  'Undo last move (Z)': 'Son hamleyi geri al (Z)',
+  'Start a fresh Deal 1': '1. elden yeniden başla',
+  'New Personal Best': 'Yeni Rekor',
+  'Deal {n} Cleared!': '{n}. El Bitti!',
+  'Every pyramid card cleared cleanly.': 'Piramitteki bütün kartlar kalktı.',
+  'Next Deal': 'Sıradaki El',
+  'New Run': 'Yeni Oyun',
+  'Row {row} Col {col}': 'Satır {row} Sütun {col}',
+  '{value} of {suit}, {place}, exposed': '{suit} {value}, {place}, açık',
+  '{value} of {suit}, {place}, covered': '{suit} {value}, {place}, kapalı',
+  circle: 'daire',
+  triangle: 'üçgen',
+  square: 'kare',
+  diamond: 'elmas',
+  SOLO: 'TEK',
+  Draw: 'Çek',
+  Recycle: 'Karıştır',
+  '1 card': '1 kart',
+  '{n} cards': '{n} kart',
+  'Max streak ×{n} · Score {score}': 'En uzun seri ×{n} · Puan {score}',
+  'Pyramid Clear': 'Piramit',
+  'Stock Remaining ({n})': 'Kalan Deste ({n})',
+  'Recycles Saved ({n})': 'Kalan Karma ({n})',
+  'Deal {n} Bonus': '{n}. El Bonusu',
+  'Total Clear Bonus': 'Toplam Bonus',
+});
+
+export type Text = Parameters<typeof t>[0];

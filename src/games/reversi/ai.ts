@@ -1,9 +1,10 @@
 import { replay } from './game';
 import { DIRECTIONS, SQUARES, squareName, type Position } from './rules';
+import type { Text } from './tr';
 
 interface LevelDef {
-  name: string;
-  description: string;
+  name: Text;
+  description: Text;
   depth: number;
   /** Plays the rest of the game out exactly once this few squares are empty */
   solveAt: number;

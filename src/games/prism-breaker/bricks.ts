@@ -1,3 +1,5 @@
+import { t, type Text } from './tr';
+
 export type PowerUpType = 'M' | 'W' | 'P' | 'L';
 
 export interface Brick {
@@ -86,7 +88,7 @@ export type StepEvent =
       x: number;
       y: number;
       powerUp: PowerUpType;
-      label: string;
+      label: Text;
     }
   | { type: 'laser_fire'; x1: number; x2: number; y: number }
   | { type: 'life_lost'; livesLeft: number }
@@ -138,7 +140,7 @@ export const CAPSULE_WIDTH = 28;
 export const CAPSULE_HEIGHT = 18;
 export const INITIAL_LIVES = 3;
 
-export const POWERUP_LABELS: Record<PowerUpType, string> = {
+export const POWERUP_LABELS: Record<PowerUpType, Text> = {
   M: 'MULTI-BALL!',
   W: 'WIDE PADDLE!',
   P: 'PIERCING!',
@@ -151,7 +153,7 @@ export const POWERUP_DURATIONS: Record<Exclude<PowerUpType, 'M'>, number> = {
   L: 11,
 };
 
-export const WAVE_NAMES: readonly string[] = [
+export const WAVE_NAMES: readonly Text[] = [
   'Prism Arch',
   'Diamond Matrix',
   'Twin Pillars',
@@ -258,7 +260,7 @@ export function getWaveBallSpeed(wave: number): number {
 export function getWaveTitle(wave: number): string {
   const idx = (Math.max(1, wave) - 1) % WAVE_NAMES.length;
   const loop = Math.floor((Math.max(1, wave) - 1) / WAVE_NAMES.length);
-  return loop > 0 ? `${WAVE_NAMES[idx]} +${loop}` : WAVE_NAMES[idx];
+  return loop > 0 ? `${t(WAVE_NAMES[idx])} +${loop}` : t(WAVE_NAMES[idx]);
 }
 
 /**

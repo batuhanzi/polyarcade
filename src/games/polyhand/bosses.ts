@@ -1,3 +1,4 @@
+import type { Text } from './tr';
 import { SHAPES, SHAPE_LABELS, type ShapeType } from './deck';
 import type { HandRankId } from './modifiers';
 
@@ -14,8 +15,8 @@ export interface BossDef {
   readonly id: string;
   /** Bosses of one kind share a single chance to be rolled. */
   readonly kind: string;
-  readonly name: string;
-  readonly rule: string;
+  readonly name: Text;
+  readonly rule: Text;
   readonly extraHands?: number;
   readonly extraDiscards?: number;
   readonly noDiscards?: boolean;
@@ -77,7 +78,7 @@ export const BOSSES: readonly BossDef[] = [
     (shape): BossDef => ({
       id: `muted-${shape}`,
       kind: 'muted',
-      name: `Muted ${SHAPE_LABELS[shape].toLowerCase()}s`,
+      name: `Muted ${shape}s`,
       rule: `${SHAPE_LABELS[shape]} cards add no chips. Mult still counts.`,
       mutedShape: shape,
     })

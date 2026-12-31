@@ -1,3 +1,5 @@
+import type { Text } from './tr';
+
 export type Dir = 0 | 1 | 2 | 3; // 0=N, 1=E, 2=S, 3=W
 
 export type BeamColor = 'cyan' | 'amber' | 'magenta';
@@ -34,8 +36,8 @@ export interface GridState {
 
 export interface LevelDef {
   id: number;
-  name: string;
-  hint?: string;
+  name: Text;
+  hint?: Text;
   width: number;
   height: number;
   par: number;

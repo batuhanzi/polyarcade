@@ -480,3 +480,10 @@
     display: none;
   }
 }
+
+/* The dots and the header already show it; the buttons need the room */
+@media (max-width: 400px) {
+  .tt-root [data-tt='core-text'] {
+    display: none;
+  }
+}

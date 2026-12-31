@@ -3,6 +3,7 @@ import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
+import { formatFixed, formatInteger } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   CHAIN_WINDOW_SEC,
@@ -37,6 +38,7 @@ import {
   TIERS,
 } from './tiers';
 import './style.css';
+import { t } from './tr';
 
 const DANGER_PROXIMITY_BAND = 72;
 const MAX_PHYSICS_SUBSTEPS = 4;
@@ -155,7 +157,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
   const sidebar = document.createElement('aside');
   sidebar.className = 'gm-sidebar';
-  sidebar.setAttribute('aria-label', 'Next shape and evolution guide');
+  sidebar.setAttribute('aria-label', t('Next shape and evolution guide'));
 
   // 1) Next-Shape Card
   const nextCard = document.createElement('section');
@@ -165,10 +167,10 @@ export function createGame(ctx: GameContext): GameInstance {
   nextHeader.className = 'gm-card-header';
   const nextTitle = document.createElement('span');
   nextTitle.className = 'gm-card-title';
-  nextTitle.textContent = 'Next Shape';
+  nextTitle.textContent = t('Next Shape');
   const nextTag = document.createElement('span');
   nextTag.className = 'gm-card-tag';
-  nextTag.textContent = 'Tier 1';
+  nextTag.textContent = t('Tier {n}', { n: 1 });
   nextHeader.append(nextTitle, nextTag);
 
   const nextBody = document.createElement('div');
@@ -193,10 +195,10 @@ export function createGame(ctx: GameContext): GameInstance {
   evoHeader.className = 'gm-card-header';
   const evoTitle = document.createElement('span');
   evoTitle.className = 'gm-card-title';
-  evoTitle.textContent = 'Evolution';
+  evoTitle.textContent = t('Evolution');
   const evoTag = document.createElement('span');
   evoTag.className = 'gm-card-tag';
-  evoTag.textContent = '8 Tiers';
+  evoTag.textContent = t('8 Tiers');
   evoHeader.append(evoTitle, evoTag);
 
   const evoList = document.createElement('div');
@@ -218,11 +220,11 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const name = document.createElement('span');
     name.className = 'gm-evo-name';
-    name.textContent = `${i + 1}. ${spec.name}`;
+    name.textContent = `${i + 1}. ${t(spec.name)}`;
 
     const pts = document.createElement('span');
     pts.className = 'gm-evo-pts';
-    pts.textContent = i === 0 ? 'drop' : `+${spec.mergePoints}`;
+    pts.textContent = i === 0 ? t('drop') : `+${spec.mergePoints}`;
 
     row.append(icon, name, pts);
     evoList.append(row);
@@ -231,7 +233,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const evoFooter = document.createElement('div');
   evoFooter.className = 'gm-evo-footer';
-  evoFooter.textContent = '★ + ★ = Supernova +1,500';
+  evoFooter.textContent = t('★ + ★ = Supernova +{n}', { n: formatInteger(1500) });
 
   evoCard.append(evoHeader, evoList, evoFooter);
   sidebar.append(nextCard, evoCard);
@@ -241,8 +243,8 @@ export function createGame(ctx: GameContext): GameInstance {
     const nextSpec = getTier(nextTier);
     const previewSize = layout.mode === 'compact' ? 32 : 48;
     nextPreview.innerHTML = renderTierSvg(nextSpec, theme, previewSize, layout.mode === 'wide');
-    nextNameEl.textContent = nextSpec.name;
-    nextTag.textContent = `Tier ${nextSpec.index + 1}`;
+    nextNameEl.textContent = t(nextSpec.name);
+    nextTag.textContent = t('Tier {n}', { n: nextSpec.index + 1 });
     cooldownFill.style.background = theme.shapes[getTier(currentTier).colorIndex];
 
     evoFooter.style.setProperty('--gm-star-color', theme.shapes[MAX_TIER_INDEX]);
@@ -284,11 +286,11 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const bestBadge = document.createElement('div');
   bestBadge.className = 'arcade-badge-best';
-  bestBadge.textContent = '★ NEW BEST!';
+  bestBadge.textContent = t('★ NEW BEST!');
   bestBadge.hidden = true;
 
   const heading = document.createElement('h2');
-  heading.textContent = 'Container Overflow';
+  heading.textContent = t('Container Overflow');
 
   const scoreValueEl = document.createElement('div');
   scoreValueEl.className = 'gm-gameover-score';
@@ -310,9 +312,9 @@ export function createGame(ctx: GameContext): GameInstance {
     return { card, valueEl };
   };
 
-  const statMaxTier = makeStatCard('Best Shape');
-  const statMerges = makeStatCard('Merges');
-  const statSupernovas = makeStatCard('Supernovas');
+  const statMaxTier = makeStatCard(t('Best Shape'));
+  const statMerges = makeStatCard(t('Merges'));
+  const statSupernovas = makeStatCard(t('Supernovas'));
   statsGrid.append(statMaxTier.card, statMerges.card, statSupernovas.card);
 
   const actions = document.createElement('div');
@@ -320,12 +322,12 @@ export function createGame(ctx: GameContext): GameInstance {
   const retryBtn = document.createElement('button');
   retryBtn.type = 'button';
   retryBtn.className = 'arcade-btn arcade-btn-primary';
-  retryBtn.textContent = 'Play Again';
+  retryBtn.textContent = t('Play Again');
   actions.append(retryBtn);
 
   const shortcutHint = document.createElement('p');
   shortcutHint.className = 'gm-shortcut-hint key-hint';
-  shortcutHint.textContent = 'Press Space or Enter to retry';
+  shortcutHint.textContent = t('Press Space or Enter to retry');
 
   modal.append(bestBadge, heading, scoreValueEl, statsGrid, actions, shortcutHint);
   overlay.append(modal);
@@ -460,8 +462,8 @@ export function createGame(ctx: GameContext): GameInstance {
     scoreSubmitted = true;
 
     bestBadge.hidden = !isNewBest;
-    scoreValueEl.textContent = Math.round(score).toLocaleString('en-US');
-    statMaxTier.valueEl.textContent = getTier(maxTierReached).name;
+    scoreValueEl.textContent = formatInteger(score);
+    statMaxTier.valueEl.textContent = t(getTier(maxTierReached).name);
     statMerges.valueEl.textContent = String(mergeCount);
     statSupernovas.valueEl.textContent = String(supernovaCount);
 
@@ -544,7 +546,7 @@ export function createGame(ctx: GameContext): GameInstance {
       }
       score += points;
 
-      ctx.onScoreUpdate(score, chainTimer > 0 ? `×${chainMultiplier} Chain` : undefined);
+      ctx.onScoreUpdate(score, chainTimer > 0 ? t('×{n} Chain', { n: chainMultiplier }) : undefined);
 
       if (action.kind === 'supernova') {
         supernovaCount += 1;
@@ -582,14 +584,14 @@ export function createGame(ctx: GameContext): GameInstance {
           shape: 'circle',
           drag: 2.8,
         });
-        fx.floatText(action.x, action.y - 16, `SUPERNOVA! +${points}`, starColor, {
+        fx.floatText(action.x, action.y - 16, t('SUPERNOVA! +{n}', { n: points }), starColor, {
           size: 20,
           life: 1.15,
           vy: -58,
           weight: 800,
         });
         if (multiplier >= 2) {
-          fx.floatText(action.x, action.y + 14, `CHAIN ×${multiplier}!`, theme.warning, {
+          fx.floatText(action.x, action.y + 14, t('CHAIN ×{n}!', { n: multiplier }), theme.warning, {
             size: 16,
             life: 0.95,
             vy: -40,
@@ -643,7 +645,7 @@ export function createGame(ctx: GameContext): GameInstance {
           fx.floatText(
             action.x,
             action.y - resultSpec.radius * 0.35 - 20,
-            `CHAIN ×${multiplier}!`,
+            t('CHAIN ×{n}!', { n: multiplier }),
             theme.warning,
             {
               size: 15,
@@ -918,7 +920,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const counting = dangerElapsed > 0.1 && !gameOver;
     if (!counting) {
       const labelSize = readable(12);
-      drawLabel(c, `${DANGER_DWELL_SEC} s above this line = game over`, 12, DANGER_Y - labelSize * 0.72, {
+      drawLabel(c, t('{n} s above this line = game over', { n: DANGER_DWELL_SEC }), 12, DANGER_Y - labelSize * 0.72, {
         color: theme.danger,
         fontSize: labelSize,
         fontWeight: 700,
@@ -1006,8 +1008,8 @@ export function createGame(ctx: GameContext): GameInstance {
       drawLabel(
         c,
         isTouch()
-          ? 'Drag to aim  ·  Let go to drop'
-          : 'Move pointer or A / D to aim  ·  Click or Space to drop',
+          ? t('Drag to aim  ·  Let go to drop')
+          : t('Move pointer or A / D to aim  ·  Click or Space to drop'),
         WELL_W * 0.5,
         hintY,
         {
@@ -1021,7 +1023,7 @@ export function createGame(ctx: GameContext): GameInstance {
       );
       drawLabel(
         c,
-        'Match identical jewel polygons to evolve up to the Star',
+        t('Match identical jewel polygons to evolve up to the Star'),
         WELL_W * 0.5,
         hintY + 22,
         {
@@ -1049,7 +1051,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.strokeStyle = theme.danger;
       c.lineWidth = 2;
       c.stroke();
-      drawLabel(c, `Game over in ${remaining.toFixed(1)} s`, WELL_W * 0.5, py + countdownH * 0.5 + 0.5, {
+      drawLabel(c, t('Game over in {n} s', { n: formatFixed(remaining, 1) }), WELL_W * 0.5, py + countdownH * 0.5 + 0.5, {
         color: theme.danger,
         fontSize: countdownSize,
         fontWeight: 800,
@@ -1089,7 +1091,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.lineWidth = 2;
       c.stroke();
 
-      drawLabel(c, `CHAIN ×${chainMultiplier}!`, 0, -2, {
+      drawLabel(c, t('CHAIN ×{n}!', { n: chainMultiplier }), 0, -2, {
         color: bannerColor,
         fontSize: 15,
         fontWeight: 800,

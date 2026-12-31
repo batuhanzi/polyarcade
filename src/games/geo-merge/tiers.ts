@@ -1,10 +1,10 @@
+import type { Text } from './tr';
 import type { ParticleShape } from '../../core/fx';
 import type { ThemePalette } from '../../core/types';
 
 export interface TierSpec {
   readonly index: number;
-  readonly name: string;
-  readonly shortName: string;
+  readonly name: Text;
   /** Number of polygon sides (0 = circle, 5 with isStar = 5-pointed star) */
   readonly sides: number;
   readonly isStar: boolean;
@@ -25,7 +25,6 @@ export const TIERS: readonly TierSpec[] = [
   {
     index: 0,
     name: 'Dot',
-    shortName: 'Dot',
     sides: 0,
     isStar: false,
     radius: 16,
@@ -37,7 +36,6 @@ export const TIERS: readonly TierSpec[] = [
   {
     index: 1,
     name: 'Triangle',
-    shortName: 'Tri',
     sides: 3,
     isStar: false,
     radius: 22,
@@ -49,7 +47,6 @@ export const TIERS: readonly TierSpec[] = [
   {
     index: 2,
     name: 'Square',
-    shortName: 'Sqr',
     sides: 4,
     isStar: false,
     radius: 29,
@@ -61,7 +58,6 @@ export const TIERS: readonly TierSpec[] = [
   {
     index: 3,
     name: 'Pentagon',
-    shortName: 'Pent',
     sides: 5,
     isStar: false,
     radius: 37,
@@ -73,7 +69,6 @@ export const TIERS: readonly TierSpec[] = [
   {
     index: 4,
     name: 'Hexagon',
-    shortName: 'Hex',
     sides: 6,
     isStar: false,
     radius: 46,
@@ -85,7 +80,6 @@ export const TIERS: readonly TierSpec[] = [
   {
     index: 5,
     name: 'Heptagon',
-    shortName: 'Hept',
     sides: 7,
     isStar: false,
     radius: 56,
@@ -97,7 +91,6 @@ export const TIERS: readonly TierSpec[] = [
   {
     index: 6,
     name: 'Octagon',
-    shortName: 'Oct',
     sides: 8,
     isStar: false,
     radius: 68,
@@ -109,7 +102,6 @@ export const TIERS: readonly TierSpec[] = [
   {
     index: 7,
     name: 'Star',
-    shortName: 'Star',
     sides: 5,
     isStar: true,
     radius: 82,

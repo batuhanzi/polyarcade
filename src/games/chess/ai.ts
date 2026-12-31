@@ -13,10 +13,11 @@ import {
   type Color,
   type Move,
 } from './rules';
+import type { Text } from './tr';
 
 export interface LevelDef {
-  name: string;
-  description: string;
+  name: Text;
+  description: Text;
   /** Deepest full-width search, in half-moves */
   depth: number;
   /** Time limit; the best move so far is played when it runs out */

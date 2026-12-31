@@ -72,6 +72,16 @@ Their `__tests__/pacing.test.ts` plays the economy and checks that the first res
 - Where a mouse gets a hover preview, the first touch tap previews and the second acts (Tile Tactics, Grid Duel).
 - Micro Ledger fits without scrolling on desktop.
 
+## Languages
+
+The arcade is in English or Turkish (`src/core/i18n.ts`); the calculator cover is always English. English is the source text and the key: `t('Got It')`, with values as `t('Level {n}', { n })`. A text without a Turkish version does not compile.
+
+- Shared texts are in `src/core/texts.ts`, the game list in `src/core/registry-tr.ts` (a test compares it with `registry.ts`).
+- `genre` in the registry stays the English key; show `t(genre)`. Use `localizeGame(meta)` for anything shown from the registry.
+- Made-up game names stay English; real ones are translated (Chess is Satranç).
+- Use `formatInteger` for thousands, and `toLocaleUpperCase(getLang())`, never `toUpperCase()`, for shown text: Turkish i becomes İ.
+- Turkish texts address the player as "sen". Phone tests should also run in Turkish, which is often longer.
+
 ## Adding a game
 
 1. Create `src/games/<id>/` with `index.ts`, pure rules modules with tests, and a `style.css` using a unique class prefix.

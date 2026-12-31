@@ -1,4 +1,5 @@
 import type { PowerUpType } from './bricks';
+import { t, type Text } from './tr';
 
 /** Filled shapes in a 16 x 16 box, drawn on the falling power-ups and shown in the HUD */
 export const POWERUP_ICONS: Record<PowerUpType, string> = {
@@ -12,7 +13,7 @@ export const POWERUP_ICONS: Record<PowerUpType, string> = {
   L: 'M10 0L2.6 9H7L5.8 16L13.4 6.6H8.8z',
 };
 
-export const POWERUP_NAMES: Record<PowerUpType, string> = {
+export const POWERUP_NAMES: Record<PowerUpType, Text> = {
   M: 'Multi-ball',
   W: 'Wide paddle',
   P: 'Piercing',
@@ -22,13 +23,13 @@ export const POWERUP_NAMES: Record<PowerUpType, string> = {
 export function explainPowerUp(type: PowerUpType, touch: boolean): string {
   switch (type) {
     case 'M':
-      return 'Multi-ball: two more balls';
+      return t('Multi-ball: two more balls');
     case 'W':
-      return 'Wide paddle: catches more';
+      return t('Wide paddle: catches more');
     case 'P':
-      return 'Piercing: balls fly through prisms';
+      return t('Piercing: balls fly through prisms');
     case 'L':
-      return touch ? 'Laser: tap or hold to fire' : 'Laser: click or Space to fire';
+      return touch ? t('Laser: tap or hold to fire') : t('Laser: click or Space to fire');
   }
 }
 

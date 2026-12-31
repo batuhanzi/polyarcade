@@ -1,3 +1,5 @@
+import type { Text } from './tr';
+
 export type GravityDir = 1 | -1;
 export type SpikeDir = 'up' | 'down' | 'left' | 'right';
 
@@ -55,8 +57,8 @@ export interface PortalDef {
 
 export interface ChamberDef {
   readonly id: number;
-  readonly name: string;
-  readonly subtitle: string;
+  readonly name: Text;
+  readonly subtitle: Text;
   readonly spawn: { readonly x: number; readonly y: number; readonly gDir: GravityDir };
   readonly exit: PortalDef;
   readonly platforms: readonly Rect[];

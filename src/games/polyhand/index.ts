@@ -1,6 +1,7 @@
 import './style.css';
 import { createGameLoop } from '../../core/loop';
 import { isTouch } from '../../core/viewport';
+import { formatInteger } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   getBossById,
@@ -46,6 +47,8 @@ import {
   type ScoreBreakdown,
   type ScoreOptions,
 } from './scoring';
+import { formatMult } from './format';
+import { t } from './tr';
 
 const BASE_HANDS = 4;
 const BASE_DISCARDS = 3;
@@ -139,11 +142,7 @@ function hexToRgba(hex: string, alpha: number): string {
 }
 
 function formatNum(n: number): string {
-  return Math.round(n).toLocaleString('en-US');
-}
-
-function formatMult(m: number): string {
-  return Number.isInteger(m) ? String(m) : m.toFixed(2).replace(/0$/, '');
+  return formatInteger(n);
 }
 
 /**
@@ -564,8 +563,8 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const syncStageHud = (displayedTotal = state.totalRunScore): void => {
     const label = state.endless
-      ? `Endless R${state.round}`
-      : `Round ${state.round}/${VICTORY_ROUND}`;
+      ? t('Endless R{n}', { n: state.round })
+      : t('Round {n}', { n: `${state.round}/${VICTORY_ROUND}` });
     ctx.onScoreUpdate(displayedTotal, label);
   };
 
@@ -609,9 +608,9 @@ export function createGame(ctx: GameContext): GameInstance {
         getBonusClearCredits(state.modifiers)
       );
       state.credits += reward.total;
-      const parts = [`+$${reward.base} Clear`];
-      if (reward.handsBonus > 0) parts.push(`+$${reward.handsBonus} Hands`);
-      if (reward.modifierBonus > 0) parts.push(`+$${reward.modifierBonus} Dividend`);
+      const parts = [t('+${n} Clear', { n: reward.base })];
+      if (reward.handsBonus > 0) parts.push(t('+${n} Hands', { n: reward.handsBonus }));
+      if (reward.modifierBonus > 0) parts.push(t('+${n} Dividend', { n: reward.modifierBonus }));
       state.lastRewardSummary = parts.join(' · ');
 
       if (!state.endless && state.round === VICTORY_ROUND) {
@@ -646,7 +645,7 @@ export function createGame(ctx: GameContext): GameInstance {
       state.drawPile = drawRes.drawPile;
       state.discardPile = drawRes.discardPile;
       if (drawRes.reshuffled) {
-        showToast('Discard pile reshuffled into deck');
+        showToast(t('Discard pile reshuffled into deck'));
       }
     }
 
@@ -743,7 +742,7 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
     if (state.selectedIds.size >= MAX_PLAY_CARDS) {
-      showToast('Max 5 cards per hand');
+      showToast(t('Max 5 cards per hand'));
       return;
     }
     state.selectedIds.add(cardId);
@@ -828,7 +827,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     ctx.audio.playBounce(0.6);
     if (drawRes.reshuffled) {
-      showToast('Discard pile reshuffled into deck');
+      showToast(t('Discard pile reshuffled into deck'));
     }
     saveRun();
     renderAll();
@@ -840,11 +839,11 @@ export function createGame(ctx: GameContext): GameInstance {
     const mod = state.shopOffers.find((m) => m.id === modId);
     if (!mod) return;
     if (state.modifiers.length >= MAX_MODIFIER_SLOTS) {
-      showToast('Modifier slots full — sell one first');
+      showToast(t('Modifier slots full — sell one first'));
       return;
     }
     if (state.credits < mod.cost) {
-      showToast('Not enough credits');
+      showToast(t('Not enough credits'));
       return;
     }
 
@@ -864,7 +863,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const refund = getModifierSellValue(removed);
     state.credits += refund;
     ctx.audio.playClick();
-    showToast(`Sold ${removed.name} (+$${refund})`);
+    showToast(t('Sold {name} (+${n})', { name: t(removed.name), n: refund }));
     saveRun();
     renderAll();
   };
@@ -875,9 +874,9 @@ export function createGame(ctx: GameContext): GameInstance {
     const modal = document.createElement('div');
     modal.className = 'arcade-modal';
     const heading = document.createElement('h3');
-    heading.textContent = mod.name;
+    heading.textContent = t(mod.name);
     const text = document.createElement('p');
-    text.textContent = mod.description;
+    text.textContent = t(mod.description);
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
     const addButton = (label: string, variant: string, action?: () => void): void => {
@@ -893,8 +892,8 @@ export function createGame(ctx: GameContext): GameInstance {
       });
       actions.append(btn);
     };
-    addButton('Close', 'arcade-btn-primary');
-    addButton(`Sell for $${getModifierSellValue(mod)}`, '', () => sellModifier(mod.id));
+    addButton(t('Close'), 'arcade-btn-primary');
+    addButton(t('Sell for ${n}', { n: getModifierSellValue(mod) }), '', () => sellModifier(mod.id));
     modal.append(heading, text, actions);
     confirmOverlay.replaceChildren(modal);
     confirmOverlay.hidden = false;
@@ -904,7 +903,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const rerollShop = (): void => {
     if (state.phase !== 'shop' || anim) return;
     if (state.credits < state.rerollCost) {
-      showToast('Not enough credits to reroll');
+      showToast(t('Not enough credits to reroll'));
       return;
     }
     state.credits -= state.rerollCost;
@@ -941,7 +940,7 @@ export function createGame(ctx: GameContext): GameInstance {
     state.shopSoldIds.clear();
     state.rerollCost = BASE_REROLL_COST;
 
-    if (boss) showToast(`Boss round: ${boss.name}`);
+    if (boss) showToast(t('Boss round: {name}', { name: t(boss.name) }));
     ctx.audio.playClick();
     syncStageHud();
     saveRun();
@@ -994,14 +993,16 @@ export function createGame(ctx: GameContext): GameInstance {
     const modal = document.createElement('div');
     modal.className = 'arcade-modal';
     const h2 = document.createElement('h2');
-    h2.textContent = 'Start a new run?';
+    h2.textContent = t('Start a new run?');
     const p = document.createElement('p');
-    p.textContent = `Your current run (round ${state.round}) will be lost. Its score so far still counts toward your best.`;
+    p.textContent = t('Your current run (round {n}) will be lost. Its score so far still counts toward your best.', {
+      n: state.round,
+    });
 
     const keepBtn = document.createElement('button');
     keepBtn.type = 'button';
     keepBtn.className = 'arcade-btn arcade-btn-primary';
-    keepBtn.textContent = 'Keep Playing';
+    keepBtn.textContent = t('Keep Playing');
     keepBtn.addEventListener('click', () => {
       ctx.audio.playClick();
       confirmOverlay.hidden = true;
@@ -1010,7 +1011,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const newBtn = document.createElement('button');
     newBtn.type = 'button';
     newBtn.className = 'arcade-btn arcade-btn-danger';
-    newBtn.textContent = 'New Run';
+    newBtn.textContent = t('New Run');
     newBtn.addEventListener('click', () => {
       ctx.audio.playClick();
       const score = state.totalRunScore + (anim?.breakdown.total ?? 0);
@@ -1054,8 +1055,8 @@ export function createGame(ctx: GameContext): GameInstance {
     const text = document.createElement('span');
     text.className = 'ph-boss-text';
     const name = document.createElement('strong');
-    name.textContent = `${boss.name}:`;
-    text.append(name, ` ${boss.rule}`);
+    name.textContent = `${t(boss.name)}:`;
+    text.append(name, ` ${t(boss.rule)}`);
     strip.append(tag, text);
     return strip;
   };
@@ -1076,21 +1077,21 @@ export function createGame(ctx: GameContext): GameInstance {
     const badge = document.createElement('span');
     badge.className = `ph-round-badge${state.endless ? ' ph-is-endless' : ''}`;
     badge.textContent = state.endless
-      ? `Endless R${state.round}`
-      : `Round ${state.round} / ${VICTORY_ROUND}`;
+      ? t('Endless R{n}', { n: state.round })
+      : t('Round {n}', { n: `${state.round} / ${VICTORY_ROUND}` });
 
     const cred = document.createElement('span');
     cred.className = 'ph-credits-pill';
     cred.textContent = `$${state.credits}`;
-    cred.title = 'Credits for the between-round shop';
+    cred.title = t('Credits for the between-round shop');
 
     left.append(badge, cred);
 
     const ranksBtn = document.createElement('button');
     ranksBtn.type = 'button';
     ranksBtn.className = 'ph-ranks-btn';
-    ranksBtn.innerHTML = `${ranksIconSvg()}<span>Hand Ranks</span>`;
-    ranksBtn.title = 'View all 10 hand ranks & deck rules';
+    ranksBtn.innerHTML = `${ranksIconSvg()}<span data-short="${t('Ranks')}">${t('Hand Ranks')}</span>`;
+    ranksBtn.title = t('View all 10 hand ranks & deck rules');
     ranksBtn.addEventListener('click', () => {
       ranksBtn.blur();
       ranksOpen = !ranksOpen;
@@ -1104,7 +1105,7 @@ export function createGame(ctx: GameContext): GameInstance {
     targetRow.className = 'ph-target-row';
     const targetLabel = document.createElement('span');
     targetLabel.className = 'ph-target-label';
-    targetLabel.textContent = 'Round Target';
+    targetLabel.textContent = t('Round Target');
     const targetNums = document.createElement('span');
     targetNums.className = 'ph-target-nums';
     targetNums.innerHTML = `${formatNum(displayedRoundScore)} <span>/ ${formatNum(target)}</span>`;
@@ -1124,18 +1125,18 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const handsChip = document.createElement('span');
     handsChip.className = `ph-stat-chip${state.handsLeft <= 1 ? ' ph-is-low' : ''}`;
-    handsChip.innerHTML = `<span class="ph-stat-dot"></span>Hands <strong>${state.handsLeft}</strong>`;
+    handsChip.innerHTML = `<span class="ph-stat-dot"></span>${t('Hands')} <strong>${state.handsLeft}</strong>`;
 
     const discardsChip = document.createElement('span');
     discardsChip.className = `ph-stat-chip${state.discardsLeft === 0 ? ' ph-is-low' : ''}`;
-    discardsChip.innerHTML = `<span class="ph-stat-dot ph-dot-discard"></span>Discards <strong>${state.discardsLeft}</strong>`;
+    discardsChip.innerHTML = `<span class="ph-stat-dot ph-dot-discard"></span>${t('Discards')} <strong>${state.discardsLeft}</strong>`;
 
     const deckBtn = document.createElement('button');
     deckBtn.type = 'button';
     deckBtn.className = 'ph-stat-chip ph-deck-btn';
     const deckCount = state.phase === 'shop' ? 36 : state.drawPile.length;
-    deckBtn.innerHTML = `<span class="ph-stat-dot ph-dot-deck"></span>Deck <strong>${deckCount}/36</strong>`;
-    deckBtn.title = 'See which cards are left';
+    deckBtn.innerHTML = `<span class="ph-stat-dot ph-dot-deck"></span>${t('Deck')} <strong>${deckCount}/36</strong>`;
+    deckBtn.title = t('See which cards are left');
     deckBtn.disabled = Boolean(anim);
     deckBtn.addEventListener('click', () => {
       deckBtn.blur();
@@ -1148,7 +1149,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const boss = activeBoss();
     if (boss) {
       const hit = anim ? anim.breakdown.bossHit : Boolean(preview?.bossHit);
-      roundPanelEl.append(buildBossStrip(boss, 'Boss', hit));
+      roundPanelEl.append(buildBossStrip(boss, t('Boss'), hit));
     }
   };
 
@@ -1159,13 +1160,13 @@ export function createGame(ctx: GameContext): GameInstance {
     head.className = 'ph-mods-head';
     const title = document.createElement('span');
     title.className = 'ph-mods-title';
-    title.textContent = `Rule Modifiers (${state.modifiers.length} / ${MAX_MODIFIER_SLOTS})`;
+    title.textContent = t('Rule Modifiers ({n})', { n: `${state.modifiers.length} / ${MAX_MODIFIER_SLOTS}` });
     const hint = document.createElement('span');
     hint.className = 'ph-mods-hint';
     hint.textContent =
       state.modifiers.length > 0
-        ? 'Triggers left-to-right · Sell refunds half, rounded down'
-        : 'Buy synergies in the Shop after Round 1';
+        ? t('Triggers left-to-right · Sell refunds half, rounded down')
+        : t('Buy synergies in the Shop after Round 1');
     head.append(title, hint);
 
     const grid = document.createElement('div');
@@ -1179,7 +1180,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
       if (!mod) {
         slot.className = 'ph-mod-slot ph-is-empty';
-        slot.textContent = `Slot ${i + 1}`;
+        slot.textContent = t('Slot {n}', { n: i + 1 });
         grid.append(slot);
         continue;
       }
@@ -1192,7 +1193,7 @@ export function createGame(ctx: GameContext): GameInstance {
       }`;
       slot.style.setProperty('--ph-mod-color', `var(--ph-c${mod.accentIndex})`);
       slot.style.setProperty('--ph-mod-soft', `var(--ph-c${mod.accentIndex}-soft)`);
-      slot.title = `${mod.name} (${mod.rarity}): ${mod.description}`;
+      slot.title = `${t(mod.name)} (${t(mod.rarity)}): ${t(mod.description)}`;
       slot.addEventListener('click', () => openModifier(mod));
 
       const top = document.createElement('div');
@@ -1204,7 +1205,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
       const name = document.createElement('span');
       name.className = 'ph-mod-name';
-      name.textContent = mod.name;
+      name.textContent = t(mod.name);
 
       top.append(icon, name);
 
@@ -1213,14 +1214,14 @@ export function createGame(ctx: GameContext): GameInstance {
 
       const tag = document.createElement('span');
       tag.className = 'ph-mod-tag';
-      tag.textContent = mod.shortTag;
+      tag.textContent = t(mod.shortTag);
 
       const sellBtn = document.createElement('button');
       sellBtn.type = 'button';
       sellBtn.className = 'ph-mod-sell';
       const refund = getModifierSellValue(mod);
       sellBtn.textContent = `+$${refund}`;
-      sellBtn.title = `Sell ${mod.name} for $${refund}`;
+      sellBtn.title = t('Sell {name} for ${n}', { name: t(mod.name), n: refund });
       sellBtn.disabled = Boolean(anim) || state.phase === 'victory' || state.phase === 'gameover';
       sellBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1279,7 +1280,11 @@ export function createGame(ctx: GameContext): GameInstance {
       btn.style.setProperty('--ph-tilt', `${opts.tiltDeg.toFixed(1)}deg`);
     }
 
-    const label = `${COLOR_LABELS[cIdx]} ${SHAPE_LABELS[card.shape]} ${card.value}`;
+    const label = t('{color} {shape} {n}', {
+      color: t(COLOR_LABELS[cIdx]),
+      shape: t(SHAPE_LABELS[card.shape]),
+      n: card.value,
+    });
     btn.setAttribute('aria-label', label);
     btn.title = label;
 
@@ -1354,32 +1359,32 @@ export function createGame(ctx: GameContext): GameInstance {
       engine.innerHTML = `
         <div class="ph-engine-head">
           <div class="ph-rank-pill">
-            <span class="ph-rank-badge">${anim.breakdown.evaluation.rank.name}</span>
-            <span class="ph-rank-meta">Base ${anim.breakdown.baseChips} × ${anim.breakdown.baseMult}</span>
+            <span class="ph-rank-badge">${t(anim.breakdown.evaluation.rank.name)}</span>
+            <span class="ph-rank-meta">${t('Base {n}', { n: `${anim.breakdown.baseChips} × ${anim.breakdown.baseMult}` })}</span>
           </div>
           ${
             anim.breakdown.steps[anim.stepIndex]?.multFactor === 0.5
-              ? `<span class="ph-half-tag">Half score</span>`
+              ? `<span class="ph-half-tag">${t('Half score')}</span>`
               : willClear
-              ? `<span class="ph-clear-tag">Target Met</span>`
+              ? `<span class="ph-clear-tag">${t('Target Met')}</span>`
               : ''
           }
         </div>
         <div class="ph-eq-row">
           <div class="ph-counter-box ph-box-chips${popChips ? ' ph-is-popping' : ''}">
-            <span class="ph-counter-label">Chips</span>
+            <span class="ph-counter-label">${t('Chips')}</span>
             <span class="ph-counter-val">${formatNum(anim.displayedChips)}</span>
           </div>
           <span class="ph-eq-sym">×</span>
           <div class="ph-counter-box ph-box-mult${popMult ? ' ph-is-popping' : ''}">
-            <span class="ph-counter-label">Mult</span>
+            <span class="ph-counter-label">${t('Mult')}</span>
             <span class="ph-counter-val">${formatMult(anim.displayedMult)}</span>
           </div>
           <span class="ph-eq-sym">=</span>
           <div class="ph-counter-box ph-box-total${
             anim.phase === 'rollup' ? ' ph-is-burst' : ''
           }${popTotal ? ' ph-is-popping' : ''}">
-            <span class="ph-counter-label">Hand Score</span>
+            <span class="ph-counter-label">${t('Hand Score')}</span>
             <span class="ph-counter-val">${formatNum(totalDisplay)}</span>
           </div>
         </div>
@@ -1432,24 +1437,24 @@ export function createGame(ctx: GameContext): GameInstance {
       engine.innerHTML = `
         <div class="ph-engine-head">
           <div class="ph-rank-pill">
-            <span class="ph-rank-badge">${preview.evaluation.rank.name}</span>
-            <span class="ph-rank-meta">Base ${preview.baseChips} × ${preview.baseMult} · ${scoredCount}/${playedCount} scoring</span>
+            <span class="ph-rank-badge">${t(preview.evaluation.rank.name)}</span>
+            <span class="ph-rank-meta">${t('Base {n}', { n: `${preview.baseChips} × ${preview.baseMult}` })} · ${t('{n} scoring', { n: `${scoredCount}/${playedCount}` })}</span>
           </div>
-          ${willClear ? `<span class="ph-clear-tag">Clears Round</span>` : ''}
+          ${willClear ? `<span class="ph-clear-tag">${t('Clears Round')}</span>` : ''}
         </div>
         <div class="ph-eq-row">
           <div class="ph-counter-box ph-box-chips">
-            <span class="ph-counter-label">Chips</span>
+            <span class="ph-counter-label">${t('Chips')}</span>
             <span class="ph-counter-val">${formatNum(preview.finalChips)}</span>
           </div>
           <span class="ph-eq-sym">×</span>
           <div class="ph-counter-box ph-box-mult">
-            <span class="ph-counter-label">Mult</span>
+            <span class="ph-counter-label">${t('Mult')}</span>
             <span class="ph-counter-val">${formatMult(preview.finalMult)}</span>
           </div>
           <span class="ph-eq-sym">=</span>
           <div class="ph-counter-box ph-box-total${willClear ? ' ph-is-burst' : ''}">
-            <span class="ph-counter-label">Projected</span>
+            <span class="ph-counter-label">${t('Projected')}</span>
             <span class="ph-counter-val">${formatNum(preview.total)}</span>
           </div>
         </div>
@@ -1462,7 +1467,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (boss && preview.bossHit) {
         const tag = document.createElement('span');
         tag.className = 'ph-half-tag';
-        tag.textContent = `${boss.name} · ${mutedShape ? 'no chips' : 'half score'}`;
+        tag.textContent = `${t(boss.name)} · ${t(mutedShape ? 'no chips' : 'half score')}`;
         synergyStrip.append(tag);
       }
 
@@ -1474,7 +1479,7 @@ export function createGame(ctx: GameContext): GameInstance {
           tag.className = 'ph-synergy-pill ph-is-lit';
           tag.style.setProperty('--ph-mod-color', `var(--ph-c${mod.accentIndex})`);
           tag.style.setProperty('--ph-mod-soft', `var(--ph-c${mod.accentIndex}-soft)`);
-          tag.textContent = `${mod.name} · ${mod.shortTag}`;
+          tag.textContent = `${t(mod.name)} · ${t(mod.shortTag)}`;
           synergyStrip.append(tag);
         }
       } else if (!preview.bossHit) {
@@ -1482,10 +1487,10 @@ export function createGame(ctx: GameContext): GameInstance {
         note.className = 'ph-synergy-pill';
         note.textContent =
           state.modifiers.length > 0
-            ? 'No modifier triggers on this selection'
+            ? t('No modifier triggers on this selection')
             : isTouch()
-            ? 'Play Hand to score'
-            : 'Press Enter or Play Hand to score';
+            ? t('Play Hand to score')
+            : t('Press Enter or Play Hand to score');
         synergyStrip.append(note);
       }
 
@@ -1500,24 +1505,24 @@ export function createGame(ctx: GameContext): GameInstance {
     engine.innerHTML = `
       <div class="ph-engine-head">
         <div class="ph-rank-pill">
-          <span class="ph-rank-badge">Score Engine</span>
-          <span class="ph-rank-meta">${formatNum(needed)} chips needed to clear</span>
+          <span class="ph-rank-badge">${t('Score Engine')}</span>
+          <span class="ph-rank-meta">${t('{n} chips needed to clear', { n: formatNum(needed) })}</span>
         </div>
-        <span class="ph-rank-meta">Select 1–5 cards</span>
+        <span class="ph-rank-meta">${t('Select 1–5 cards')}</span>
       </div>
       <div class="ph-eq-row">
         <div class="ph-counter-box ph-box-chips">
-          <span class="ph-counter-label">Chips</span>
+          <span class="ph-counter-label">${t('Chips')}</span>
           <span class="ph-counter-val">0</span>
         </div>
         <span class="ph-eq-sym">×</span>
         <div class="ph-counter-box ph-box-mult">
-          <span class="ph-counter-label">Mult</span>
+          <span class="ph-counter-label">${t('Mult')}</span>
           <span class="ph-counter-val">0</span>
         </div>
         <span class="ph-eq-sym">=</span>
         <div class="ph-counter-box ph-box-total">
-          <span class="ph-counter-label">Projected</span>
+          <span class="ph-counter-label">${t('Projected')}</span>
           <span class="ph-counter-val">0</span>
         </div>
       </div>
@@ -1527,13 +1532,13 @@ export function createGame(ctx: GameContext): GameInstance {
           ${shapeSvg('triangle', 'var(--ph-c1)', 'var(--ph-c1-soft)', true)}
           ${shapeSvg('square', 'var(--ph-c2)', 'var(--ph-c2-soft)', true)}
           ${shapeSvg('diamond', 'var(--ph-c3)', 'var(--ph-c3-soft)', true)}
-          <span>Match Shapes, Colors, Pairs, or Straights</span>
+          <span>${t('Match Shapes, Colors, Pairs, or Straights')}</span>
         </span>
         <span class="ph-idle-keys">
-          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">1–8</kbd> Toggle</span>
-          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">Enter</kbd> Play</span>
-          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">D</kbd> Discard</span>
-          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">V</kbd> Deck</span>
+          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">1–8</kbd> ${t('Toggle')}</span>
+          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">Enter</kbd> ${t('Play')}</span>
+          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">D</kbd> ${t('Discard')}</span>
+          <span class="ph-idle-key-pair"><kbd class="arcade-kbd">V</kbd> ${t('Deck')}</span>
         </span>
       </div>
     `;
@@ -1553,14 +1558,14 @@ export function createGame(ctx: GameContext): GameInstance {
     titleWrap.className = 'ph-shop-title-wrap';
     const title = document.createElement('h2');
     title.className = 'ph-shop-title';
-    title.textContent = `Modifier Shop — Round ${state.round} Cleared`;
+    title.textContent = t('Modifier Shop — Round {n} Cleared', { n: state.round });
     const sub = document.createElement('div');
     sub.className = 'ph-shop-sub';
-    const nextTarget = `Next Target: ${formatNum(getRoundTarget(state.round + 1))}`;
+    const nextTarget = t('Next Target: {n}', { n: formatNum(getRoundTarget(state.round + 1)) });
     if (state.lastRewardSummary) {
       const earned = document.createElement('strong');
       earned.textContent = state.lastRewardSummary;
-      sub.append('Earned ', earned, ` · ${nextTarget}`);
+      sub.append(`${t('Earned')} `, earned, ` · ${nextTarget}`);
     } else {
       sub.textContent = nextTarget;
     }
@@ -1572,7 +1577,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const rerollBtn = document.createElement('button');
     rerollBtn.type = 'button';
     rerollBtn.className = 'arcade-btn';
-    rerollBtn.textContent = `Reroll · $${state.rerollCost}`;
+    rerollBtn.textContent = t('Reroll · ${n}', { n: state.rerollCost });
     rerollBtn.disabled = state.credits < state.rerollCost;
     rerollBtn.addEventListener('click', () => {
       rerollBtn.blur();
@@ -1582,7 +1587,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const nextBtn = document.createElement('button');
     nextBtn.type = 'button';
     nextBtn.className = 'arcade-btn arcade-btn-primary';
-    nextBtn.textContent = `Start Round ${state.round + 1} →`;
+    nextBtn.textContent = t('Start Round {n} →', { n: state.round + 1 });
     nextBtn.addEventListener('click', () => {
       nextBtn.blur();
       startNextRound();
@@ -1596,7 +1601,7 @@ export function createGame(ctx: GameContext): GameInstance {
       ? [
           buildBossStrip(
             state.boss,
-            bossRound === state.round + 1 ? 'Next round: boss' : `Boss in round ${bossRound}`
+            bossRound === state.round + 1 ? t('Next round: boss') : t('Boss in round {n}', { n: bossRound })
           ),
         ]
       : [];
@@ -1625,34 +1630,34 @@ export function createGame(ctx: GameContext): GameInstance {
 
       const cat = document.createElement('span');
       cat.className = 'ph-cat-pill';
-      cat.textContent = getModifierCategory(mod);
+      cat.textContent = t(getModifierCategory(mod));
 
       const rarity = document.createElement('span');
       rarity.className = `ph-rarity-pill ph-rarity-${mod.rarity}`;
-      rarity.textContent = mod.rarity;
+      rarity.textContent = t(mod.rarity);
 
       badges.append(cat, rarity);
       top.append(icon, badges);
 
       const name = document.createElement('h3');
       name.className = 'ph-shop-card-name';
-      name.textContent = mod.name;
+      name.textContent = t(mod.name);
 
       const desc = document.createElement('p');
       desc.className = 'ph-shop-card-desc';
-      desc.textContent = mod.description;
+      desc.textContent = t(mod.description);
 
       const buyBtn = document.createElement('button');
       buyBtn.type = 'button';
       buyBtn.className = 'arcade-btn arcade-btn-primary';
       if (sold) {
-        buyBtn.textContent = 'Purchased';
+        buyBtn.textContent = t('Purchased');
         buyBtn.disabled = true;
       } else if (slotsFull) {
-        buyBtn.textContent = 'Slots Full (Sell Above)';
+        buyBtn.textContent = t('Slots Full (Sell Above)');
         buyBtn.disabled = true;
       } else {
-        buyBtn.textContent = `Buy · $${mod.cost}`;
+        buyBtn.textContent = t('Buy · ${n}', { n: mod.cost });
         buyBtn.disabled = state.credits < mod.cost;
       }
       buyBtn.addEventListener('click', () => {
@@ -1666,7 +1671,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const footer = document.createElement('div');
     footer.className = 'ph-shop-footer';
-    footer.innerHTML = `<span>36-Card Latin Deck resets &amp; shuffles each round</span><span>Credits available: <strong>$${state.credits}</strong></span>`;
+    footer.innerHTML = `<span>${t('36-Card Latin Deck resets & shuffles each round')}</span><span>${t('Credits available:')} <strong>$${state.credits}</strong></span>`;
 
     shop.append(header, ...bossStrip, grid, footer);
     arenaEl.append(shop);
@@ -1686,13 +1691,13 @@ export function createGame(ctx: GameContext): GameInstance {
     sortGroup.className = 'ph-sort-group';
     const sortLabel = document.createElement('span');
     sortLabel.className = 'ph-sort-label';
-    sortLabel.textContent = 'Sort';
+    sortLabel.textContent = t('Sort');
     sortGroup.append(sortLabel);
 
     const modes: { id: SortMode; label: string }[] = [
-      { id: 'value', label: 'Value' },
-      { id: 'shape', label: 'Shape' },
-      { id: 'color', label: 'Color' },
+      { id: 'value', label: t('Value') },
+      { id: 'shape', label: t('Shape') },
+      { id: 'color', label: t('Color') },
     ];
     for (const m of modes) {
       const btn = document.createElement('button');
@@ -1711,13 +1716,13 @@ export function createGame(ctx: GameContext): GameInstance {
     selInfo.className = 'ph-sel-info';
     const selCount = state.selectedIds.size;
     const selText = document.createElement('span');
-    selText.textContent = `${selCount} / ${MAX_PLAY_CARDS} selected`;
+    selText.textContent = t('{n} selected', { n: `${selCount} / ${MAX_PLAY_CARDS}` });
     selInfo.append(selText);
     if (selCount > 0 && !anim) {
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'ph-clear-btn';
-      clearBtn.textContent = 'Clear';
+      clearBtn.textContent = t('Clear');
       clearBtn.addEventListener('click', () => {
         clearBtn.blur();
         clearSelection();
@@ -1731,7 +1736,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const discardBtn = document.createElement('button');
     discardBtn.type = 'button';
     discardBtn.className = 'arcade-btn';
-    discardBtn.innerHTML = `Discard (${state.discardsLeft}) <kbd class="arcade-kbd">D</kbd>`;
+    discardBtn.innerHTML = `${t('Discard ({n})', { n: state.discardsLeft })} <kbd class="arcade-kbd">D</kbd>`;
     discardBtn.disabled = Boolean(anim) || selCount === 0 || state.discardsLeft <= 0;
     discardBtn.addEventListener('click', () => {
       discardBtn.blur();
@@ -1741,7 +1746,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const playBtn = document.createElement('button');
     playBtn.type = 'button';
     playBtn.className = 'arcade-btn arcade-btn-primary';
-    playBtn.innerHTML = `Play Hand <kbd class="arcade-kbd">Enter</kbd>`;
+    playBtn.innerHTML = `${t('Play Hand')} <kbd class="arcade-kbd">Enter</kbd>`;
     playBtn.disabled = Boolean(anim) || selCount === 0 || state.handsLeft <= 0;
     playBtn.addEventListener('click', () => {
       playBtn.blur();
@@ -1792,7 +1797,7 @@ export function createGame(ctx: GameContext): GameInstance {
         const pill = document.createElement('span');
         pill.className = 'ph-scoring-pill';
         pill.style.setProperty('--ph-card-color', `var(--ph-c${card.colorIndex})`);
-        pill.textContent = card.shape === mutedShape ? 'NO CHIPS' : 'SCORING';
+        pill.textContent = card.shape === mutedShape ? t('NO CHIPS') : t('SCORING');
         slot.append(pill);
       }
 
@@ -1813,11 +1818,11 @@ export function createGame(ctx: GameContext): GameInstance {
     const head = document.createElement('div');
     head.className = 'ph-ranks-modal-head';
     const h3 = document.createElement('h3');
-    h3.textContent = 'Hand Ranks Guide';
+    h3.textContent = t('Hand Ranks Guide');
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'arcade-btn arcade-btn-sm';
-    closeBtn.textContent = 'Close';
+    closeBtn.textContent = t('Close');
     closeBtn.addEventListener('click', () => {
       closeBtn.blur();
       ranksOpen = false;
@@ -1835,10 +1840,10 @@ export function createGame(ctx: GameContext): GameInstance {
       const row = document.createElement('div');
       row.className = 'ph-rank-row';
       row.innerHTML = `
-        <span class="ph-rank-row-name">${rank.name}</span>
-        <span class="ph-rank-row-desc">${rank.description}</span>
+        <span class="ph-rank-row-name">${t(rank.name)}</span>
+        <span class="ph-rank-row-desc">${t(rank.description)}</span>
         <span class="ph-rank-row-val">${rank.baseChips} × ${rank.baseMult}${
-          isHalved ? ' · half' : ''
+          isHalved ? ` · ${t('half')}` : ''
         }</span>
       `;
       list.append(row);
@@ -1847,7 +1852,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const note = document.createElement('p');
     note.className = 'ph-deck-note';
     note.textContent =
-      '36-Card Latin Deck: 4 Shapes × Values 1–9 · Exactly 9 per Shape, 9 per Color, 4 per Value. Each scoring card adds its face value to Chips before Modifiers trigger.';
+      t('36-Card Latin Deck: 4 Shapes × Values 1–9 · Exactly 9 per Shape, 9 per Color, 4 per Value. Each scoring card adds its face value to Chips before Modifiers trigger.');
 
     modal.append(head, list, note);
     ranksOverlay.append(modal);
@@ -1873,9 +1878,9 @@ export function createGame(ctx: GameContext): GameInstance {
       ? getCardPlaces(createDeck(), [])
       : getCardPlaces(state.drawPile, state.hand);
     const placeLabels: Record<CardPlace, string> = {
-      deck: 'In deck',
-      hand: 'In hand',
-      gone: 'Used',
+      deck: t('In deck'),
+      hand: t('In hand'),
+      gone: t('Used'),
     };
     const cards = createDeck();
     const inDeck = cards.filter((c) => places.get(c.id) === 'deck');
@@ -1883,16 +1888,16 @@ export function createGame(ctx: GameContext): GameInstance {
     const modal = document.createElement('div');
     modal.className = 'arcade-modal ph-deck-modal';
     modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-label', 'Your deck');
+    modal.setAttribute('aria-label', t('Your deck'));
 
     const head = document.createElement('div');
     head.className = 'ph-ranks-modal-head';
     const h3 = document.createElement('h3');
-    h3.textContent = 'Your deck';
+    h3.textContent = t('Your deck');
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'arcade-btn arcade-btn-sm';
-    closeBtn.textContent = 'Close';
+    closeBtn.textContent = t('Close');
     closeBtn.addEventListener('click', () => {
       ctx.audio.playClick();
       closeDeck();
@@ -1904,7 +1909,7 @@ export function createGame(ctx: GameContext): GameInstance {
     for (const shape of SHAPES) {
       const icon = document.createElement('span');
       icon.className = 'ph-deck-shape';
-      icon.title = SHAPE_LABELS[shape];
+      icon.title = t(SHAPE_LABELS[shape]);
       icon.innerHTML = shapeSvg(shape, 'var(--ink-muted)', 'transparent', true);
       grid.append(icon);
       for (const value of DECK_VALUES) {
@@ -1918,14 +1923,18 @@ export function createGame(ctx: GameContext): GameInstance {
         cell.setAttribute('role', 'img');
         cell.setAttribute(
           'aria-label',
-          `${COLOR_LABELS[card.colorIndex]} ${SHAPE_LABELS[shape]} ${value}: ${placeLabels[place]}`
+          `${t('{color} {shape} {n}', {
+            color: t(COLOR_LABELS[card.colorIndex]),
+            shape: t(SHAPE_LABELS[shape]),
+            n: value,
+          })}: ${placeLabels[place]}`
         );
         grid.append(cell);
       }
       const left = document.createElement('strong');
       left.className = 'ph-deck-left';
       left.textContent = String(inDeck.filter((c) => c.shape === shape).length);
-      left.title = `${SHAPE_LABELS[shape]}s left in the deck`;
+      left.title = t('{shape}: left in the deck', { shape: t(SHAPE_LABELS[shape]) });
       grid.append(left);
     }
 
@@ -1933,14 +1942,14 @@ export function createGame(ctx: GameContext): GameInstance {
     colors.className = 'ph-deck-colors';
     colors.innerHTML = COLOR_LABELS.map((label, i) => {
       const count = inDeck.filter((c) => c.colorIndex === i).length;
-      return `<span style="color: var(--ph-c${i})">${label} <strong>${count}</strong></span>`;
+      return `<span style="color: var(--ph-c${i})">${t(label)} <strong>${count}</strong></span>`;
     }).join('');
 
     modal.append(head, grid, colors);
     if (inShop) {
       const note = document.createElement('p');
       note.className = 'ph-deck-note';
-      note.textContent = 'Every round starts with all 36 cards, freshly shuffled.';
+      note.textContent = t('Every round starts with all 36 cards, freshly shuffled.');
       modal.append(note);
     } else {
       const legend = document.createElement('div');
@@ -1980,7 +1989,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (state.isNewBest) {
       const badge = document.createElement('div');
       badge.className = 'arcade-badge-best';
-      badge.textContent = '★ New Personal Best';
+      badge.textContent = t('★ New Personal Best');
       modal.append(badge);
     }
 
@@ -1988,36 +1997,41 @@ export function createGame(ctx: GameContext): GameInstance {
     const p = document.createElement('p');
 
     if (state.phase === 'victory') {
-      h2.textContent = 'Run Cleared!';
+      h2.textContent = t('Run Cleared!');
       p.textContent =
-        'You conquered all 8 rounds of the geometric circuit. Push your build further in Endless mode or start a fresh deck.';
+        t('You conquered all 8 rounds of the geometric circuit. Push your build further in Endless mode or start a fresh deck.');
     } else {
-      h2.textContent = 'Out of Hands';
+      h2.textContent = t('Out of Hands');
       const target = getRoundTarget(state.round);
-      p.textContent = `Reached ${formatNum(state.roundScore)} / ${formatNum(
-        target
-      )} chips on ${state.endless ? `Endless Round ${state.round}` : `Round ${state.round}/8`}.`;
+      const reached = state.endless
+        ? 'Reached {score} / {target} chips on Endless Round {n}.'
+        : 'Reached {score} / {target} chips on Round {n}/8.';
+      p.textContent = t(reached, {
+        score: formatNum(state.roundScore),
+        target: formatNum(target),
+        n: state.round,
+      });
     }
 
     const summary = document.createElement('div');
     summary.className = 'ph-summary-grid';
     summary.innerHTML = `
       <div class="ph-summary-stat">
-        <span class="ph-summary-label">Total Score</span>
+        <span class="ph-summary-label">${t('Total Score')}</span>
         <span class="ph-summary-val">${formatNum(state.totalRunScore)}</span>
       </div>
       <div class="ph-summary-stat">
-        <span class="ph-summary-label">Round Reached</span>
+        <span class="ph-summary-label">${t('Round Reached')}</span>
         <span class="ph-summary-val">${
-          state.endless ? `Endless R${state.round}` : `${state.round} / ${VICTORY_ROUND}`
+          state.endless ? t('Endless R{n}', { n: state.round }) : `${state.round} / ${VICTORY_ROUND}`
         }</span>
       </div>
       <div class="ph-summary-stat">
-        <span class="ph-summary-label">Hands Played</span>
+        <span class="ph-summary-label">${t('Hands Played')}</span>
         <span class="ph-summary-val">${state.handsPlayed}</span>
       </div>
       <div class="ph-summary-stat">
-        <span class="ph-summary-label">Modifiers</span>
+        <span class="ph-summary-label">${t('Modifiers')}</span>
         <span class="ph-summary-val">${state.modifiers.length} / ${MAX_MODIFIER_SLOTS}</span>
       </div>
     `;
@@ -2029,7 +2043,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const endlessBtn = document.createElement('button');
       endlessBtn.type = 'button';
       endlessBtn.className = 'arcade-btn arcade-btn-primary';
-      endlessBtn.textContent = 'Continue Endless →';
+      endlessBtn.textContent = t('Continue Endless →');
       endlessBtn.addEventListener('click', () => {
         endlessBtn.blur();
         continueEndless();
@@ -2038,7 +2052,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const newRunBtn = document.createElement('button');
       newRunBtn.type = 'button';
       newRunBtn.className = 'arcade-btn';
-      newRunBtn.textContent = 'New Run';
+      newRunBtn.textContent = t('New Run');
       newRunBtn.addEventListener('click', () => {
         newRunBtn.blur();
         ctx.audio.playClick();
@@ -2050,7 +2064,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const retryBtn = document.createElement('button');
       retryBtn.type = 'button';
       retryBtn.className = 'arcade-btn arcade-btn-primary';
-      retryBtn.textContent = 'New Run';
+      retryBtn.textContent = t('New Run');
       retryBtn.addEventListener('click', () => {
         retryBtn.blur();
         ctx.audio.playClick();

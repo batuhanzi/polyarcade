@@ -15,6 +15,7 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 - **Zero External Runtime Dependencies**: No CDNs, external fonts, analytics, or backend servers — works cleanly behind corporate proxies and firewalls.
 - **Silent by Default**: Procedural Web Audio API synthesizer starts muted with a 1-click toggle; every game includes full silent-mode visual feedback (particles, shockwaves, hit-stop, floating popups).
 - **Dual Themes**: Instant toggle between **Daylight Office** (default on fresh visits) and **Dark Slate** palettes.
+- **English and Turkish**: A TR / EN switch on the games page; the first visit follows the browser. The calculator cover stays in English.
 - **Local-Only Persistence**: Personal bests, recency stats, and game saves stay privately in `localStorage` (with resilient in-memory fallback).
 
 ---

@@ -270,9 +270,10 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  width: max-content;
   max-width: calc(100% - 28px);
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: 18px;
   background: var(--hud-surface);
   border: 1px solid var(--border);
   box-shadow: var(--hud-shadow);
@@ -729,6 +730,10 @@
 
 /* Phone on its side: tools stand left of the grid, status and upgrades right */
 @media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .nf-hint {
+    max-width: calc(100% - 392px);
+  }
+
   .nf-dock-top,
   .nf-dock-bottom {
     position: static;

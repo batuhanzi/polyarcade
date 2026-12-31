@@ -34,6 +34,7 @@ import {
   type Unit,
   type WardenRole,
 } from './tactics';
+import { t } from './tr';
 
 interface BoardMetrics {
   tileSize: number;
@@ -62,20 +63,20 @@ const ENEMY_STEP_DELAY = 0.32;
 const WARDEN_META: Record<WardenRole, { key: string; label: string; ability: string; svg: string }> = {
   striker: {
     key: '1',
-    label: 'Striker',
-    ability: 'Push + hit',
+    label: t('Striker'),
+    ability: t('Push + hit'),
     svg: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none"><polygon points="10,2 18,17 2,17" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   },
   aegis: {
     key: '2',
-    label: 'Aegis',
-    ability: 'Shield / Shove',
+    label: t('Aegis'),
+    ability: t('Shield / Shove'),
     svg: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none"><polygon points="10,2 17,6 17,14 10,18 3,14 3,6" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   },
   shifter: {
     key: '3',
-    label: 'Shifter',
-    ability: 'Swap in line',
+    label: t('Shifter'),
+    ability: t('Swap in line'),
     svg: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none"><polygon points="10,2 18,10 10,18 2,10" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   },
 };
@@ -123,17 +124,17 @@ export function createGame(ctx: GameContext): GameInstance {
   statsPill.className = 'tt-pill';
   statsPill.innerHTML = `
     <div class="tt-stat">
-      <span class="tt-stat-label">Wave</span>
+      <span class="tt-stat-label">${t('Wave')}</span>
       <span class="tt-stat-value" data-tt="wave">1</span>
     </div>
     <span class="tt-divider" aria-hidden="true"></span>
     <div class="tt-stat">
-      <span class="tt-stat-label">Core</span>
+      <span class="tt-stat-label">${t('Core')}</span>
       <span class="tt-core-pips" data-tt="core-pips"></span>
       <span class="tt-stat-value" data-tt="core-text">3/3</span>
     </div>
     <span class="tt-divider" aria-hidden="true"></span>
-    <span class="tt-phase-tag" data-tt="phase">Your Turn</span>
+    <span class="tt-phase-tag" data-tt="phase">${t('Your Turn')}</span>
   `;
 
   const actionsPill = document.createElement('div');
@@ -143,12 +144,12 @@ export function createGame(ctx: GameContext): GameInstance {
   undoBtn.type = 'button';
   undoBtn.className = 'arcade-btn arcade-btn-sm tt-action-btn';
   undoBtn.innerHTML =
-    'Undo <span data-tt="undos"></span> <kbd class="arcade-kbd">Z</kbd>';
+    `${t('Undo')} <span data-tt="undos"></span> <kbd class="arcade-kbd">Z</kbd>`;
 
   const endTurnBtn = document.createElement('button');
   endTurnBtn.type = 'button';
   endTurnBtn.className = 'arcade-btn arcade-btn-primary arcade-btn-sm tt-action-btn';
-  endTurnBtn.innerHTML = 'End Turn <kbd class="arcade-kbd">Space</kbd>';
+  endTurnBtn.innerHTML = `${t('End Turn')} <kbd class="arcade-kbd">${t('Space')}</kbd>`;
 
   actionsPill.append(undoBtn, endTurnBtn);
   hudTop.append(statsPill, actionsPill);
@@ -160,7 +161,9 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const hintBanner = document.createElement('div');
   hintBanner.className = 'tt-hint-banner';
-  hintBanner.textContent = `Select a Warden · Blue = Move · Amber = Push/Swap · ${isTouch() ? 'Tap' : 'Click'} an ally twice to target it`;
+  hintBanner.textContent = isTouch()
+    ? t('Select a Warden · Blue = Move · Amber = Push/Swap · Tap an ally twice to target it')
+    : t('Select a Warden · Blue = Move · Amber = Push/Swap · Click an ally twice to target it');
 
   const wardenStrip = document.createElement('div');
   wardenStrip.className = 'tt-warden-strip';
@@ -179,8 +182,8 @@ export function createGame(ctx: GameContext): GameInstance {
       <span>${meta.label}</span>
       <span class="tt-warden-ability">${meta.ability}</span>
       <span class="tt-warden-pips">
-        <span class="tt-ap-dot" data-ap="move" title="Move ready"></span>
-        <span class="tt-ap-dot is-ability" data-ap="act" title="Ability ready"></span>
+        <span class="tt-ap-dot" data-ap="move" title="${t('Move ready')}"></span>
+        <span class="tt-ap-dot is-ability" data-ap="act" title="${t('Ability ready')}"></span>
       </span>
     `;
     wardenButtons.set(role, btn);
@@ -270,7 +273,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // =========================================================================
 
   function updateScoreHud(): void {
-    ctx.onScoreUpdate(state.wavesCleared, `Wave ${state.wave} · Core ${state.coreHp}/${state.maxCoreHp}`);
+    ctx.onScoreUpdate(state.wavesCleared, t('Wave {n} · Core {hp}', { n: state.wave, hp: `${state.coreHp}/${state.maxCoreHp}` }));
   }
 
   function updateHudDom(): void {
@@ -291,16 +294,16 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     if (state.phase === 'enemy-turn') {
-      phaseTagEl.textContent = 'Enemy Turn';
+      phaseTagEl.textContent = t('Enemy Turn');
       phaseTagEl.classList.add('is-enemy');
     } else if (state.phase === 'wave-clear') {
-      phaseTagEl.textContent = 'Wave Clear!';
+      phaseTagEl.textContent = t('Wave Clear!');
       phaseTagEl.classList.remove('is-enemy');
     } else if (state.phase === 'game-over') {
-      phaseTagEl.textContent = 'Game Over';
+      phaseTagEl.textContent = t('Game Over');
       phaseTagEl.classList.add('is-enemy');
     } else {
-      phaseTagEl.textContent = `Turn ${state.turn}`;
+      phaseTagEl.textContent = t('Turn {n}', { n: state.turn });
       phaseTagEl.classList.remove('is-enemy');
     }
 
@@ -343,8 +346,8 @@ export function createGame(ctx: GameContext): GameInstance {
   function describePerks(): string {
     const taken = Object.entries(state.perks).filter(([, n]) => n > 0);
     if (taken.length === 0) return '';
-    const names = taken.map(([id, n]) => perkOf(id as PerkId).name + (n > 1 ? ` ×${n}` : ''));
-    return `<p class="tt-perks-owned">Your upgrades: ${names.join(', ')}</p>`;
+    const names = taken.map(([id, n]) => t(perkOf(id as PerkId).name) + (n > 1 ? ` ×${n}` : ''));
+    return `<p class="tt-perks-owned">${t('Your upgrades: {list}', { list: names.join(', ') })}</p>`;
   }
 
   function showModal(kind: 'wave-clear' | 'game-over', isNewBest = false): void {
@@ -354,16 +357,16 @@ export function createGame(ctx: GameContext): GameInstance {
     if (kind === 'wave-clear') {
       modalOverlay.innerHTML = `
         <div class="arcade-modal">
-          <h2>Wave ${state.wave} Cleared</h2>
-          <p>${state.offers.length > 0 ? 'Pick an upgrade for the rest of this run.' : 'Every upgrade is yours.'} Your Wardens are fully healed.</p>
-          ${isNewBest ? '<div class="arcade-badge-best">New Personal Best!</div>' : ''}
+          <h2>${t('Wave {n} Cleared', { n: state.wave })}</h2>
+          <p>${t(state.offers.length > 0 ? 'Pick an upgrade for the rest of this run.' : 'Every upgrade is yours.')} ${t('Your Wardens are fully healed.')}</p>
+          ${isNewBest ? `<div class="arcade-badge-best">${t('New Personal Best!')}</div>` : ''}
           <div class="tt-modal-stats">
             <div class="tt-modal-stat">
-              <span class="tt-modal-stat-label">Waves</span>
+              <span class="tt-modal-stat-label">${t('Waves')}</span>
               <span class="tt-modal-stat-val">${state.wavesCleared}</span>
             </div>
             <div class="tt-modal-stat">
-              <span class="tt-modal-stat-label">Core HP</span>
+              <span class="tt-modal-stat-label">${t('Core HP')}</span>
               <span class="tt-modal-stat-val">${state.coreHp}/${state.maxCoreHp}</span>
             </div>
           </div>
@@ -374,14 +377,14 @@ export function createGame(ctx: GameContext): GameInstance {
                     const { name, text } = perkOf(id);
                     return `<button type="button" class="tt-perk" data-perk="${id}">
                       <kbd class="arcade-kbd">${i + 1}</kbd>
-                      <strong>${name}</strong>
-                      <span>${text}</span>
+                      <strong>${t(name)}</strong>
+                      <span>${t(text)}</span>
                     </button>`;
                   })
                   .join('')}</div>`
               : `<div class="arcade-modal-actions">
                   <button type="button" class="arcade-btn arcade-btn-primary" data-perk="">
-                    Start Wave ${state.wave + 1} <kbd class="arcade-kbd">Space</kbd>
+                    ${t('Start Wave {n}', { n: state.wave + 1 })} <kbd class="arcade-kbd">${t('Space')}</kbd>
                   </button>
                 </div>`
           }
@@ -397,26 +400,26 @@ export function createGame(ctx: GameContext): GameInstance {
     } else {
       const [title, reason] =
         state.coreHp <= 0
-          ? ['Core Destroyed', 'The core ran out of health.']
-          : ['Wardens Defeated', 'All three Wardens fell.'];
+          ? [t('Core Destroyed'), t('The core ran out of health.')]
+          : [t('Wardens Defeated'), t('All three Wardens fell.')];
       modalOverlay.innerHTML = `
         <div class="arcade-modal">
           <h2>${title}</h2>
           <p>${reason}</p>
-          ${isNewBest ? '<div class="arcade-badge-best">New Personal Best!</div>' : ''}
+          ${isNewBest ? `<div class="arcade-badge-best">${t('New Personal Best!')}</div>` : ''}
           <div class="tt-modal-stats">
             <div class="tt-modal-stat">
-              <span class="tt-modal-stat-label">Waves Cleared</span>
+              <span class="tt-modal-stat-label">${t('Waves Cleared')}</span>
               <span class="tt-modal-stat-val">${state.wavesCleared}</span>
             </div>
             <div class="tt-modal-stat">
-              <span class="tt-modal-stat-label">Reached</span>
-              <span class="tt-modal-stat-val">Wave ${state.wave}</span>
+              <span class="tt-modal-stat-label">${t('Reached')}</span>
+              <span class="tt-modal-stat-val">${t('Wave {n}', { n: state.wave })}</span>
             </div>
           </div>
           <div class="arcade-modal-actions">
             <button type="button" class="arcade-btn arcade-btn-primary" data-tt-modal="restart">
-              Play Again <kbd class="arcade-kbd">Space</kbd>
+              ${t('Play Again')} <kbd class="arcade-kbd">${t('Space')}</kbd>
             </button>
           </div>
           ${describePerks()}
@@ -561,12 +564,12 @@ export function createGame(ctx: GameContext): GameInstance {
       ctx.audio.playHit();
       fx.burst(toPt.cx, toPt.cy, theme.danger, 16);
       fx.shockwave(toPt.cx, toPt.cy, theme.danger, { maxRadius: m.tileSize * 0.72, life: 0.35 });
-      fx.floatText(toPt.cx, toPt.cy - 12, 'CORE -1', theme.danger, { size: 15, life: 0.9 });
+      fx.floatText(toPt.cx, toPt.cy - 12, t('CORE -1'), theme.danger, { size: 15, life: 0.9 });
       fx.shakeScreen(7, 0.22);
     } else if (ev.blockedByShield) {
       ctx.audio.playMerge(3);
       fx.shockwave(toPt.cx, toPt.cy, theme.shapes[2], { maxRadius: m.tileSize * 0.65, life: 0.3 });
-      fx.floatText(toPt.cx, toPt.cy - 12, 'BLOCKED!', theme.shapes[2], { size: 14, life: 0.85 });
+      fx.floatText(toPt.cx, toPt.cy - 12, t('BLOCKED!'), theme.shapes[2], { size: 14, life: 0.85 });
     } else if (ev.hitKind === 'warden' || ev.hitKind === 'enemy') {
       ctx.audio.playHit();
       const burstColor = ev.hitKind === 'enemy' ? theme.warning : theme.danger;
@@ -574,7 +577,7 @@ export function createGame(ctx: GameContext): GameInstance {
       fx.floatText(
         toPt.cx,
         toPt.cy - 12,
-        ev.targetKo ? `-${ev.damage} KO!` : `-${ev.damage}`,
+        ev.targetKo ? t('-{n} KO!', { n: ev.damage }) : `-${ev.damage}`,
         burstColor,
         { size: 15, life: 0.85 },
       );
@@ -607,9 +610,9 @@ export function createGame(ctx: GameContext): GameInstance {
       ) {
         allyIntent = { actorId: selected.id, targetId: clickedUnit.id };
         const verb =
-          selected.role === 'striker' ? 'PUSH' : selected.role === 'aegis' ? 'SHIELD' : 'SWAP';
+          selected.role === 'striker' ? t('AGAIN: PUSH') : selected.role === 'aegis' ? t('AGAIN: SHIELD') : t('AGAIN: SWAP');
         const pt = tileCenter(tile.x, tile.y, getBoardMetrics());
-        fx.floatText(pt.cx, pt.cy - 14, `AGAIN: ${verb}`, theme.warning, { size: 13, life: 1.1 });
+        fx.floatText(pt.cx, pt.cy - 14, verb, theme.warning, { size: 13, life: 1.1 });
         selected = undefined;
       }
     }
@@ -625,11 +628,11 @@ export function createGame(ctx: GameContext): GameInstance {
           if (ev.kind === 'swap') {
             ctx.audio.playMerge(2);
             fx.shockwave(pt.cx, pt.cy, getWardenColor('shifter'), { maxRadius: m.tileSize * 0.65, life: 0.3 });
-            fx.floatText(pt.cx, pt.cy - 14, 'SWAP!', getWardenColor('shifter'), { size: 14, life: 0.75 });
+            fx.floatText(pt.cx, pt.cy - 14, t('SWAP!'), getWardenColor('shifter'), { size: 14, life: 0.75 });
           } else if (ev.kind === 'shield') {
             ctx.audio.playMerge(4);
             fx.shockwave(pt.cx, pt.cy, theme.shapes[2], { maxRadius: m.tileSize * 0.65, life: 0.3 });
-            fx.floatText(pt.cx, pt.cy - 14, 'SHIELDED', theme.shapes[2], { size: 14, life: 0.75 });
+            fx.floatText(pt.cx, pt.cy - 14, t('SHIELDED'), theme.shapes[2], { size: 14, life: 0.75 });
           } else if (ev.pushResult) {
             const p = ev.pushResult;
             const destPt = tileCenter(p.to.x, p.to.y, m);
@@ -637,7 +640,7 @@ export function createGame(ctx: GameContext): GameInstance {
               ctx.audio.playScore(4);
               fx.burst(destPt.cx, destPt.cy, theme.warning, 18);
               fx.shockwave(destPt.cx, destPt.cy, theme.warning, { maxRadius: m.tileSize * 0.8, life: 0.38 });
-              fx.floatText(destPt.cx, destPt.cy - 14, 'PIT KO!', theme.warning, { size: 16, life: 0.95 });
+              fx.floatText(destPt.cx, destPt.cy - 14, t('PIT KO!'), theme.warning, { size: 16, life: 0.95 });
               fx.shakeScreen(6, 0.2);
             } else if (p.outcome === 'wall-crash' || p.outcome === 'unit-crash') {
               ctx.audio.playHit();
@@ -775,7 +778,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
     if (internalModal !== 'none') {
-      if (e.code === 'Space' || e.code === 'Enter') {
+      if (e.code === t('Space') || e.code === 'Enter') {
         e.preventDefault();
         if (e.repeat) return;
         // With upgrades on offer, Space must not pick one by accident
@@ -788,7 +791,7 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
 
-    if (e.code === 'Space') {
+    if (e.code === t('Space')) {
       e.preventDefault();
       if (!e.repeat) startEnemyTurn();
     } else if (e.code === 'KeyZ') {
@@ -919,7 +922,7 @@ export function createGame(ctx: GameContext): GameInstance {
     c.stroke();
 
     // Subtle "PIT" micro-glyph
-    drawLabel(c, 'VOID', x + size / 2, y + size / 2, {
+    drawLabel(c, t('VOID'), x + size / 2, y + size / 2, {
       color: theme.mode === 'light' ? theme.ink : theme.inkMuted,
       fontSize: Math.max(9, Math.floor(size * 0.14)),
       fontWeight: 800,
@@ -1187,8 +1190,8 @@ export function createGame(ctx: GameContext): GameInstance {
     const pt = tileCenter(tile.x, tile.y, m);
     const savedCore = preview.coreHitsAfter < preview.coreHitsBefore;
     const text =
-      (savedCore ? `${preview.summaryBadge} · CORE SAVED` : preview.summaryBadge) +
-      (tappedTarget ? ' · TAP AGAIN' : '');
+      (savedCore ? `${preview.summaryBadge} · ${t('CORE SAVED')}` : preview.summaryBadge) +
+      (tappedTarget ? ` · ${t('TAP AGAIN')}` : '');
 
     c.save();
     c.font = '700 12px system-ui, -apple-system, sans-serif';

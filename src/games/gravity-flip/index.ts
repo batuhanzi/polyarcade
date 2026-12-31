@@ -4,6 +4,7 @@ import { createHiDPICanvas, drawLabel } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
+import { formatFixed, getLang } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   CHAMBERS,
@@ -35,6 +36,7 @@ import {
   type PlayerState,
 } from './physics';
 import { parseSavedState, recordClear, roundTime } from './progress';
+import { t } from './tr';
 
 interface ViewportTransform {
   scale: number;
@@ -160,7 +162,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const stepsWrap = document.createElement('div');
   stepsWrap.className = 'gf-hud-steps';
-  stepsWrap.setAttribute('aria-label', '12-chamber progress');
+  stepsWrap.setAttribute('aria-label', t('12-chamber progress'));
   const stepEls: HTMLSpanElement[] = [];
   for (let i = 0; i < CHAMBERS.length; i++) {
     const dot = document.createElement('span');
@@ -184,7 +186,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const practiceBtn = document.createElement('button');
   practiceBtn.type = 'button';
   practiceBtn.className = 'gf-practice-btn';
-  practiceBtn.title = isTouch() ? 'Choose a chamber' : 'Choose a chamber (L)';
+  practiceBtn.title = isTouch() ? t('Choose a chamber') : t('Choose a chamber (L)');
   practiceBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   practiceBtn.addEventListener('keydown', (e) => {
     // Reached with Tab: the key presses the button instead of flipping gravity
@@ -203,11 +205,11 @@ export function createGame(ctx: GameContext): GameInstance {
   const hintEl = document.createElement('div');
   hintEl.className = 'gf-hint';
   hintEl.textContent = window.matchMedia('(pointer: coarse)').matches
-    ? 'Hold ◀ ▶ to move · Tap the chamber to flip'
-    : 'A/D or Arrows to move · Space or Click to flip gravity';
+    ? t('Hold ◀ ▶ to move · Tap the chamber to flip')
+    : t('A/D or Arrows to move · Space or Click to flip gravity');
   const turnTip = document.createElement('span');
   turnTip.className = 'gf-turn-tip';
-  turnTip.textContent = 'Turn your phone sideways for a bigger view';
+  turnTip.textContent = t('Turn your phone sideways for a bigger view');
   hintEl.append(turnTip);
   ctx.container.appendChild(hintEl);
 
@@ -215,8 +217,8 @@ export function createGame(ctx: GameContext): GameInstance {
   const touchPad = document.createElement('div');
   touchPad.className = 'gf-touch-pad';
   for (const [code, label, glyph] of [
-    ['TouchLeft', 'Move left', '◀'],
-    ['TouchRight', 'Move right', '▶'],
+    ['TouchLeft', t('Move left'), '◀'],
+    ['TouchRight', t('Move right'), '▶'],
   ] as const) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -273,17 +275,19 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function syncHud(): void {
     const numStr = String(chamberIdx + 1).padStart(2, '0');
-    hudTag.textContent = `CH ${numStr}/${CHAMBERS.length}`;
-    hudName.textContent = chamber.name;
-    hudDeaths.textContent = deaths === 1 ? '1 slip' : `${deaths} slips`;
+    hudTag.textContent = t('CH {n}', { n: `${numStr}/${CHAMBERS.length}` });
+    hudName.textContent = t(chamber.name);
+    hudDeaths.textContent = t(deaths === 1 ? '{n} slip' : '{n} slips', { n: deaths });
 
     const best = practice ? saved.chamberBests[chamberIdx] : saved.pbTime;
     hudPb.hidden = best === null;
     if (best !== null) {
-      hudPb.textContent = practice ? `Best ${best.toFixed(2)}s` : `PB ${best.toFixed(1)}s`;
+      hudPb.textContent = practice
+        ? t('Best {n}s', { n: formatFixed(best, 2) })
+        : t('PB {n}s', { n: formatFixed(best, 1) });
     }
 
-    practiceBtn.textContent = practice ? 'Chambers' : 'Practice';
+    practiceBtn.textContent = practice ? t('Chambers') : t('Practice');
     stepsWrap.hidden = practice;
     sep1.hidden = practice;
 
@@ -296,12 +300,14 @@ export function createGame(ctx: GameContext): GameInstance {
     hintEl.classList.toggle('is-hidden', runStarted || phase === 'finished');
   }
 
+  const runInfo = () => ({ n: chamberIdx + 1, total: CHAMBERS.length, time: formatFixed(runTime, 1) });
+
   function reportScore(): void {
     ctx.onScoreUpdate(
       runTime,
       practice
-        ? `Practice · Chamber ${chamberIdx + 1}`
-        : `Chamber ${chamberIdx + 1}/${CHAMBERS.length}`
+        ? t('Practice · Chamber {n}', { n: chamberIdx + 1 })
+        : t('Chamber {n}', { n: `${chamberIdx + 1}/${CHAMBERS.length}` })
     );
   }
 
@@ -379,50 +385,50 @@ export function createGame(ctx: GameContext): GameInstance {
     if (isNewBest) {
       const badge = document.createElement('span');
       badge.className = 'arcade-badge-best';
-      badge.textContent = 'New Chamber Best';
+      badge.textContent = t('New Chamber Best');
       finishModal.appendChild(badge);
     }
 
     const title = document.createElement('h2');
-    title.textContent = `Chamber ${chamberIdx + 1} Cleared`;
+    title.textContent = t('Chamber {n} Cleared', { n: chamberIdx + 1 });
     const sub = document.createElement('p');
     sub.className = 'gf-modal-sub';
-    sub.textContent = chamber.name;
+    sub.textContent = t(chamber.name);
     if (previousBest !== null) {
-      const diff = Math.abs(time - previousBest).toFixed(2);
+      const diff = formatFixed(Math.abs(time - previousBest), 2);
       sub.textContent += isNewBest
-        ? ` · ${diff}s faster than before`
+        ? ` · ${t('{n}s faster than before', { n: diff })}`
         : time > previousBest
-          ? ` · ${diff}s slower than your best`
-          : ' · Same as your best';
+          ? ` · ${t('{n}s slower than your best', { n: diff })}`
+          : ` · ${t('Same as your best')}`;
     }
 
     const stats = document.createElement('div');
     stats.className = 'gf-modal-stats';
     stats.innerHTML = `
       <div class="gf-stat-card">
-        <span class="gf-stat-label">Time</span>
-        <span class="gf-stat-value is-accent">${time.toFixed(2)}s</span>
+        <span class="gf-stat-label">${t('Time')}</span>
+        <span class="gf-stat-value is-accent">${t('{n}s', { n: formatFixed(time, 2) })}</span>
       </div>
       <div class="gf-stat-card">
-        <span class="gf-stat-label">Best</span>
-        <span class="gf-stat-value">${Math.min(time, previousBest ?? time).toFixed(2)}s</span>
+        <span class="gf-stat-label">${t('Best')}</span>
+        <span class="gf-stat-value">${t('{n}s', { n: formatFixed(Math.min(time, previousBest ?? time), 2) })}</span>
       </div>
       <div class="gf-stat-card">
-        <span class="gf-stat-label">Slips</span>
+        <span class="gf-stat-label">${t('Slips')}</span>
         <span class="gf-stat-value">${deaths}</span>
       </div>
     `;
     finishModal.append(title, sub, stats);
 
     const buttons = [
-      makeButton(isTouch() ? 'Again' : 'Again (Space)', true, () => startPractice(chamberIdx)),
+      makeButton(isTouch() ? t('Again') : t('Again (Space)'), true, () => startPractice(chamberIdx)),
     ];
     if (chamberIdx + 1 < CHAMBERS.length) {
-      buttons.push(makeButton('Next Chamber', false, () => startPractice(chamberIdx + 1)));
+      buttons.push(makeButton(t('Next Chamber'), false, () => startPractice(chamberIdx + 1)));
     }
     // The chooser also offers a full run
-    buttons.push(makeButton('Choose Chamber', false, openChooser));
+    buttons.push(makeButton(t('Choose Chamber'), false, openChooser));
     showResultButtons(PRACTICE_RESULT_HOLD, buttons);
     syncHud();
   }
@@ -435,45 +441,48 @@ export function createGame(ctx: GameContext): GameInstance {
     if (isNewBest) {
       const badge = document.createElement('span');
       badge.className = 'arcade-badge-best';
-      badge.textContent = 'New Personal Best';
+      badge.textContent = t('New Personal Best');
       finishModal.appendChild(badge);
     }
 
     const title = document.createElement('h2');
-    title.textContent = 'All 12 Chambers Cleared';
+    title.textContent = t('All 12 Chambers Cleared');
     finishModal.appendChild(title);
 
     const sub = document.createElement('p');
     sub.className = 'gf-modal-sub';
     sub.textContent =
       isNewBest
-        ? 'Your ghost replay has been updated for future runs.'
+        ? t('Your ghost replay has been updated for future runs.')
         : saved.pbTime !== null
-          ? `Personal Best: ${saved.pbTime.toFixed(2)}s (+${Math.max(0, totalTimeSec - saved.pbTime).toFixed(2)}s)`
-          : 'Clean gravity-inversion run complete.';
+          ? t('Personal Best: {best}s (+{diff}s)', {
+              best: formatFixed(saved.pbTime, 2),
+              diff: formatFixed(Math.max(0, totalTimeSec - saved.pbTime), 2),
+            })
+          : t('Clean gravity-inversion run complete.');
     finishModal.appendChild(sub);
 
     const stats = document.createElement('div');
     stats.className = 'gf-modal-stats';
     stats.innerHTML = `
       <div class="gf-stat-card">
-        <span class="gf-stat-label">Final Time</span>
-        <span class="gf-stat-value is-accent">${totalTimeSec.toFixed(2)}s</span>
+        <span class="gf-stat-label">${t('Final Time')}</span>
+        <span class="gf-stat-value is-accent">${t('{n}s', { n: formatFixed(totalTimeSec, 2) })}</span>
       </div>
       <div class="gf-stat-card">
-        <span class="gf-stat-label">Slips</span>
+        <span class="gf-stat-label">${t('Slips')}</span>
         <span class="gf-stat-value">${deaths}</span>
       </div>
       <div class="gf-stat-card">
-        <span class="gf-stat-label">Flips</span>
+        <span class="gf-stat-label">${t('Flips')}</span>
         <span class="gf-stat-value is-success">${flips}</span>
       </div>
     `;
     finishModal.appendChild(stats);
 
     showResultButtons(RESULT_HOLD, [
-      makeButton(isTouch() ? 'Play Again' : 'Play Again (Space)', true, resetFullRun),
-      makeButton('Practice', false, openChooser),
+      makeButton(isTouch() ? t('Play Again') : t('Play Again (Space)'), true, resetFullRun),
+      makeButton(t('Practice'), false, openChooser),
     ]);
     syncHud();
   }
@@ -488,7 +497,7 @@ export function createGame(ctx: GameContext): GameInstance {
     }
     ctx.showBest(ctx.getBest());
 
-    ctx.onScoreUpdate(finalTime, '12/12 Cleared');
+    ctx.onScoreUpdate(finalTime, t('12/12 Cleared'));
     ctx.audio.playWin();
     fx.burst(chamber.exit.x, chamber.exit.y, theme.success, 26, {
       speedMin: 80,
@@ -525,10 +534,10 @@ export function createGame(ctx: GameContext): GameInstance {
     keysDown.clear();
     pendingFlipPress = false;
     closeConfirm = openConfirm(ctx.container, {
-      title: 'Restart the run?',
-      message: `You will go back to chamber 1 and lose this run (chamber ${chamberIdx + 1} of ${CHAMBERS.length}, ${runTime.toFixed(1)}s).`,
-      cancelLabel: 'Keep Playing',
-      confirmLabel: 'Restart Run',
+      title: t('Restart the run?'),
+      message: t('You will go back to chamber 1 and lose this run (chamber {n} of {total}, {time}s).', runInfo()),
+      cancelLabel: t('Keep Playing'),
+      confirmLabel: t('Restart Run'),
       onCancel: () => {
         closeConfirm = null;
         ctx.audio.playClick();
@@ -592,10 +601,10 @@ export function createGame(ctx: GameContext): GameInstance {
     chooser.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     const title = document.createElement('h2');
-    title.textContent = 'Practise a Chamber';
+    title.textContent = t('Practise a Chamber');
     const sub = document.createElement('p');
     sub.className = 'gf-modal-sub';
-    sub.textContent = 'Reach a chamber to unlock it. Best times come from runs and practice.';
+    sub.textContent = t('Reach a chamber to unlock it. Best times come from runs and practice.');
 
     const grid = document.createElement('div');
     grid.className = 'gf-chooser-grid';
@@ -609,12 +618,19 @@ export function createGame(ctx: GameContext): GameInstance {
       cell.disabled = locked;
       cell.setAttribute(
         'aria-label',
-        `Chamber ${def.id}, ${def.name}, ${locked ? 'locked' : best === null ? 'no time yet' : `best ${best.toFixed(2)}s`}`
+        t(
+          locked
+            ? 'Chamber {n}, {name}, locked'
+            : best === null
+              ? 'Chamber {n}, {name}, no time yet'
+              : 'Chamber {n}, {name}, best {time}s',
+          { n: def.id, name: t(def.name), time: formatFixed(best ?? 0, 2) }
+        )
       );
       for (const [part, text] of [
         ['num', String(def.id)],
-        ['name', def.name],
-        ['time', locked ? 'Locked' : best === null ? '–' : `${best.toFixed(2)}s`],
+        ['name', t(def.name)],
+        ['time', locked ? t('Locked') : best === null ? '–' : t('{n}s', { n: formatFixed(best, 2) })],
       ]) {
         const el = document.createElement('span');
         el.className = `gf-chooser-${part}`;
@@ -632,13 +648,13 @@ export function createGame(ctx: GameContext): GameInstance {
     actions.className = 'arcade-modal-actions';
     if (practice) {
       actions.appendChild(
-        makeButton('Play a Run', true, () => {
+        makeButton(t('Play a Run'), true, () => {
           closeChooser();
           resetFullRun();
         })
       );
     }
-    actions.appendChild(makeButton('Close', false, closeChooser));
+    actions.appendChild(makeButton(t('Close'), false, closeChooser));
 
     const modal = document.createElement('div');
     modal.className = 'arcade-modal gf-chooser';
@@ -667,10 +683,10 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
     closeConfirm = openConfirm(ctx.container, {
-      title: 'Leave the run?',
-      message: `Practice ends this run (chamber ${chamberIdx + 1} of ${CHAMBERS.length}, ${runTime.toFixed(1)}s).`,
-      cancelLabel: 'Keep Playing',
-      confirmLabel: 'Start Practice',
+      title: t('Leave the run?'),
+      message: t('Practice ends this run (chamber {n} of {total}, {time}s).', runInfo()),
+      cancelLabel: t('Keep Playing'),
+      confirmLabel: t('Start Practice'),
       onCancel: () => {
         closeConfirm = null;
         ctx.audio.playClick();
@@ -917,7 +933,7 @@ export function createGame(ctx: GameContext): GameInstance {
           life: 0.34,
           lineWidth: 2.2,
         });
-        fx.floatText(cp.x + PLAYER_W * 0.5, cp.y - 10, 'CHECKPOINT', theme.success, {
+        fx.floatText(cp.x + PLAYER_W * 0.5, cp.y - 10, t('CHECKPOINT'), theme.success, {
           size: 11,
           life: 0.7,
           vy: -32,
@@ -975,7 +991,7 @@ export function createGame(ctx: GameContext): GameInstance {
           lineWidth: 2.5,
         });
         if (practice) {
-          ctx.onScoreUpdate(time, `Practice · Chamber ${chamberIdx + 1}`);
+          ctx.onScoreUpdate(time, t('Practice · Chamber {n}', { n: chamberIdx + 1 }));
           ctx.showBest(saved.chamberBests[chamberIdx]);
           showPracticeResult(time, previousBest);
         } else {
@@ -1016,7 +1032,7 @@ export function createGame(ctx: GameContext): GameInstance {
       mono: true,
       alpha: theme.mode === 'light' ? 0.08 : 0.06,
     });
-    drawLabel(c, chamber.subtitle.toUpperCase(), WORLD_W * 0.5, PLAY_TOP + 22, {
+    drawLabel(c, t(chamber.subtitle).toLocaleUpperCase(getLang()), WORLD_W * 0.5, PLAY_TOP + 22, {
       color: theme.inkMuted,
       fontSize: 11,
       fontWeight: 700,
@@ -1413,7 +1429,7 @@ export function createGame(ctx: GameContext): GameInstance {
     c.stroke();
     c.setLineDash([]);
 
-    drawLabel(c, 'PB', pos.x + PLAYER_W * 0.5, pos.y - 6, {
+    drawLabel(c, t('PB'), pos.x + PLAYER_W * 0.5, pos.y - 6, {
       color: theme.ink,
       fontSize: 9,
       fontWeight: 800,

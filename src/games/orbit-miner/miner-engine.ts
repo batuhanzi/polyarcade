@@ -1,3 +1,5 @@
+import { formatFixed, formatInteger } from '../../core/i18n';
+import { t, type Text } from './tr';
 /**
  * Orbit Miner — Pure Economy, Upgrade, Prestige & Offline Progress Engine.
  * Zero DOM/Canvas dependencies so all formulas are deterministic and unit-tested.
@@ -35,9 +37,9 @@ export interface OrbitMinerSaveState {
 
 export interface SectorTwist {
   id: string;
-  name: string;
+  name: Text;
   /** One line with the good and the bad side; must agree with the factors below */
-  text: string;
+  text: Text;
   /** Factors on the normal value; left out means unchanged */
   ore?: number;
   beam?: number;
@@ -513,40 +515,40 @@ export function formatCompactNumber(value: number): string {
   }
   for (const [threshold, suffix] of COMPACT_TIERS) {
     if (abs >= threshold) {
-      return `${sign}${(abs / threshold).toFixed(1)}${suffix}`;
+      return `${sign}${formatFixed(abs / threshold, 1)}${suffix}`;
     }
   }
-  if (abs >= 100) return `${sign}${Math.floor(abs).toLocaleString('en-US')}`;
+  if (abs >= 100) return `${sign}${formatInteger(Math.floor(abs))}`;
   if (abs >= 10) return `${sign}${Math.floor(abs)}`;
-  return `${sign}${abs % 1 === 0 ? abs.toFixed(0) : abs.toFixed(1)}`;
+  return `${sign}${formatFixed(abs, abs % 1 === 0 ? 0 : 1)}`;
 }
 
 export function formatMultiplier(value: number, decimals: number): string {
-  return value < 1000 ? value.toFixed(decimals) : formatCompactNumber(value);
+  return value < 1000 ? formatFixed(value, decimals) : formatCompactNumber(value);
 }
 
 export function formatCompactRateLocal(value: number): string {
-  if (!Number.isFinite(value)) return '0/s';
+  if (!Number.isFinite(value)) return t('{n}/s', { n: 0 });
   const abs = Math.abs(value);
   const sign = value < 0 ? '-' : '';
   if (abs >= 1e21) {
-    return `${sign}${abs.toExponential(1).replace('+', '')}/s`;
+    return t('{n}/s', { n: `${sign}${abs.toExponential(1).replace('+', '')}` });
   }
   for (const [threshold, suffix] of COMPACT_TIERS) {
     if (abs >= threshold) {
-      return `${sign}${(abs / threshold).toFixed(1)}${suffix}/s`;
+      return t('{n}/s', { n: `${sign}${formatFixed(abs / threshold, 1)}${suffix}` });
     }
   }
-  return `${sign}${abs % 1 === 0 ? abs.toFixed(0) : abs.toFixed(1)}/s`;
+  return t('{n}/s', { n: `${sign}${formatFixed(abs, abs % 1 === 0 ? 0 : 1)}` });
 }
 
 export function formatElapsedDuration(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
+  if (!Number.isFinite(seconds) || seconds <= 0) return t('{s}s', { s: 0 });
   const total = Math.floor(seconds);
   const hrs = Math.floor(total / 3600);
   const mins = Math.floor((total % 3600) / 60);
   const secs = total % 60;
-  if (hrs > 0) return `${hrs}h ${mins}m`;
-  if (mins > 0) return `${mins}m ${secs}s`;
-  return `${secs}s`;
+  if (hrs > 0) return t('{h}h {m}m', { h: hrs, m: mins });
+  if (mins > 0) return t('{m}m {s}s', { m: mins, s: secs });
+  return t('{s}s', { s: secs });
 }

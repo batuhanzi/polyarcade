@@ -2,6 +2,7 @@ import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
+import { formatFixed, formatInteger } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   computeSlingshotVector,
@@ -15,6 +16,7 @@ import {
   type WallSide,
 } from './collision';
 import './style.css';
+import { t } from './tr';
 
 type TargetKind = 'diamond' | 'pentagon' | 'clock';
 
@@ -248,7 +250,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const timerBadgeEl = document.createElement('span');
   timerBadgeEl.className = 'rd-timer-badge';
-  timerBadgeEl.textContent = 'READY';
+  timerBadgeEl.textContent = t('READY');
 
   timerPill.append(timerTrack, timerValueEl, timerBadgeEl);
 
@@ -271,14 +273,14 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const bestBadge = document.createElement('div');
   bestBadge.className = 'arcade-badge-best';
-  bestBadge.textContent = 'NEW BEST!';
+  bestBadge.textContent = t('NEW BEST!');
   bestBadge.hidden = true;
 
   const endTitle = document.createElement('h2');
-  endTitle.textContent = "Time's Up!";
+  endTitle.textContent = t('Time\'s Up!');
 
   const endSubtitle = document.createElement('p');
-  endSubtitle.textContent = '60-second vector run complete.';
+  endSubtitle.textContent = t('60-second vector run complete.');
 
   const statsGrid = document.createElement('div');
   statsGrid.className = 'rd-stats';
@@ -296,9 +298,9 @@ export function createGame(ctx: GameContext): GameInstance {
     return { card, val };
   };
 
-  const scoreStat = makeStatCard('Final Score', true);
-  const chainStat = makeStatCard('Best Chain');
-  const slicedStat = makeStatCard('Targets Sliced');
+  const scoreStat = makeStatCard(t('Final Score'), true);
+  const chainStat = makeStatCard(t('Best Chain'));
+  const slicedStat = makeStatCard(t('Targets Sliced'));
   statsGrid.append(scoreStat.card, chainStat.card, slicedStat.card);
 
   const actions = document.createElement('div');
@@ -307,17 +309,17 @@ export function createGame(ctx: GameContext): GameInstance {
   const playAgainBtn = document.createElement('button');
   playAgainBtn.type = 'button';
   playAgainBtn.className = 'arcade-btn arcade-btn-primary';
-  playAgainBtn.textContent = 'Play Again';
+  playAgainBtn.textContent = t('Play Again');
 
   const keyHint = document.createElement('div');
   keyHint.className = 'rd-key-hint key-hint';
   const kbdSpace = document.createElement('kbd');
   kbdSpace.className = 'arcade-kbd';
-  kbdSpace.textContent = 'Space';
+  kbdSpace.textContent = t('Space');
   const kbdEnter = document.createElement('kbd');
   kbdEnter.className = 'arcade-kbd';
   kbdEnter.textContent = 'Enter';
-  keyHint.append('Press', kbdSpace, 'or', kbdEnter, 'to play again');
+  keyHint.append(t('Press'), kbdSpace, t('or'), kbdEnter, t('to play again'));
 
   actions.append(playAgainBtn);
   endModal.append(bestBadge, endTitle, endSubtitle, statsGrid, actions, keyHint);
@@ -359,7 +361,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const syncTimerDom = (force = false): void => {
     const clampedTime = Math.max(0, timeLeft);
-    const timeStr = `${clampedTime.toFixed(1)}s`;
+    const timeStr = t('{n}s', { n: formatFixed(clampedTime, 1) });
     const pct = Math.round(clamp(clampedTime / RUN_DURATION, 0, 1) * 1000) / 10;
     const isUrgent = hasStarted && !ended && clampedTime > 0 && clampedTime <= 10.0;
     const isWarning = hasStarted && !ended && clampedTime > 10.0 && clampedTime <= 20.0;
@@ -382,12 +384,12 @@ export function createGame(ctx: GameContext): GameInstance {
 
     chainPillEl.hidden = !showChain;
     if (showChain) {
-      chainPillEl.textContent = `×${chainCount} CHAIN`;
+      chainPillEl.textContent = t('×{n} CHAIN', { n: chainCount });
     }
   };
 
   const syncHud = (force = false): void => {
-    const timeStr = `${Math.max(0, timeLeft).toFixed(1)}s`;
+    const timeStr = t('{n}s', { n: formatFixed(Math.max(0, timeLeft), 1) });
     const sublabel = chainCount >= 2 && !ended ? `${timeStr} · ×${chainCount}` : timeStr;
     const key = `${score}|${sublabel}`;
     if (force || key !== lastHudKey) {
@@ -628,7 +630,7 @@ export function createGame(ctx: GameContext): GameInstance {
     syncHud(true);
 
     bestBadge.hidden = !submitRun();
-    scoreStat.val.textContent = Math.round(score).toLocaleString('en-US');
+    scoreStat.val.textContent = formatInteger(score);
     chainStat.val.textContent = `×${bestChain}`;
     slicedStat.val.textContent = `${targetsSliced}`;
     endOverlay.hidden = false;
@@ -966,7 +968,7 @@ export function createGame(ctx: GameContext): GameInstance {
             fx.floatText(
               ev.target.x,
               ev.target.y - 32,
-              `+${ev.target.bonusTime.toFixed(1)}s`,
+              t('{n}s', { n: `+${formatFixed(ev.target.bonusTime, 1)}` }),
               theme.success,
               { size: 16, weight: 800, life: 0.9, vy: -46 }
             );
@@ -980,7 +982,7 @@ export function createGame(ctx: GameContext): GameInstance {
             fx.floatText(
               ev.target.x,
               ev.target.y - 34,
-              `+${CHAIN_3_BONUS_SECONDS.toFixed(1)}s CHAIN!`,
+              t('+{n}s CHAIN!', { n: formatFixed(CHAIN_3_BONUS_SECONDS, 1) }),
               theme.success,
               { size: 17, weight: 800, life: 0.95, vy: -48 }
             );
@@ -991,7 +993,7 @@ export function createGame(ctx: GameContext): GameInstance {
             fx.floatText(
               ev.target.x,
               ev.target.y - 34,
-              `+${CHAIN_EXTRA_BONUS_SECONDS.toFixed(1)}s`,
+              t('{n}s', { n: `+${formatFixed(CHAIN_EXTRA_BONUS_SECONDS, 1)}` }),
               theme.success,
               { size: 15, weight: 800, life: 0.85, vy: -46 }
             );
@@ -1041,7 +1043,7 @@ export function createGame(ctx: GameContext): GameInstance {
             life: 0.44,
             shape: 'triangle',
           });
-          fx.floatText(ev.x, ev.y - 16, `-${HAZARD_PENALTY_SECONDS.toFixed(1)}s`, theme.danger, {
+          fx.floatText(ev.x, ev.y - 16, t('{n}s', { n: `-${formatFixed(HAZARD_PENALTY_SECONDS, 1)}` }), theme.danger, {
             size: 19,
             weight: 800,
             life: 0.9,
@@ -1723,8 +1725,8 @@ export function createGame(ctx: GameContext): GameInstance {
       drawLabel(
         c,
         isTouch()
-          ? 'Hold and drag to aim — let go to dash'
-          : 'Hold & drag anywhere to aim — release to dash',
+          ? t('Hold and drag to aim — let go to dash')
+          : t('Hold & drag anywhere to aim — release to dash'),
         arenaCx,
         whisperY,
         {
@@ -1810,7 +1812,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const onKeyDown = (e: KeyboardEvent): void => {
     if (destroyed || shellPaused || !ended) return;
     if (e.repeat) return;
-    if (e.code === 'Space' || e.code === 'Enter') {
+    if (e.code === t('Space') || e.code === 'Enter') {
       e.preventDefault();
       ctx.audio.playClick();
       resetRun();

@@ -3,6 +3,7 @@ import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
+import { formatFixed } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   CONTRACT_RETRY_SECONDS,
@@ -49,6 +50,7 @@ import {
   type ThroughputResult,
   type UpgradeKey,
 } from './graph';
+import { t, type Text } from './tr';
 
 type ToolMode = 'select' | NodeType | 'eraser';
 
@@ -73,7 +75,7 @@ interface RejectedEdgeAnim {
 
 interface UpgradeDef {
   key: UpgradeKey;
-  label: string;
+  label: Text;
   formatEffect: (lv: number) => string;
 }
 
@@ -89,19 +91,21 @@ const UPGRADE_DEFS: readonly UpgradeDef[] = [
     key: 'pulseSpeed',
     label: 'Pulse Speed',
     formatEffect: (lv) =>
-      `×${getPulseSpeedMultiplier({ pulseSpeed: lv, ampBoost: 0, genOverclock: 0 }).toFixed(2)}`,
+      `×${formatFixed(getPulseSpeedMultiplier({ pulseSpeed: lv, ampBoost: 0, genOverclock: 0 }), 2)}`,
   },
   {
     key: 'ampBoost',
     label: 'Amp Boost',
     formatEffect: (lv) =>
-      `×${getAmplifierMultiplier({ pulseSpeed: 0, ampBoost: lv, genOverclock: 0 }).toFixed(1)}`,
+      `×${formatFixed(getAmplifierMultiplier({ pulseSpeed: 0, ampBoost: lv, genOverclock: 0 }), 1)}`,
   },
   {
     key: 'genOverclock',
     label: 'Gen Overclock',
     formatEffect: (lv) =>
-      `${getGeneratorBaseOutput({ pulseSpeed: 0, ampBoost: 0, genOverclock: lv }).toFixed(1)}/s`,
+      t('{n}/s', {
+        n: formatFixed(getGeneratorBaseOutput({ pulseSpeed: 0, ampBoost: 0, genOverclock: lv }), 1),
+      }),
   },
 ];
 
@@ -322,7 +326,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const createToolBtn = (
     mode: ToolMode,
-    label: string,
+    label: Text,
     keyHint: string,
     iconClass: string,
     nodeType?: NodeType
@@ -332,8 +336,8 @@ export function createGame(ctx: GameContext): GameInstance {
     btn.className = `nf-tool-btn${mode === 'eraser' ? ' nf-tool-eraser' : ''}`;
     btn.dataset.tool = mode;
     btn.title = nodeType
-      ? `${NODE_META[nodeType].label}: ${NODE_META[nodeType].description} (${keyHint})`
-      : `${label} (${keyHint})`;
+      ? `${t(NODE_META[nodeType].label)}: ${t(NODE_META[nodeType].description)} (${keyHint})`
+      : `${t(label)} (${keyHint})`;
 
     const iconEl = document.createElement('span');
     iconEl.className = `nf-tool-icon ${iconClass}`;
@@ -341,7 +345,7 @@ export function createGame(ctx: GameContext): GameInstance {
     btn.appendChild(iconEl);
 
     const textSpan = document.createElement('span');
-    textSpan.textContent = label;
+    textSpan.textContent = t(label);
     if (nodeType === 'amplifier') {
       ampLabelEl = textSpan;
     }
@@ -387,7 +391,7 @@ export function createGame(ctx: GameContext): GameInstance {
   currencyReadout.className = 'nf-currency-readout';
   const currencyLabel = document.createElement('span');
   currencyLabel.className = 'nf-currency-label';
-  currencyLabel.textContent = 'Pulses';
+  currencyLabel.textContent = t('Pulses');
   const currencyValEl = document.createElement('span');
   currencyValEl.className = 'nf-currency-val';
   const multBadgeEl = document.createElement('span');
@@ -418,11 +422,11 @@ export function createGame(ctx: GameContext): GameInstance {
   const hintDot = document.createElement('span');
   hintDot.className = 'nf-hint-dot';
   const hintText = document.createElement('span');
-  hintText.textContent = 'Place an Amplifier and wire Generator → Amplifier → Sink';
+  hintText.textContent = t('Place an Amplifier and wire Generator → Amplifier → Sink');
   const hintCloseBtn = document.createElement('button');
   hintCloseBtn.type = 'button';
   hintCloseBtn.className = 'nf-hint-dismiss';
-  hintCloseBtn.setAttribute('aria-label', 'Dismiss hint');
+  hintCloseBtn.setAttribute('aria-label', t('Dismiss hint'));
   hintCloseBtn.textContent = '×';
   hintCloseBtn.addEventListener('click', () => {
     hintCloseBtn.blur();
@@ -451,14 +455,14 @@ export function createGame(ctx: GameContext): GameInstance {
   contractShape.className = 'nf-contract-check';
   const contractReward = document.createElement('span');
   contractReward.className = 'nf-contract-reward';
-  contractReward.title = 'Contract pulses can be spent, but do not count towards Prestige';
+  contractReward.title = t('Contract pulses can be spent, but do not count towards Prestige');
   const contractClaim = document.createElement('button');
   contractClaim.type = 'button';
   contractClaim.className = 'nf-contract-btn nf-contract-claim';
   const contractSkip = document.createElement('button');
   contractSkip.type = 'button';
   contractSkip.className = 'nf-contract-btn';
-  contractSkip.textContent = 'Skip';
+  contractSkip.textContent = t('Skip');
   contractBody.append(contractGoal, contractFlow, contractShape, contractReward, contractSkip, contractClaim);
   contractEl.append(contractToggle, contractBody);
   guardDockElement(contractToggle);
@@ -510,7 +514,7 @@ export function createGame(ctx: GameContext): GameInstance {
     btn.className = 'nf-upgrade-btn';
 
     const nameEl = document.createElement('span');
-    nameEl.textContent = def.label;
+    nameEl.textContent = t(def.label);
 
     const metaWrap = document.createElement('span');
     metaWrap.className = 'nf-upgrade-meta';
@@ -602,7 +606,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (hasAmp) {
         state.hintDismissed = true;
         hintBar.hidden = true;
-        showToast('Nice! Add a Splitter for parallel Amplifier chains', 'success', 3200);
+        showToast(t('Nice! Add a Splitter for parallel Amplifier chains'), 'success', 3200);
         persistState();
         syncContract();
         measureSafeArea();
@@ -623,7 +627,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (!checkContract(active, state.graph, state.upgrades, throughput).done) return;
     active.done = true;
     ctx.audio.playLevelUp();
-    showToast(`Contract done: claim ${formatCompactNumber(active.reward)} pulses`, 'success', 3200);
+    showToast(t('Contract done: claim {n} pulses', { n: formatCompactNumber(active.reward) }), 'success', 3200);
   };
 
   const endContract = (wait: number): void => {
@@ -642,7 +646,7 @@ export function createGame(ctx: GameContext): GameInstance {
     // Not added to runEarned: see __tests__/pacing.test.ts
     state.currency += active.reward;
     ctx.audio.playWin();
-    showToast(`Contract paid ${formatCompactNumber(active.reward)} pulses`, 'success', 2200);
+    showToast(t('Contract paid {n} pulses', { n: formatCompactNumber(active.reward) }), 'success', 2200);
     endContract(CONTRACT_WAIT_AFTER_CLAIM);
   };
 
@@ -670,13 +674,15 @@ export function createGame(ctx: GameContext): GameInstance {
     const seconds = Math.ceil(wait);
     const waiting =
       state.graph.nodes.length < CONTRACT_MIN_NODES
-        ? `Contracts start at ${CONTRACT_MIN_NODES} nodes`
-        : `Next contract in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+        ? t('Contracts start at {n} nodes', { n: CONTRACT_MIN_NODES })
+        : t('Next contract in {time}', {
+            time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+          });
     const pay = active ? `+${formatCompactNumber(active.reward)}` : '';
-    contractToggle.textContent = open || !active ? 'Contract' : active.done ? `Claim ${pay}` : 'Contract';
+    contractToggle.textContent = open || !active ? t('Contract') : active.done ? t('Claim {pay}', { pay }) : t('Contract');
     contractToggle.setAttribute(
       'aria-label',
-      open ? 'Hide contract' : active?.done ? `Claim ${pay} pulses` : 'Show contract'
+      open ? t('Hide contract') : active?.done ? t('Claim {pay} pulses', { pay }) : t('Show contract')
     );
 
     for (const el of [contractFlow, contractShape, contractReward]) el.hidden = !active;
@@ -693,7 +699,7 @@ export function createGame(ctx: GameContext): GameInstance {
     contractShape.textContent = check.shapeText;
     contractShape.classList.toggle('is-met', check.shapeOk || active.done);
     contractReward.textContent = pay;
-    contractClaim.textContent = `Claim ${pay}`;
+    contractClaim.textContent = t('Claim {pay}', { pay });
   };
 
   /**
@@ -812,7 +818,10 @@ export function createGame(ctx: GameContext): GameInstance {
   const syncHudScore = (force = false): void => {
     const nCount = state.graph.nodes.length;
     const eCount = state.graph.edges.length;
-    const sub = `${nCount} ${nCount === 1 ? 'node' : 'nodes'} · ${eCount} ${eCount === 1 ? 'wire' : 'wires'}`;
+    const sub = `${t(nCount === 1 ? '{n} node' : '{n} nodes', { n: nCount })} · ${t(
+      eCount === 1 ? '{n} wire' : '{n} wires',
+      { n: eCount }
+    )}`;
     const rate = throughput.pulsesPerSec;
     if (force || sub !== lastHudSub || Math.abs(rate - lastHudRate) > 1e-6) {
       lastHudSub = sub;
@@ -828,20 +837,20 @@ export function createGame(ctx: GameContext): GameInstance {
         const meta = NODE_META[sel.type];
         whisperEl.textContent =
           meta.maxOutputs > 0
-            ? `${meta.label} selected · Click target to wire · Del to refund`
-            : `${meta.label} selected · Del or right-click to refund`;
+            ? t('{name} selected · Click target to wire · Del to refund', { name: t(meta.label) })
+            : t('{name} selected · Del or right-click to refund', { name: t(meta.label) });
         return;
       }
     }
     if (activeTool === 'eraser') {
-      whisperEl.textContent = 'Click node (100% refund) or wire to remove';
+      whisperEl.textContent = t('Click node (100% refund) or wire to remove');
     } else if (activeTool === 'select') {
       whisperEl.textContent = isTouch()
-        ? 'Drag from node to node to wire · Eraser refunds 100%'
-        : 'Drag or click nodes to wire · Right-click refunds 100%';
+        ? t('Drag from node to node to wire · Eraser refunds 100%')
+        : t('Drag or click nodes to wire · Right-click refunds 100%');
     } else {
       const meta = NODE_META[activeTool];
-      whisperEl.textContent = `Click dot to place ${meta.label} · Drag nodes to wire`;
+      whisperEl.textContent = t('Click dot to place {name} · Drag nodes to wire', { name: t(meta.label) });
     }
   };
 
@@ -854,7 +863,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const ampMult = getAmplifierMultiplier(state.upgrades);
     if (ampLabelEl) {
-      ampLabelEl.textContent = `Amp ×${ampMult % 1 === 0 ? ampMult.toFixed(0) : ampMult.toFixed(1)}`;
+      ampLabelEl.textContent = t('Amp ×{n}', { n: formatFixed(ampMult, ampMult % 1 === 0 ? 0 : 1) });
     }
 
     const nodeTypes: NodeType[] = ['generator', 'amplifier', 'splitter', 'sink'];
@@ -863,7 +872,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const cost = getNodeCost(type, count);
       const costEl = toolCostEls.get(type);
       if (costEl) {
-        costEl.textContent = cost === 0 ? 'Free' : formatCompactNumber(cost);
+        costEl.textContent = cost === 0 ? t('Free') : formatCompactNumber(cost);
       }
       const btn = toolButtons.get(type);
       if (btn) {
@@ -872,19 +881,30 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     currencyValEl.textContent = formatCompactNumber(state.currency);
-    multBadgeEl.textContent = `×${state.prestigeMult.toFixed(1)}`;
+    multBadgeEl.textContent = `×${formatFixed(state.prestigeMult, 1)}`;
 
     const preview = getPrestigePreview(state.runEarned, state.prestigeMult);
+    const nextMult = formatFixed(preview.nextMult, 1);
     prestigeBtn.disabled = !preview.canPrestige;
     prestigeBtn.classList.toggle('is-ready', preview.canPrestige);
     if (preview.canPrestige) {
-      prestigeBtn.textContent = `Reset for ×${preview.nextMult.toFixed(1)} mult${preview.atMaxGain ? ' (max)' : ''}`;
+      prestigeBtn.textContent = t(preview.atMaxGain ? 'Reset for ×{n} mult (max)' : 'Reset for ×{n} mult', { n: nextMult });
       prestigeBtn.title = preview.atMaxGain
-        ? `Prestige now to lock in ×${preview.nextMult.toFixed(1)} permanent multiplier. This is the most one prestige can add.`
-        : `Prestige now to lock in ×${preview.nextMult.toFixed(1)} permanent multiplier`;
+        ? t(
+            'Prestige now to lock in ×{n} permanent multiplier. This is the most one prestige can add.',
+            { n: nextMult }
+          )
+        : t('Prestige now to lock in ×{n} permanent multiplier', { n: nextMult });
     } else {
-      prestigeBtn.textContent = `Prestige ×${preview.nextMult.toFixed(1)} (${formatCompactNumber(state.runEarned)}/${formatCompactNumber(preview.threshold)})`;
-      prestigeBtn.title = `Earn ${formatCompactNumber(preview.threshold)} pulses this run to unlock ×${preview.nextMult.toFixed(1)} permanent multiplier`;
+      prestigeBtn.textContent = t('Prestige ×{n} ({now}/{goal})', {
+        n: nextMult,
+        now: formatCompactNumber(state.runEarned),
+        goal: formatCompactNumber(preview.threshold),
+      });
+      prestigeBtn.title = t('Earn {goal} pulses this run to unlock ×{n} permanent multiplier', {
+        goal: formatCompactNumber(preview.threshold),
+        n: nextMult,
+      });
     }
 
     for (const def of UPGRADE_DEFS) {
@@ -894,7 +914,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const maxed = lv >= MAX_UPGRADE_LEVEL;
       const cost = getUpgradeCost(def.key, lv);
       const affordable = !maxed && state.currency + 1e-6 >= cost;
-      refs.lvEl.textContent = maxed ? 'MAX' : `Lv.${lv}`;
+      refs.lvEl.textContent = maxed ? t('MAX') : t('Lv.{n}', { n: lv });
       refs.effectEl.textContent = def.formatEffect(lv);
       refs.costEl.textContent = maxed ? '—' : formatCompactNumber(cost);
       refs.btn.disabled = !affordable;
@@ -922,7 +942,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const pos = gridToScreen(gx, gy, m);
     if (!isInsideSafeArea(pos.y, m.nodeRadius * 0.5)) {
       ctx.audio.playFail();
-      showToast('Place nodes inside the open grid area', 'danger', 1600);
+      showToast(t('Place nodes inside the open grid area'), 'danger', 1600);
       return;
     }
     if (findNodeAtCell(gx, gy)) return;
@@ -930,7 +950,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const cost = getNodeCost(type, count);
     if (state.currency + 1e-6 < cost) {
       ctx.audio.playFail();
-      showToast(`Need ${formatCompactNumber(cost)} pulses for ${NODE_META[type].label}`, 'danger', 1800);
+      showToast(t('Need {n} pulses for {name}', { n: formatCompactNumber(cost), name: t(NODE_META[type].label) }), 'danger', 1800);
       return;
     }
 
@@ -970,14 +990,14 @@ export function createGame(ctx: GameContext): GameInstance {
       rejectedEdge = { fromId, toId, timer: 0.48, maxTimer: 0.48 };
       fx.shakeScreen(4.5, 0.22);
       ctx.audio.playFail();
-      showToast('No loops allowed', 'danger', 2100);
+      showToast(t('No loops allowed'), 'danger', 2100);
       return;
     }
 
     if (wouldExceedHopLimit(state.graph, fromId, toId)) {
       rejectedEdge = { fromId, toId, timer: 0.48, maxTimer: 0.48 };
       ctx.audio.playFail();
-      showToast(`Pulses fade after ${MAX_HOP_DEPTH} wires — shorten this chain`, 'danger', 3000);
+      showToast(t('Pulses fade after {n} wires — shorten this chain', { n: MAX_HOP_DEPTH }), 'danger', 3000);
       return;
     }
 
@@ -988,13 +1008,17 @@ export function createGame(ctx: GameContext): GameInstance {
       } else {
         ctx.audio.playFail();
         if (check.reason === 'sink-output') {
-          showToast('Core Sinks only receive pulses', 'danger', 1800);
+          showToast(t('Core Sinks only receive pulses'), 'danger', 1800);
         } else if (check.reason === 'generator-input') {
-          showToast('Generators cannot receive incoming wires', 'danger', 1800);
+          showToast(t('Generators cannot receive incoming wires'), 'danger', 1800);
         } else if (check.reason === 'duplicate') {
-          showToast('Nodes are already connected', 'neutral', 1600);
+          showToast(t('Nodes are already connected'), 'neutral', 1600);
         } else if (check.reason === 'output-full') {
-          showToast(`Splitter max 2 outputs — ${isTouch() ? 'erase' : 'right-click'} a wire to remove`, 'danger', 2100);
+          showToast(t(
+              isTouch()
+                ? 'Splitter max 2 outputs — erase a wire to remove'
+                : 'Splitter max 2 outputs — right-click a wire to remove'
+            ), 'danger', 2100);
         }
         return;
       }
@@ -1036,7 +1060,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const pos = gridToScreen(node.gx, node.gy, m);
     fx.burst(pos.x, pos.y, theme.danger, 10, { speedMin: 40, speedMax: 130, size: 3.2, life: 0.35 });
     if (refund > 0) {
-      fx.floatText(pos.x, pos.y - 8, `+${formatCompactNumber(refund)} refund`, theme.success, {
+      fx.floatText(pos.x, pos.y - 8, t('+{n} refund', { n: formatCompactNumber(refund) }), theme.success, {
         size: 13,
         life: 0.85,
       });
@@ -1094,7 +1118,11 @@ export function createGame(ctx: GameContext): GameInstance {
       lineWidth: 2,
     });
     const def = UPGRADE_DEFS.find((d) => d.key === key)!;
-    showToast(`${def.label} upgraded to Lv.${lv + 1} (${def.formatEffect(lv + 1)})`, 'success', 2200);
+    showToast(t('{name} upgraded to Lv.{n} ({effect})', {
+        name: t(def.label),
+        n: lv + 1,
+        effect: def.formatEffect(lv + 1),
+      }), 'success', 2200);
 
     recomputeThroughput();
     persistState();
@@ -1117,11 +1145,14 @@ export function createGame(ctx: GameContext): GameInstance {
     const refundAmount = computeBoardRefund(state.graph);
 
     const h2 = document.createElement('h2');
-    h2.textContent = 'Reset Node Flow?';
+    h2.textContent = t('Reset Node Flow?');
 
     const p = document.createElement('p');
     p.textContent =
-      `Choose how you want to reset. Clearing the board refunds 100% of placed nodes (+${formatCompactNumber(refundAmount)} pulses) while keeping your Upgrades and ×${state.prestigeMult.toFixed(1)} Prestige multiplier.`;
+      t(
+        'Choose how you want to reset. Clearing the board refunds 100% of placed nodes (+{n} pulses) while keeping your Upgrades and ×{mult} Prestige multiplier.',
+        { n: formatCompactNumber(refundAmount), mult: formatFixed(state.prestigeMult, 1) }
+      );
 
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
@@ -1129,7 +1160,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'arcade-btn arcade-btn-primary';
-    clearBtn.textContent = 'Clear Board & Refund Nodes';
+    clearBtn.textContent = t('Clear Board & Refund Nodes');
     clearBtn.addEventListener('click', () => {
       clearBtn.blur();
       ctx.audio.playClick();
@@ -1142,13 +1173,13 @@ export function createGame(ctx: GameContext): GameInstance {
       persistState();
       closeModal();
       syncUI();
-      showToast(`Board cleared · +${formatCompactNumber(refund)} pulses refunded`, 'success', 2600);
+      showToast(t('Board cleared · +{n} pulses refunded', { n: formatCompactNumber(refund) }), 'success', 2600);
     });
 
     const fullBtn = document.createElement('button');
     fullBtn.type = 'button';
     fullBtn.className = 'arcade-btn arcade-btn-danger';
-    fullBtn.textContent = 'Full Reset';
+    fullBtn.textContent = t('Full Reset');
     fullBtn.addEventListener('click', () => {
       fullBtn.blur();
       ctx.audio.playHit();
@@ -1163,13 +1194,13 @@ export function createGame(ctx: GameContext): GameInstance {
       closeModal();
       syncUI();
       syncHudScore(true);
-      showToast('Full reset complete', 'neutral', 2000);
+      showToast(t('Full reset complete'), 'neutral', 2000);
     });
 
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'arcade-btn';
-    cancelBtn.textContent = 'Cancel';
+    cancelBtn.textContent = t('Cancel');
     cancelBtn.addEventListener('click', () => {
       cancelBtn.blur();
       ctx.audio.playClick();
@@ -1190,17 +1221,20 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const badge = document.createElement('div');
     badge.className = 'nf-modal-highlight';
-    badge.textContent = `×${preview.currentMult.toFixed(1)} → ×${preview.nextMult.toFixed(1)} Permanent Mult`;
+    badge.textContent = t('×{a} → ×{b} Permanent Mult', {
+      a: formatFixed(preview.currentMult, 1),
+      b: formatFixed(preview.nextMult, 1),
+    });
 
     const h2 = document.createElement('h2');
-    h2.textContent = 'Prestige Core Overload';
+    h2.textContent = t('Prestige Core Overload');
 
     const p = document.createElement('p');
-    p.textContent = `Reset your factory layout, currency, and upgrades to gain a permanent ×${preview.nextMult.toFixed(1)} throughput multiplier across all Generators.${
+    p.textContent = `${t('Reset your factory layout, currency, and upgrades to gain a permanent ×{n} throughput multiplier across all Generators.', { n: formatFixed(preview.nextMult, 1) })}${
       state.contracts.active?.done
-        ? ' Claim your finished contract first, or its reward is lost.'
+        ? ` ${t('Claim your finished contract first, or its reward is lost.')}`
         : state.contracts.active
-          ? ' Your open contract ends too.'
+          ? ` ${t('Your open contract ends too.')}`
           : ''
     }`;
 
@@ -1210,7 +1244,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
     confirmBtn.className = 'arcade-btn arcade-btn-primary';
-    confirmBtn.textContent = `Reset for ×${preview.nextMult.toFixed(1)} permanent mult`;
+    confirmBtn.textContent = t('Reset for ×{n} permanent mult', { n: formatFixed(preview.nextMult, 1) });
     confirmBtn.addEventListener('click', () => {
       confirmBtn.blur();
       ctx.audio.playWin();
@@ -1244,13 +1278,13 @@ export function createGame(ctx: GameContext): GameInstance {
       persistState();
       closeModal();
       syncUI();
-      showToast(`Prestige complete! Permanent ×${state.prestigeMult.toFixed(1)} active`, 'success', 3200);
+      showToast(t('Prestige complete! Permanent ×{n} active', { n: formatFixed(state.prestigeMult, 1) }), 'success', 3200);
     });
 
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'arcade-btn';
-    cancelBtn.textContent = 'Cancel';
+    cancelBtn.textContent = t('Cancel');
     cancelBtn.addEventListener('click', () => {
       cancelBtn.blur();
       ctx.audio.playClick();
@@ -1304,7 +1338,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (activeTool !== 'select') {
       if (!isInsideSafeArea(pos.y)) {
         ctx.audio.playFail();
-        showToast('Keep nodes clear of top & bottom docks', 'danger', 1600);
+        showToast(t('Keep nodes clear of top & bottom docks'), 'danger', 1600);
         return;
       }
       const snapped = screenToGrid(pos.x, pos.y, m);
@@ -1487,7 +1521,7 @@ export function createGame(ctx: GameContext): GameInstance {
       state.runEarned += offline.gain;
       if (offline.elapsedSec >= 10 || showEvenShort) {
         showToast(
-          `+${formatCompactNumber(offline.gain)} pulses while away`,
+          t('+{n} pulses while away', { n: formatCompactNumber(offline.gain) }),
           'success',
           3600
         );
@@ -1849,13 +1883,13 @@ export function createGame(ctx: GameContext): GameInstance {
           }
 
           const tagText = occupied
-            ? 'Occupied'
+            ? t('Occupied')
             : !dotSafe
-              ? 'Blocked'
+              ? t('Blocked')
               : !canAfford
-                ? `Need ${formatCompactNumber(cost)}`
+                ? t('Need {n}', { n: formatCompactNumber(cost) })
                 : cost === 0
-                  ? 'Free'
+                  ? t('Free')
                   : `${formatCompactNumber(cost)}`;
           drawFlowBadge(c, tagText, gp.x, gp.y + m.nodeRadius + 15, ghostColor, ghostColor);
         }
@@ -2040,10 +2074,10 @@ export function createGame(ctx: GameContext): GameInstance {
           if (hoveredTarget) {
             if (wouldCreateCycle(state.graph, srcNode.id, hoveredTarget.id)) {
               previewColor = theme.danger;
-              invalidReason = 'Loop!';
+              invalidReason = t('Loop!');
             } else if (!NODE_META[hoveredTarget.type].acceptsInput) {
               previewColor = theme.danger;
-              invalidReason = 'No Input';
+              invalidReason = t('No Input');
             }
           }
 
@@ -2068,7 +2102,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // 6. Layered Animated Geometric Nodes & Crisp Flow Badges
     const ampMult = getAmplifierMultiplier(state.upgrades);
-    const ampMultText = `×${ampMult % 1 === 0 ? ampMult.toFixed(0) : ampMult.toFixed(1)}`;
+    const ampMultText = `×${formatFixed(ampMult, ampMult % 1 === 0 ? 0 : 1)}`;
 
     for (const node of state.graph.nodes) {
       const pos = gridToScreen(node.gx, node.gy, m);
@@ -2138,7 +2172,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (node.type === 'generator') {
         drawFlowBadge(c, formatRate(nodeFlow), pos.x, pos.y + m.nodeRadius + 15, color, theme.border);
       } else if (node.type === 'sink') {
-        const badgeText = nodeFlow > 0 ? `+${formatRate(nodeFlow)}` : 'SINK';
+        const badgeText = nodeFlow > 0 ? `+${formatRate(nodeFlow)}` : t('SINK');
         drawFlowBadge(
           c,
           badgeText,
@@ -2148,7 +2182,7 @@ export function createGame(ctx: GameContext): GameInstance {
           nodeFlow > 0 ? theme.success : theme.border
         );
       } else if (isHovered || isSelected) {
-        const badgeText = nodeFlow > 0 ? formatRate(nodeFlow) : NODE_META[node.type].shortLabel;
+        const badgeText = nodeFlow > 0 ? formatRate(nodeFlow) : t(NODE_META[node.type].shortLabel);
         drawFlowBadge(c, badgeText, pos.x, pos.y + m.nodeRadius + 15, color, color);
       }
     }

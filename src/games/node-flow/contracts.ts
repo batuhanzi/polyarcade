@@ -14,6 +14,7 @@ import {
   type ThroughputResult,
   type UpgradeState,
 } from './graph';
+import { t, type Text } from './tr';
 
 export const CONTRACT_KINDS = [
   'few-amps',
@@ -124,34 +125,34 @@ export function checkContract(
   flow: ThroughputResult
 ): ContractCheck {
   const { kind, limit, target } = contract;
-  const atMost = (label: string, now: number): [boolean, string] => [now <= limit, `${label} ${now}/${limit}`];
-  const atLeast = (label: string, now: number): [boolean, string] => [now >= limit, `${label} ${now}/${limit}`];
+  const atMost = (text: Text, now: number): [boolean, string] => [now <= limit, t(text, { n: `${now}/${limit}` })];
+  const atLeast = (text: Text, now: number): [boolean, string] => [now >= limit, t(text, { n: `${now}/${limit}` })];
   const rule = (): [boolean, string] => {
     const shape = measureShape(graph, flow);
     switch (kind) {
       case 'few-amps':
-        return atMost('Amps', getNodeCount(graph, 'amplifier'));
+        return atMost('Amps {n}', getNodeCount(graph, 'amplifier'));
       case 'few-gens':
-        return atMost('Gens', getNodeCount(graph, 'generator'));
+        return atMost('Gens {n}', getNodeCount(graph, 'generator'));
       case 'few-nodes':
-        return atMost('Nodes', graph.nodes.length);
+        return atMost('Nodes {n}', graph.nodes.length);
       case 'no-splitters': {
         const n = getNodeCount(graph, 'splitter');
-        return [n === 0, `Splitters ${n}`];
+        return [n === 0, t('Splitters {n}', { n })];
       }
       case 'equal-sinks':
-        return atLeast('Equal sinks', shape.equalSinks);
+        return atLeast('Equal sinks {n}', shape.equalSinks);
       case 'splitters':
-        return atLeast('Splitters', shape.workingSplitters);
+        return atLeast('Splitters {n}', shape.workingSplitters);
       case 'long-chain':
-        return atLeast('Wires', shape.longest);
+        return atLeast('Wires {n}', shape.longest);
       case 'no-merge':
-        return [shape.merged === 0, `Merges ${shape.merged}`];
+        return [shape.merged === 0, t('Merges {n}', { n: shape.merged })];
       case 'compact':
-        return [shape.boxW <= limit && shape.boxH <= limit, `Area ${shape.boxW}×${shape.boxH}`];
+        return [shape.boxW <= limit && shape.boxH <= limit, t('Area {n}', { n: `${shape.boxW}×${shape.boxH}` })];
       case 'no-upgrades': {
         const bought = upgradeLevels(upgrades) - limit;
-        return [bought <= 0, `Upgrades ${Math.max(0, bought)}`];
+        return [bought <= 0, t('Upgrades {n}', { n: Math.max(0, bought) })];
       }
     }
   };
@@ -161,29 +162,28 @@ export function checkContract(
 }
 
 export function describeContract({ kind, target, limit }: Contract): string {
-  const reach = `Reach ${formatRate(target)}`;
-  const count = (noun: string): string => `${limit} ${noun}${limit === 1 ? '' : 's'}`;
+  const values = { flow: formatRate(target), n: limit };
   switch (kind) {
     case 'few-amps':
-      return `${reach} with at most ${count('Amplifier')}`;
+      return t(limit === 1 ? 'Reach {flow} with at most {n} Amplifier' : 'Reach {flow} with at most {n} Amplifiers', values);
     case 'few-gens':
-      return `${reach} with at most ${count('Generator')}`;
+      return t(limit === 1 ? 'Reach {flow} with at most {n} Generator' : 'Reach {flow} with at most {n} Generators', values);
     case 'few-nodes':
-      return `${reach} with at most ${count('node')}`;
+      return t(limit === 1 ? 'Reach {flow} with at most {n} node' : 'Reach {flow} with at most {n} nodes', values);
     case 'no-splitters':
-      return `${reach} without Splitters`;
+      return t('Reach {flow} without Splitters', values);
     case 'equal-sinks':
-      return `${reach} split equally over ${count('Sink')}`;
+      return t(limit === 1 ? 'Reach {flow} split equally over {n} Sink' : 'Reach {flow} split equally over {n} Sinks', values);
     case 'splitters':
-      return `${reach} with ${count('fully wired Splitter')}`;
+      return t(limit === 1 ? 'Reach {flow} with {n} fully wired Splitter' : 'Reach {flow} with {n} fully wired Splitters', values);
     case 'long-chain':
-      return `${reach} with a path of ${count('wire')}`;
+      return t(limit === 1 ? 'Reach {flow} with a path of {n} wire' : 'Reach {flow} with a path of {n} wires', values);
     case 'no-merge':
-      return `${reach} with one wire into each node`;
+      return t('Reach {flow} with one wire into each node', values);
     case 'compact':
-      return `${reach} with all nodes in a ${limit}×${limit} area`;
+      return t('Reach {flow} with all nodes in a {n}×{n} area', values);
     case 'no-upgrades':
-      return `${reach} without buying an upgrade`;
+      return t('Reach {flow} without buying an upgrade', values);
   }
 }
 

@@ -1,4 +1,6 @@
+import { formatFixed } from '../../core/i18n';
 import { createContractState, sanitizeContracts, type ContractState } from './contracts';
+import { t, type Text } from './tr';
 
 export type NodeType = 'generator' | 'amplifier' | 'splitter' | 'sink';
 
@@ -87,11 +89,11 @@ export const PRESTIGE_MAX_GAIN = 1.5;
 export const NODE_META: Record<
   NodeType,
   {
-    label: string;
-    shortLabel: string;
+    label: Text;
+    shortLabel: Text;
     maxOutputs: number;
     acceptsInput: boolean;
-    description: string;
+    description: Text;
   }
 > = {
   generator: {
@@ -723,7 +725,7 @@ function formatLarge(value: number): string | null {
   const abs = Math.abs(value);
   if (abs >= 1e21) return value.toExponential(1).replace('+', '');
   for (const [threshold, suffix] of LARGE_TIERS) {
-    if (abs >= threshold) return `${(value / threshold).toFixed(2)}${suffix}`;
+    if (abs >= threshold) return `${formatFixed(value / threshold, 2)}${suffix}`;
   }
   return null;
 }
@@ -733,17 +735,17 @@ export function formatCompactNumber(value: number): string {
   const abs = Math.abs(value);
   const large = formatLarge(value);
   if (large !== null) return large;
-  if (abs >= 10_000) return `${(value / 1_000).toFixed(1)}K`;
-  if (abs >= 1_000) return `${(value / 1_000).toFixed(2)}K`;
+  if (abs >= 10_000) return `${formatFixed(value / 1_000, 1)}K`;
+  if (abs >= 1_000) return `${formatFixed(value / 1_000, 2)}K`;
   if (abs >= 100) return Math.floor(value).toString();
-  if (abs >= 10) return value % 1 === 0 ? value.toFixed(0) : value.toFixed(1);
-  return value % 1 === 0 ? value.toFixed(0) : value.toFixed(1);
+  if (abs >= 10) return formatFixed(value, value % 1 === 0 ? 0 : 1);
+  return formatFixed(value, value % 1 === 0 ? 0 : 1);
 }
 
 export function formatRate(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return '0/s';
+  if (!Number.isFinite(value) || value <= 0) return t('{n}/s', { n: 0 });
   const large = formatLarge(value);
-  if (large !== null) return `${large}/s`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K/s`;
-  return `${value % 1 === 0 ? value.toFixed(0) : value.toFixed(1)}/s`;
+  if (large !== null) return t('{n}/s', { n: large });
+  if (value >= 1_000) return t('{n}/s', { n: `${formatFixed(value / 1_000, 1)}K` });
+  return t('{n}/s', { n: formatFixed(value, value % 1 === 0 ? 0 : 1) });
 }

@@ -1,3 +1,4 @@
+import { t } from './tr';
 /** A finished game from the player's side: won, drawn or lost */
 export type GameResult = 1 | 0 | -1;
 
@@ -42,11 +43,11 @@ export function readEarlier(raw: unknown): GameResult[] | null | undefined {
 /** Heading and score line for the card after a game of a match */
 export function matchSummary(match: Match, result: GameResult): { title: string; text: string } {
   const { played, you, computer, over, leader } = match;
-  const score = `Match score: you ${you}, computer ${computer}.`;
+  const score = t('Match score: you {you}, computer {computer}.', { you, computer });
   if (over) {
-    const title = { 1: 'You win the match!', 0: 'The match is a draw', [-1]: 'The computer wins the match' }[leader];
+    const title = { 1: t('You win the match!'), 0: t('The match is a draw'), [-1]: t('The computer wins the match') }[leader];
     return { title, text: score };
   }
-  const title = { 1: `You win game ${played}!`, 0: `Game ${played} is a draw`, [-1]: `The computer wins game ${played}` }[result];
-  return { title, text: result === 0 ? `${score} A draw counts for nobody.` : score };
+  const title = { 1: t('You win game {n}!', { n: played }), 0: t('Game {n} is a draw', { n: played }), [-1]: t('The computer wins game {n}', { n: played }) }[result];
+  return { title, text: result === 0 ? `${score} ${t('A draw counts for nobody.')}` : score };
 }

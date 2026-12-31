@@ -19,13 +19,14 @@ import {
 } from './game';
 import './style.css';
 import type { ThinkRequest } from './worker';
+import { t } from './tr';
 
 type Side = 'yellow' | 'purple' | 'random';
 
 /** Leaves time to see the last disc land and the winning line */
 const RESULT_DELAY_MS = 900;
 
-const colorName = (color: number): string => (color === YELLOW ? 'yellow' : 'purple');
+const colorName = (color: number): 'yellow' | 'purple' => (color === YELLOW ? 'yellow' : 'purple');
 const discHtml = (color: Color): string => `<span class="fd-disc is-${colorName(color)}" aria-hidden="true"></span>`;
 
 /** Kept while the page is open, so the next New Game card starts with it */
@@ -66,7 +67,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // DOM
   // =========================================================================
   const panel = createBoardPanel({
-    boardLabel: 'Four Drop board',
+    boardLabel: t('Four Drop board'),
     onShowPly: (ply) => {
       if (started && !shellPaused) showPly(ply);
     },
@@ -132,7 +133,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function winsHtml(isPlayer: boolean): string {
     const match = matchNow();
-    return match ? `<span class="bd-wins">Wins ${isPlayer ? match.you : match.computer}</span>` : '';
+    return match ? `<span class="bd-wins">${t('Wins {n}', { n: isPlayer ? match.you : match.computer })}</span>` : '';
   }
 
   // =========================================================================
@@ -157,11 +158,13 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function columnLabel(col: number, height: number, board: Int8Array): string {
-    const name = `Column ${col + 1}`;
-    if (height === 0) return `${name}, empty`;
-    const discs = Array.from({ length: height }, (_, row) => colorName(board[cellAt(col, row)]));
-    const amount = height === ROWS ? 'full' : `${height} of ${ROWS}`;
-    return `${name}, ${amount}. From the bottom: ${discs.join(', ')}`;
+    if (height === 0) return t('Column {n}, empty', { n: col + 1 });
+    const discs = Array.from({ length: height }, (_, row) => t(colorName(board[cellAt(col, row)])));
+    const text =
+      height === ROWS
+        ? 'Column {n}, full. From the bottom: {discs}'
+        : 'Column {n}, {height} of {rows}. From the bottom: {discs}';
+    return t(text, { n: col + 1, height, rows: ROWS, discs: discs.join(', ') });
   }
 
   /** `falling` animates the newest disc on the board. */
@@ -217,22 +220,22 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function sideHtml(who: Color): string {
-    const name = who === color ? 'You' : `Computer · ${LEVELS[level - 1].name}`;
-    const note = who === YELLOW && viewPly === 0 ? `<span class="fd-first">${earlier ? '1st' : 'goes first'}</span>` : '';
+    const name = who === color ? t('You') : t('Computer · {level}', { level: t(LEVELS[level - 1].name) });
+    const note = who === YELLOW && viewPly === 0 ? `<span class="fd-first">${earlier ? t('1st') : t('goes first')}</span>` : '';
     return `${discHtml(who)}<span class="bd-side-name">${name}</span>${note}${winsHtml(who === color)}`;
   }
 
   function statusText(): string {
-    if (!started) return 'Choose a level to begin';
-    if (!isLive()) return `Looking back: move ${viewPly} of ${game.history.length}`;
+    if (!started) return t('Choose a level to begin');
+    if (!isLive()) return t('Looking back: move {n} of {total}', { n: viewPly, total: game.history.length });
     const { outcome } = game;
     if (outcome) {
-      if (outcome.winner === null) return 'Draw: the board is full';
-      return outcome.winner === color ? 'Four in a row. You win!' : 'Four in a row. The computer wins';
+      if (outcome.winner === null) return t('Draw: the board is full');
+      return outcome.winner === color ? t('Four in a row. You win!') : t('Four in a row. The computer wins');
     }
-    if (game.turn !== color) return 'Computer is thinking…';
+    if (game.turn !== color) return t('Computer is thinking…');
     const last = game.moves.at(-1);
-    return last === undefined ? 'Your move' : `Computer played ${last + 1}. Your move`;
+    return last === undefined ? t('Your move') : t('Computer played {n}. Your move', { n: last + 1 });
   }
 
   function render(falling = false): void {
@@ -240,7 +243,7 @@ export function createGame(ctx: GameContext): GameInstance {
     topEl.innerHTML = sideHtml(-color as Color);
     bottomEl.innerHTML = sideHtml(color);
     panel.setStatus(statusText(), started && !isLive());
-    newGameBtn.textContent = isBetweenGames() ? 'Next Game' : 'New Game';
+    newGameBtn.textContent = isBetweenGames() ? t('Next Game') : t('New Game');
     panel.setMoves(game.moves.map((col) => String(col + 1)), viewPly);
   }
 
@@ -333,22 +336,22 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function openResult(isBest: boolean): void {
     const { winner } = game.outcome!;
-    const name = `level ${level}, ${LEVELS[level - 1].name}`;
+    const opponent = { n: level, name: t(LEVELS[level - 1].name) };
     const match = matchNow();
     const summary = match && matchSummary(match, resultNow());
     const [gameTitle, text] =
       winner === null
-        ? ['Draw', 'The board is full and nobody has four in a row.']
+        ? [t('Draw'), t('The board is full and nobody has four in a row.')]
         : winner === color
-          ? ['You win!', `Four in a row. You beat ${name}.`]
-          : ['The computer wins', `Four in a row for ${name}.`];
+          ? [t('You win!'), t('Four in a row. You beat level {n}, {name}.', opponent)]
+          : [t('The computer wins'), t('Four in a row for level {n}, {name}.', opponent)];
     const title = summary?.title ?? gameTitle;
     const overlay = openOverlay(root, `<div class="arcade-modal" role="dialog" aria-label="${title}">
-      ${isBest ? '<span class="arcade-badge-best">New highest level</span>' : ''}
+      ${isBest ? `<span class="arcade-badge-best">${t('New highest level')}</span>` : ''}
       <h2>${title}</h2><p>${text}</p>${summary ? `<p>${summary.text}</p>` : ''}
       <div class="arcade-modal-actions">
-        <button type="button" class="arcade-btn" data-act="review">Review Game</button>
-        <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">${isBetweenGames() ? 'Next Game' : 'New Game'}</button>
+        <button type="button" class="arcade-btn" data-act="review">${t('Review Game')}</button>
+        <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">${isBetweenGames() ? t('Next Game') : t('New Game')}</button>
       </div></div>`);
     closePrompt = () => overlay.remove();
     overlay.addEventListener('click', (e) => {
@@ -392,13 +395,13 @@ export function createGame(ctx: GameContext): GameInstance {
     render();
 
     closeSetup = openSetupCard(root, {
-      label: 'New Four Drop game',
-      levels: LEVELS,
+      label: t('New Four Drop game'),
+      levels: LEVELS.map((l) => ({ name: t(l.name), description: t(l.description) })),
       level,
       sides: [
-        { id: 'yellow', label: 'Yellow', iconHtml: `${discHtml(YELLOW)}<span class="fd-first" aria-hidden="true">1st</span>` },
-        { id: 'purple', label: 'Purple', iconHtml: discHtml(PURPLE) },
-        { id: 'random', label: 'Random', iconHtml: discHtml(YELLOW) + discHtml(PURPLE) },
+        { id: 'yellow', label: t('Yellow'), iconHtml: `${discHtml(YELLOW)}<span class="fd-first" aria-hidden="true">${t('1st')}</span>` },
+        { id: 'purple', label: t('Purple'), iconHtml: discHtml(PURPLE) },
+        { id: 'random', label: t('Random'), iconHtml: discHtml(YELLOW) + discHtml(PURPLE) },
       ],
       side,
       matchLength: lastMatchLength,
@@ -437,10 +440,10 @@ export function createGame(ctx: GameContext): GameInstance {
     pendingResult = null;
     dismissPrompt();
     closePrompt = openConfirm(root, {
-      title: 'Start a new game?',
-      message: `The ${earlier ? 'match' : 'game'} you are playing now will be lost.`,
-      cancelLabel: 'Keep Playing',
-      confirmLabel: 'New Game',
+      title: t('Start a new game?'),
+      message: t(earlier ? 'The match you are playing now will be lost.' : 'The game you are playing now will be lost.'),
+      cancelLabel: t('Keep Playing'),
+      confirmLabel: t('New Game'),
       onCancel: () => {
         closePrompt = null;
         ctx.audio.playClick();

@@ -1,4 +1,6 @@
+import { formatInteger } from '../../core/i18n';
 import type { GeneratorId, TechId } from './ledger-engine';
+import { t, type Text } from './tr';
 
 export type ShopId =
   | 'auto-buy'
@@ -15,7 +17,7 @@ export type ShopLevels = Record<ShopId, number>;
 
 export interface ShopDef {
   readonly id: ShopId;
-  readonly name: string;
+  readonly name: Text;
   /** Price in Seals of each level */
   readonly costs: readonly number[];
   /** Artifacts needed for each level: the first runs are too close in length for the strong ones */
@@ -37,7 +39,7 @@ const AUTO_BUY: readonly (readonly GeneratorId[])[] = [
 ];
 const HEAD_START: readonly GeneratorId[] = ['spark', 'prism', 'conduit'];
 const HEAD_START_COUNT = 10;
-const HEAD_START_NAMES = ['10 Sparks', '10 Prisms', '10 Conduits'];
+const HEAD_START_NAMES: readonly Text[] = ['10 Sparks', '10 Prisms', '10 Conduits'];
 /** Technologies kept through a reset. Each needs only earlier ones or generators. */
 const KEPT_TECHS: readonly (readonly TechId[])[] = [
   [],
@@ -50,9 +52,9 @@ const TECH_DISCOUNT = [0, 0.25, 0.5];
 const BULK_DISCOUNT = [0, 0.05, 0.1];
 const AWAY_BONUS = [0, 0.25, 0.5];
 
-const percent = (share: number): string => `${Math.round(share * 100)}%`;
+const percent = (share: number): string => t('{n}%', { n: Math.round(share * 100) });
 const list = (names: readonly string[]): string =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  names.length < 2 ? names.join('') : t('{a} and {b}', { a: names.slice(0, -1).join(', '), b: names[names.length - 1] });
 
 export const SHOP_ITEMS: readonly ShopDef[] = [
   {
@@ -61,14 +63,19 @@ export const SHOP_ITEMS: readonly ShopDef[] = [
     costs: [1, 1],
     opensAt: [1, 2],
     effect: (l) =>
-      `Buys ${l === 1 ? 'Sparks' : 'every generator'} by itself when one costs less than ${percent(AUTO_BUY_SHARE)} of your energy`,
+      t(
+        l === 1
+          ? 'Buys Sparks by itself when one costs less than {n} of your energy'
+          : 'Buys every generator by itself when one costs less than {n} of your energy',
+        { n: percent(AUTO_BUY_SHARE) }
+      ),
   },
   {
     id: 'pulse',
     name: 'Strong pulse',
     costs: [1, 1, 2],
     opensAt: [1, 3, 5],
-    effect: (l) => `Each pulse also gives ${percent(PULSE_SHARE[l])} of your rate`,
+    effect: (l) => t('Each pulse also gives {n} of your rate', { n: percent(PULSE_SHARE[l]) }),
   },
   {
     id: 'bulk',
@@ -76,21 +83,24 @@ export const SHOP_ITEMS: readonly ShopDef[] = [
     costs: [1, 2],
     opensAt: [3, 6],
     effect: (l) =>
-      `Buying ${BULK_DISCOUNT_FROM} or more of a generator at once costs ${percent(BULK_DISCOUNT[l])} less`,
+      t('Buying {count} or more of a generator at once costs {n} less', {
+        count: BULK_DISCOUNT_FROM,
+        n: percent(BULK_DISCOUNT[l]),
+      }),
   },
   {
     id: 'away',
     name: 'Night shift',
     costs: [1, 2],
     opensAt: [1, 2],
-    effect: (l) => `Earn ${percent(AWAY_BONUS[l])} more while away (8 hours at most)`,
+    effect: (l) => t('Earn {n} more while away (8 hours at most)', { n: percent(AWAY_BONUS[l]) }),
   },
   {
     id: 'savings',
     name: 'Savings',
     costs: [1, 2],
     opensAt: [5, 7],
-    effect: (l) => `Start every run with ${START_ENERGY[l].toLocaleString('en-US')} energy`,
+    effect: (l) => t('Start every run with {n} energy', { n: formatInteger(START_ENERGY[l]) }),
   },
   {
     id: 'memory',
@@ -98,28 +108,30 @@ export const SHOP_ITEMS: readonly ShopDef[] = [
     costs: [1, 2],
     opensAt: [4, 7],
     effect: (l) =>
-      `Resets keep ${list(['Pulse Amp', 'Spark Coil', 'Prism Lens', 'Harmonic Tap'].slice(0, l * 2))}`,
+      t('Resets keep {list}', {
+        list: list([t('Pulse Amp'), t('Spark Coil'), t('Prism Lens'), t('Harmonic Tap')].slice(0, l * 2)),
+      }),
   },
   {
     id: 'head-start',
     name: 'Head start',
     costs: [1, 1, 2],
     opensAt: [5, 7, 8],
-    effect: (l) => `Start every run with ${list(HEAD_START_NAMES.slice(0, l))}`,
+    effect: (l) => t('Start every run with {list}', { list: list(HEAD_START_NAMES.slice(0, l).map((name) => t(name))) }),
   },
   {
     id: 'research',
     name: 'Cheap research',
     costs: [1, 2],
     opensAt: [6, 7],
-    effect: (l) => `Technologies cost ${percent(TECH_DISCOUNT[l])} less`,
+    effect: (l) => t('Technologies cost {n} less', { n: percent(TECH_DISCOUNT[l]) }),
   },
   {
     id: 'auto-pulse',
     name: 'Auto pulse',
     costs: [1, 2],
     opensAt: [4, 7],
-    effect: (l) => `The core pulses by itself ${l === 1 ? 'once' : 'twice'} a second`,
+    effect: (l) => t(l === 1 ? 'The core pulses by itself once a second' : 'The core pulses by itself twice a second'),
   },
 ];
 

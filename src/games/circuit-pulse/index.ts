@@ -19,6 +19,7 @@ import {
   type Tile,
 } from './raytrace';
 import './style.css';
+import { t } from './tr';
 
 interface SavedCampaign {
   version: 1;
@@ -197,6 +198,10 @@ function makeKbd(label: string): HTMLElement {
   return kbd;
 }
 
+/** Generated levels carry a number after their name */
+const levelName = ({ name, id, procedural }: LevelDef): string =>
+  procedural ? `${t(name)} #${id - HANDCRAFTED_COUNT}` : t(name);
+
 export function createGame(ctx: GameContext): GameInstance {
   let theme: ThemePalette = ctx.getTheme();
   const campaign: SavedCampaign = sanitizeCampaign(
@@ -225,13 +230,13 @@ export function createGame(ctx: GameContext): GameInstance {
   prevBtn.type = 'button';
   prevBtn.className = 'arcade-btn arcade-btn-sm cp-nav-step';
   prevBtn.textContent = '‹';
-  prevBtn.title = 'Previous level ([)';
-  prevBtn.setAttribute('aria-label', 'Previous level');
+  prevBtn.title = t('Previous level ([)');
+  prevBtn.setAttribute('aria-label', t('Previous level'));
 
   const levelBtn = document.createElement('button');
   levelBtn.type = 'button';
   levelBtn.className = 'cp-level-btn';
-  levelBtn.title = 'Choose unlocked level';
+  levelBtn.title = t('Choose unlocked level');
 
   const levelNumEl = document.createElement('span');
   const levelStarEl = document.createElement('span');
@@ -246,8 +251,8 @@ export function createGame(ctx: GameContext): GameInstance {
   nextBtn.type = 'button';
   nextBtn.className = 'arcade-btn arcade-btn-sm cp-nav-step';
   nextBtn.textContent = '›';
-  nextBtn.title = 'Next level (])';
-  nextBtn.setAttribute('aria-label', 'Next level');
+  nextBtn.title = t('Next level (])');
+  nextBtn.setAttribute('aria-label', t('Next level'));
 
   navIsland.append(prevBtn, levelBtn, nextBtn);
 
@@ -260,7 +265,7 @@ export function createGame(ctx: GameContext): GameInstance {
   movesStat.className = 'cp-stat';
   const movesLbl = document.createElement('span');
   movesLbl.className = 'cp-stat-label';
-  movesLbl.textContent = 'Moves';
+  movesLbl.textContent = t('Moves');
   const movesVal = document.createElement('span');
   movesVal.className = 'cp-stat-value';
   movesStat.append(movesLbl, movesVal);
@@ -272,7 +277,7 @@ export function createGame(ctx: GameContext): GameInstance {
   targetsStat.className = 'cp-stat';
   const targetsLbl = document.createElement('span');
   targetsLbl.className = 'cp-stat-label';
-  targetsLbl.textContent = 'Targets';
+  targetsLbl.textContent = t('Targets');
   const targetsVal = document.createElement('span');
   targetsVal.className = 'cp-stat-value';
   targetsStat.append(targetsLbl, targetsVal);
@@ -288,18 +293,18 @@ export function createGame(ctx: GameContext): GameInstance {
   undoBtn.type = 'button';
   undoBtn.className = 'arcade-btn arcade-btn-sm cp-action-btn';
   undoBtn.title = isTouch()
-    ? 'Undo last rotation. The move still counts.'
-    : 'Undo last rotation (Z). The move still counts.';
+    ? t('Undo last rotation. The move still counts.')
+    : t('Undo last rotation (Z). The move still counts.');
   const undoLbl = document.createElement('span');
-  undoLbl.textContent = 'Undo';
+  undoLbl.textContent = t('Undo');
   undoBtn.append(undoLbl, makeKbd('Z'));
 
   const resetBtn = document.createElement('button');
   resetBtn.type = 'button';
   resetBtn.className = 'arcade-btn arcade-btn-sm cp-action-btn';
-  resetBtn.title = 'Reset current puzzle (R)';
+  resetBtn.title = t('Reset current puzzle (R)');
   const resetLbl = document.createElement('span');
-  resetLbl.textContent = 'Reset';
+  resetLbl.textContent = t('Reset');
   resetBtn.append(resetLbl, makeKbd('R'));
 
   actionsIsland.append(undoBtn, resetBtn);
@@ -332,7 +337,7 @@ export function createGame(ctx: GameContext): GameInstance {
   clearBadge.hidden = true;
 
   const clearHeading = document.createElement('h2');
-  clearHeading.textContent = 'Circuit Complete!';
+  clearHeading.textContent = t('Circuit Complete!');
 
   const clearSub = document.createElement('p');
 
@@ -343,7 +348,7 @@ export function createGame(ctx: GameContext): GameInstance {
   modalMovesBox.className = 'cp-modal-stat';
   const modalMovesLbl = document.createElement('span');
   modalMovesLbl.className = 'cp-modal-stat-label';
-  modalMovesLbl.textContent = 'Moves';
+  modalMovesLbl.textContent = t('Moves');
   const modalMovesVal = document.createElement('span');
   modalMovesVal.className = 'cp-modal-stat-val';
   modalMovesBox.append(modalMovesLbl, modalMovesVal);
@@ -352,7 +357,7 @@ export function createGame(ctx: GameContext): GameInstance {
   modalParBox.className = 'cp-modal-stat';
   const modalParLbl = document.createElement('span');
   modalParLbl.className = 'cp-modal-stat-label';
-  modalParLbl.textContent = 'Par';
+  modalParLbl.textContent = t('Par');
   const modalParVal = document.createElement('span');
   modalParVal.className = 'cp-modal-stat-val';
   modalParBox.append(modalParLbl, modalParVal);
@@ -365,18 +370,18 @@ export function createGame(ctx: GameContext): GameInstance {
   const nextLevelModalBtn = document.createElement('button');
   nextLevelModalBtn.type = 'button';
   nextLevelModalBtn.className = 'arcade-btn arcade-btn-primary';
-  nextLevelModalBtn.textContent = 'Next Level →';
+  nextLevelModalBtn.textContent = t('Next Level →');
 
   const replayModalBtn = document.createElement('button');
   replayModalBtn.type = 'button';
   replayModalBtn.className = 'arcade-btn';
-  replayModalBtn.textContent = 'Replay';
+  replayModalBtn.textContent = t('Replay');
 
   clearActions.append(nextLevelModalBtn, replayModalBtn);
 
   const clearHint = document.createElement('div');
   clearHint.className = 'cp-modal-hint key-hint';
-  clearHint.textContent = 'Press Space or Enter for Next Level';
+  clearHint.textContent = t('Press Space or Enter for Next Level');
 
   clearModal.append(
     clearBadge,
@@ -446,7 +451,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const syncHintPill = (): void => {
     hintPill.replaceChildren();
     // Level 1's own hint is about clicking; the touch line below says the same for fingers
-    const levelHint = isTouch() && currentLevelDef.id === 1 ? undefined : currentLevelDef.hint;
+    const levelHint = isTouch() && currentLevelDef.id === 1 ? undefined : currentLevelDef.hint && t(currentLevelDef.hint);
     if (levelHint && !hasInteractedThisLevel) {
       const dot = document.createElement('span');
       dot.className = 'cp-hint-dot';
@@ -471,33 +476,33 @@ export function createGame(ctx: GameContext): GameInstance {
     };
 
     if (isTouch()) {
-      hintPill.textContent = 'Tap a tile to rotate it. Undone moves still count.';
+      hintPill.textContent = t('Tap a tile to rotate it. Undone moves still count.');
       return;
     }
-    addItem('Click', 'Rotate CW', false);
-    addItem('Right-Click', 'CCW', true);
-    addItem('Z', 'Undo (move still counts)', true);
-    addItem('R', 'Reset', true);
+    addItem(t('Click'), t('Rotate CW'), false);
+    addItem(t('Right-Click'), t('CCW'), true);
+    addItem('Z', t('Undo (move still counts)'), true);
+    addItem('R', t('Reset'), true);
   };
 
   const syncHud = (): void => {
     const id = currentLevelDef.id;
     const labelStr =
       id <= HANDCRAFTED_COUNT
-        ? `Lv ${id}/${HANDCRAFTED_COUNT}`
-        : `Lv ${id} · Endless`;
+        ? t('Lv {n}', { n: `${id}/${HANDCRAFTED_COUNT}` })
+        : t('Lv {n} · Endless', { n: id });
     levelNumEl.textContent = labelStr;
-    levelNameEl.textContent = currentLevelDef.name;
+    levelNameEl.textContent = levelName(currentLevelDef);
 
     const starRank = campaign.stars[id] ?? 0;
     if (starRank >= 2) {
       levelStarEl.className = 'cp-star';
       levelStarEl.textContent = '★';
-      levelStarEl.title = 'Par achieved!';
+      levelStarEl.title = t('Par achieved!');
     } else if (starRank === 1) {
       levelStarEl.className = 'cp-star-dim';
       levelStarEl.textContent = '★';
-      levelStarEl.title = 'Cleared (beat Par for gold star)';
+      levelStarEl.title = t('Cleared (beat Par for gold star)');
     } else {
       levelStarEl.className = '';
       levelStarEl.textContent = '';
@@ -518,7 +523,7 @@ export function createGame(ctx: GameContext): GameInstance {
     // Clean Stage sublabel (no duplicate Lv. X next to Stage CLEARED Lv. X)
     ctx.onScoreUpdate(
       campaign.highestCleared,
-      `Moves ${moves}/${currentLevelDef.par}`
+      t('Moves {n}', { n: `${moves}/${currentLevelDef.par}` })
     );
   };
 
@@ -529,7 +534,9 @@ export function createGame(ctx: GameContext): GameInstance {
     const header = document.createElement('div');
     header.className = 'cp-picker-header';
     const titleSpan = document.createElement('span');
-    titleSpan.textContent = `Campaign (${Math.min(campaign.highestCleared, HANDCRAFTED_COUNT)}/${HANDCRAFTED_COUNT})`;
+    titleSpan.textContent = t('Campaign ({n})', {
+      n: `${Math.min(campaign.highestCleared, HANDCRAFTED_COUNT)}/${HANDCRAFTED_COUNT}`,
+    });
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'arcade-btn arcade-btn-sm';
@@ -578,11 +585,11 @@ export function createGame(ctx: GameContext): GameInstance {
       endlessRow.className = 'cp-picker-endless';
       const endlessLbl = document.createElement('span');
       endlessLbl.className = 'cp-picker-endless-label';
-      endlessLbl.textContent = `Endless unlocked up to Lv. ${campaign.unlockedLevel}`;
+      endlessLbl.textContent = t('Endless unlocked up to Lv. {n}', { n: campaign.unlockedLevel });
       const jumpBtn = document.createElement('button');
       jumpBtn.type = 'button';
       jumpBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-primary';
-      jumpBtn.textContent = `Play Lv ${campaign.unlockedLevel}`;
+      jumpBtn.textContent = t('Play Lv {n}', { n: campaign.unlockedLevel });
       jumpBtn.addEventListener('click', () => {
         jumpBtn.blur();
         ctx.audio.playClick();
@@ -634,21 +641,21 @@ export function createGame(ctx: GameContext): GameInstance {
     clearModalOpen = true;
     clearHeading.textContent =
       currentLevelDef.id === HANDCRAFTED_COUNT
-        ? 'Campaign Mastered!'
-        : `Level ${currentLevelDef.id} Complete`;
+        ? t('Campaign Mastered!')
+        : t('Level {n} Complete', { n: currentLevelDef.id });
     clearSub.textContent =
       currentLevelDef.id === HANDCRAFTED_COUNT
-        ? `${currentLevelDef.name} solved — Endless Mode (Lv 16+) unlocked!`
-        : currentLevelDef.name;
+        ? t('{name} solved — Endless Mode (Lv 16+) unlocked!', { name: levelName(currentLevelDef) })
+        : levelName(currentLevelDef);
 
     if (isPar && isNewHighest) {
-      clearBadge.textContent = '★ Par! · New Best Level';
+      clearBadge.textContent = t('★ Par! · New Best Level');
       clearBadge.hidden = false;
     } else if (isPar) {
-      clearBadge.textContent = '★ Par!';
+      clearBadge.textContent = t('★ Par!');
       clearBadge.hidden = false;
     } else if (isNewHighest) {
-      clearBadge.textContent = 'New Best Level!';
+      clearBadge.textContent = t('New Best Level!');
       clearBadge.hidden = false;
     } else {
       clearBadge.hidden = true;
@@ -657,7 +664,7 @@ export function createGame(ctx: GameContext): GameInstance {
     modalMovesVal.textContent = String(moves);
     modalParVal.textContent = String(currentLevelDef.par);
     nextLevelModalBtn.textContent =
-      currentLevelDef.id === HANDCRAFTED_COUNT ? 'Enter Endless Lv 16 →' : 'Next Level →';
+      currentLevelDef.id === HANDCRAFTED_COUNT ? t('Enter Endless Lv 16 →') : t('Next Level →');
     clearOverlay.hidden = false;
     syncHud();
   };
@@ -706,7 +713,7 @@ export function createGame(ctx: GameContext): GameInstance {
     fx.floatText(
       m.originX + m.boardW / 2,
       m.originY + m.boardH / 2 - 12,
-      isPar ? '★ PAR!' : 'SOLVED!',
+      isPar ? t('★ PAR!') : t('SOLVED!'),
       isPar ? theme.warning : theme.success,
       { size: 22, life: 0.85, vy: -38 }
     );

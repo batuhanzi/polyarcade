@@ -1,3 +1,4 @@
+import type { Text } from './tr';
 import {
   DX,
   DY,
@@ -19,7 +20,7 @@ import {
 
 const BEAM_COLORS: readonly BeamColor[] = ['cyan', 'amber', 'magenta'];
 
-const PROCEDURAL_TITLES = [
+const PROCEDURAL_TITLES: readonly Text[] = [
   'Photon Relay',
   'Optic Matrix',
   'Spectrum Grid',
@@ -416,7 +417,7 @@ function tryBuildCandidate(
   const title = PROCEDURAL_TITLES[(levelNumber - 16) % PROCEDURAL_TITLES.length];
   return {
     id: levelNumber,
-    name: `${title} #${levelNumber - 15}`,
+    name: title,
     width,
     height,
     par,
@@ -454,7 +455,7 @@ function buildFallbackProcedural(levelNumber: number): LevelDef {
 
   return {
     id: levelNumber,
-    name: `Endless Relay #${levelNumber - 15}`,
+    name: 'Endless Relay',
     width,
     height,
     par: 3,

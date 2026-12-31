@@ -1,3 +1,4 @@
+import { t, type Text } from './tr';
 import type { BossDef } from './bosses';
 import type { Card } from './deck';
 import type { HandRankId, ModifierDef, ScoringContext } from './modifiers';
@@ -5,10 +6,10 @@ import type { HandRankId, ModifierDef, ScoringContext } from './modifiers';
 export interface HandRankDef {
   readonly id: HandRankId;
   readonly priority: number;
-  readonly name: string;
+  readonly name: Text;
   readonly baseChips: number;
   readonly baseMult: number;
-  readonly description: string;
+  readonly description: Text;
 }
 
 /**
@@ -318,7 +319,7 @@ export function scoreHand(
   const steps: ScoreStep[] = [
     {
       kind: 'base',
-      label: evaluation.rank.name,
+      label: t(evaluation.rank.name),
       chipsDelta: chips,
       multDelta: mult,
       multFactor: 1,
@@ -389,7 +390,7 @@ export function scoreHand(
         kind: 'card',
         cardId: card.id,
         modifierId: retriggerModId,
-        label: muted ? 'No chips' : isRetrigger ? `Echo +${value}` : `+${value}`,
+        label: muted ? t('No chips') : isRetrigger ? t('Echo +{n}', { n: value }) : `+${value}`,
         chipsDelta: value,
         multDelta: 0,
         multFactor: 1,
@@ -416,7 +417,7 @@ export function scoreHand(
           kind: 'card-mod',
           cardId: card.id,
           modifierId: mod.id,
-          label: muted && effect.chips ? `+${multDelta} Mult` : effect.label,
+          label: muted && effect.chips ? t('+{n} Mult', { n: multDelta }) : effect.label,
           chipsDelta,
           multDelta,
           multFactor,
@@ -465,7 +466,7 @@ export function scoreHand(
     mult = roundMult(mult / 2);
     steps.push({
       kind: 'boss',
-      label: 'Half score',
+      label: t('Half score'),
       chipsDelta: 0,
       multDelta: 0,
       multFactor: 0.5,

@@ -4,6 +4,7 @@ import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { formatCompactRate } from '../../core/registry';
 import { isTouch } from '../../core/viewport';
+import { formatFixed } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   GENERATORS,
@@ -41,6 +42,7 @@ import {
   type TechId,
 } from './ledger-engine';
 import { SEALS_PER_ARTIFACT, SHOP_ITEMS, getAutoPulses } from './ledger-shop';
+import { t } from './tr';
 
 type ActiveModal = null | 'restart' | 'prestige' | 'shop';
 
@@ -74,7 +76,8 @@ interface TechBtnRefs {
   footerEl: HTMLSpanElement;
 }
 
-const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
+const plural = (n: number, noun: 'Artifact' | 'artifact' | 'Seal' | 'Prestige'): string =>
+  t(n === 1 ? `{n} ${noun}` : `{n} ${noun}s`, { n });
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -101,7 +104,10 @@ export function createGame(ctx: GameContext): GameInstance {
   if (hasSavedState) {
     const offline = applyOfflineProgress(state, now);
     if (offline.elapsedSec >= OFFLINE_TOAST_MIN_SECONDS && offline.energyGained > 0) {
-      initialOfflineToast = `+${formatCompact(offline.energyGained)} energy while away (${formatDuration(offline.elapsedSec)})`;
+      initialOfflineToast = t('+{n} energy while away ({time})', {
+          n: formatCompact(offline.energyGained),
+          time: formatDuration(offline.elapsedSec),
+        });
     }
   } else {
     state.savedAtMs = now;
@@ -143,7 +149,7 @@ export function createGame(ctx: GameContext): GameInstance {
   energyWrap.className = 'ml-energy-wrap';
   const energyLabel = document.createElement('span');
   energyLabel.className = 'ml-energy-label';
-  energyLabel.textContent = 'Ledger Energy';
+  energyLabel.textContent = t('Ledger Energy');
   const energyValEl = document.createElement('div');
   energyValEl.className = 'ml-energy-val';
   energyValEl.textContent = '0';
@@ -156,7 +162,7 @@ export function createGame(ctx: GameContext): GameInstance {
   ratePillEl.textContent = '0/s';
   const clickMetaEl = document.createElement('span');
   clickMetaEl.className = 'ml-click-meta';
-  clickMetaEl.textContent = '+1 / pulse';
+  clickMetaEl.textContent = t('+{n} / pulse', { n: 1 });
   rateStack.append(ratePillEl, clickMetaEl);
 
   metricsBar.append(energyWrap, rateStack);
@@ -170,13 +176,13 @@ export function createGame(ctx: GameContext): GameInstance {
   const coreBtn = document.createElement('button');
   coreBtn.type = 'button';
   coreBtn.className = 'ml-core-btn';
-  coreBtn.setAttribute('aria-label', 'Core Pulse — generate energy');
+  coreBtn.setAttribute('aria-label', t('Core Pulse — generate energy'));
   coreBtn.innerHTML = `
     <svg class="ml-core-glyph" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
       <polygon points="16,3 27.5,9.5 27.5,22.5 16,29 4.5,22.5 4.5,9.5"/>
       <polygon points="16,9.5 22,16 16,22.5 10,16" fill="currentColor" fill-opacity="0.22"/>
     </svg>
-    <span class="ml-core-btn-label">Core Pulse</span>
+    <span class="ml-core-btn-label">${t('Core Pulse')}</span>
     <span class="ml-core-btn-gain">+1</span>
   `;
   const coreBtnGainEl = coreBtn.querySelector('.ml-core-btn-gain') as HTMLSpanElement;
@@ -186,8 +192,8 @@ export function createGame(ctx: GameContext): GameInstance {
   const hintEl = document.createElement('p');
   hintEl.className = 'ml-onboarding-hint';
   hintEl.textContent = isTouch()
-    ? 'Tap Core Pulse to generate energy'
-    : 'Click Core Pulse or press Space to generate energy';
+    ? t('Tap Core Pulse to generate energy')
+    : t('Click Core Pulse or press Space to generate energy');
   if (state.totalClicks > 0 || initialRate > 0) {
     hintEl.classList.add('is-faded');
   }
@@ -202,12 +208,12 @@ export function createGame(ctx: GameContext): GameInstance {
   sparkHeader.className = 'ml-card-header';
   const sparkTitle = document.createElement('h3');
   sparkTitle.className = 'ml-card-title';
-  sparkTitle.textContent = 'Output Sparkline';
+  sparkTitle.textContent = t('Output Sparkline');
   const sparkStats = document.createElement('div');
   sparkStats.className = 'ml-spark-stats';
   const sparkPeakEl = document.createElement('span');
   sparkPeakEl.className = 'ml-spark-peak';
-  sparkPeakEl.innerHTML = 'Peak <strong>0/s</strong>';
+  sparkPeakEl.innerHTML = `${t('Peak')} <strong></strong>`;
   const sparkPeakStrong = sparkPeakEl.querySelector('strong') as HTMLElement;
   sparkStats.append(sparkPeakEl);
   sparkHeader.append(sparkTitle, sparkStats);
@@ -230,11 +236,11 @@ export function createGame(ctx: GameContext): GameInstance {
       <polygon points="8,1.5 14.5,8 8,14.5 1.5,8"/>
       <polygon points="8,4.6 11.4,8 8,11.4 4.6,8" fill="currentColor" fill-opacity="0.3"/>
     </svg>
-    <h3 class="ml-card-title">Prestige Artifacts</h3>
+    <h3 class="ml-card-title">${t('Prestige Artifacts')}</h3>
   `;
   const prestigeMultEl = document.createElement('span');
   prestigeMultEl.className = 'ml-prestige-mult';
-  prestigeMultEl.textContent = '×1.00';
+  prestigeMultEl.textContent = '';
   const shopBtn = document.createElement('button');
   shopBtn.type = 'button';
   shopBtn.className = 'ml-shop-btn';
@@ -255,13 +261,13 @@ export function createGame(ctx: GameContext): GameInstance {
   prestigeTrack.append(prestigeFill);
   const prestigeSubEl = document.createElement('div');
   prestigeSubEl.className = 'ml-prestige-sub';
-  prestigeSubEl.textContent = '0 Artifacts · 0 Prestiges';
+  prestigeSubEl.textContent = '';
   prestigeInfo.append(prestigePreviewEl, prestigeTrack, prestigeSubEl);
 
   const prestigeBtn = document.createElement('button');
   prestigeBtn.type = 'button';
   prestigeBtn.className = 'ml-prestige-btn';
-  prestigeBtn.textContent = 'Prestige (+0)';
+  prestigeBtn.textContent = t('Prestige (+{n})', { n: 0 });
   prestigeBtn.disabled = true;
 
   prestigeBody.append(prestigeInfo, prestigeBtn);
@@ -281,17 +287,17 @@ export function createGame(ctx: GameContext): GameInstance {
   genHeader.className = 'ml-card-header';
   const genTitle = document.createElement('h3');
   genTitle.className = 'ml-card-title';
-  genTitle.textContent = 'Generators';
+  genTitle.textContent = t('Generators');
 
   const bulkGroup = document.createElement('div');
   bulkGroup.className = 'ml-bulk-group';
   bulkGroup.setAttribute('role', 'group');
-  bulkGroup.setAttribute('aria-label', 'Bulk buy multiplier');
+  bulkGroup.setAttribute('aria-label', t('Bulk buy multiplier'));
 
   const bulkModes: readonly { mode: BulkBuyMode; label: string }[] = [
     { mode: '1', label: '×1' },
     { mode: '10', label: '×10' },
-    { mode: 'max', label: 'Max' },
+    { mode: 'max', label: t('Max') },
   ];
   const bulkBtns = new Map<BulkBuyMode, HTMLButtonElement>();
   for (const item of bulkModes) {
@@ -333,7 +339,7 @@ export function createGame(ctx: GameContext): GameInstance {
     nameGroup.className = 'ml-gen-name-group';
     const nameEl = document.createElement('span');
     nameEl.className = 'ml-gen-name';
-    nameEl.textContent = def.name;
+    nameEl.textContent = t(def.name);
     const ownedEl = document.createElement('span');
     ownedEl.className = 'ml-gen-owned';
     ownedEl.textContent = '0';
@@ -363,7 +369,7 @@ export function createGame(ctx: GameContext): GameInstance {
     buyBtn.className = 'ml-buy-btn';
     const buyQtyEl = document.createElement('span');
     buyQtyEl.className = 'ml-buy-qty';
-    buyQtyEl.textContent = 'Buy ×1';
+    buyQtyEl.textContent = t('Buy ×{n}', { n: 1 });
     const buyCostEl = document.createElement('span');
     buyCostEl.className = 'ml-buy-cost';
     buyCostEl.textContent = formatCompact(def.baseCost);
@@ -376,7 +382,7 @@ export function createGame(ctx: GameContext): GameInstance {
         hintEl.classList.add('is-faded');
         if (result.hitMilestone) {
           ctx.audio.playLevelUp();
-          showToast(`${def.name} milestone reached! ×2 output`);
+          showToast(t('{name} milestone reached! ×2 output', { name: t(def.name) }));
         } else {
           ctx.audio.playScore(def.shapeIndex);
         }
@@ -411,7 +417,7 @@ export function createGame(ctx: GameContext): GameInstance {
   techHeader.className = 'ml-card-header';
   const techTitle = document.createElement('h3');
   techTitle.className = 'ml-card-title';
-  techTitle.textContent = 'Research Tech Tree';
+  techTitle.textContent = t('Research Tech Tree');
   const techCountEl = document.createElement('span');
   techCountEl.className = 'ml-tech-count';
   techCountEl.textContent = `0 / ${TECH_NODES.length}`;
@@ -428,10 +434,10 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const nameEl = document.createElement('span');
     nameEl.className = 'ml-tech-name';
-    nameEl.textContent = tech.name;
+    nameEl.textContent = t(tech.name);
     const effectEl = document.createElement('span');
     effectEl.className = 'ml-tech-effect';
-    effectEl.textContent = tech.effectLabel;
+    effectEl.textContent = t(tech.effectLabel);
     const footerEl = document.createElement('span');
     footerEl.className = 'ml-tech-footer';
     footerEl.textContent = formatCompact(tech.cost);
@@ -441,7 +447,7 @@ export function createGame(ctx: GameContext): GameInstance {
       if (shellPaused || activeModal) return;
       if (buyTech(state, tech.id)) {
         ctx.audio.playLevelUp();
-        showToast(`Researched ${tech.name} (${tech.effectLabel})`);
+        showToast(t('Researched {name} ({effect})', { name: t(tech.name), effect: t(tech.effectLabel) }));
         checkAndSubmitPeak();
         syncUI();
         saveNow();
@@ -606,13 +612,16 @@ export function createGame(ctx: GameContext): GameInstance {
     showModal('restart');
 
     const title = document.createElement('h2');
-    title.textContent = 'Reset Micro Ledger?';
+    title.textContent = t('Reset Micro Ledger?');
 
     const desc = document.createElement('p');
     desc.textContent =
       state.artifacts > 0
-        ? `You hold ${state.artifacts} Prestige Artifact${state.artifacts === 1 ? '' : 's'} (×${getPrestigePreview(state).currentMultiplier.toFixed(2)}). Choose whether to keep Prestige and the shop or wipe all progress.`
-        : 'Reset your current run energy, generators, and researched tech nodes.';
+        ? t('You hold {artifacts} (×{mult}). Choose whether to keep Prestige and the shop or wipe all progress.', {
+            artifacts: plural(state.artifacts, 'Artifact'),
+            mult: formatFixed(getPrestigePreview(state).currentMultiplier, 2),
+          })
+        : t('Reset your current run energy, generators, and researched tech nodes.');
 
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
@@ -620,7 +629,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const resetRunBtn = document.createElement('button');
     resetRunBtn.type = 'button';
     resetRunBtn.className = 'arcade-btn arcade-btn-primary';
-    resetRunBtn.textContent = 'Reset Current Run';
+    resetRunBtn.textContent = t('Reset Current Run');
     resetRunBtn.addEventListener('click', () => {
       resetCurrentRun(state, Date.now());
       sparkHistory.fill(0);
@@ -629,13 +638,13 @@ export function createGame(ctx: GameContext): GameInstance {
       closeModal();
       syncUI();
       saveNow();
-      showToast('Current run reset (Prestige and shop kept)');
+      showToast(t('Current run reset (Prestige and shop kept)'));
     });
 
     const fullWipeBtn = document.createElement('button');
     fullWipeBtn.type = 'button';
     fullWipeBtn.className = 'arcade-btn arcade-btn-danger';
-    fullWipeBtn.textContent = 'Full Wipe (incl. Prestige and shop)';
+    fullWipeBtn.textContent = t('Full Wipe (incl. Prestige and shop)');
     fullWipeBtn.addEventListener('click', () => {
       const fresh = createInitialState(Date.now());
       Object.assign(state, fresh);
@@ -647,13 +656,13 @@ export function createGame(ctx: GameContext): GameInstance {
       ctx.audio.playFail();
       closeModal();
       syncUI();
-      showToast('All Micro Ledger progress wiped');
+      showToast(t('All Micro Ledger progress wiped'));
     });
 
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'arcade-btn';
-    cancelBtn.textContent = 'Cancel';
+    cancelBtn.textContent = t('Cancel');
     cancelBtn.addEventListener('click', () => {
       ctx.audio.playClick();
       closeModal();
@@ -670,19 +679,21 @@ export function createGame(ctx: GameContext): GameInstance {
     showModal('prestige');
 
     const title = document.createElement('h2');
-    title.textContent = 'Forge Prestige Artifacts';
+    title.textContent = t('Forge Prestige Artifacts');
 
     const stat = document.createElement('div');
     stat.className = 'ml-modal-stat';
-    stat.textContent = `+${preview.pendingArtifacts} Artifact${preview.pendingArtifacts === 1 ? '' : 's'} · ×${preview.currentMultiplier.toFixed(2)} → ×${preview.nextMultiplier.toFixed(2)}`;
+    stat.textContent = `+${plural(preview.pendingArtifacts, 'Artifact')} · ×${formatFixed(preview.currentMultiplier, 2)} → ×${formatFixed(preview.nextMultiplier, 2)}`;
 
     const seals = document.createElement('div');
     seals.className = 'ml-modal-stat';
-    seals.textContent = `+${plural(preview.pendingArtifacts * SEALS_PER_ARTIFACT, 'Seal')} for the shop`;
+    seals.textContent = t('{seals} for the shop', {
+      seals: `+${plural(preview.pendingArtifacts * SEALS_PER_ARTIFACT, 'Seal')}`,
+    });
 
     const desc = document.createElement('p');
     desc.textContent =
-      'Resets energy, generators, and research tech in exchange for a permanent multiplier to all output and Seals for permanent upgrades.';
+      t('Resets energy, generators, and research tech in exchange for a permanent multiplier to all output and Seals for permanent upgrades.');
 
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
@@ -690,7 +701,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
     confirmBtn.className = 'arcade-btn arcade-btn-primary';
-    confirmBtn.textContent = `Prestige (+${preview.pendingArtifacts})`;
+    confirmBtn.textContent = t('Prestige (+{n})', { n: preview.pendingArtifacts });
     confirmBtn.addEventListener('click', () => {
       const gained = performPrestige(state, Date.now());
       if (gained > 0) {
@@ -701,7 +712,11 @@ export function createGame(ctx: GameContext): GameInstance {
         syncUI();
         saveNow();
         showToast(
-          `+${plural(gained, 'Artifact')} and ${plural(gained * SEALS_PER_ARTIFACT, 'Seal')} forged! Permanent ×${getPrestigePreview(state).currentMultiplier.toFixed(2)}`
+          t('{artifacts} and {seals} forged! Permanent ×{mult}', {
+            artifacts: `+${plural(gained, 'Artifact')}`,
+            seals: plural(gained * SEALS_PER_ARTIFACT, 'Seal'),
+            mult: formatFixed(getPrestigePreview(state).currentMultiplier, 2),
+          })
         );
       } else {
         closeModal();
@@ -711,7 +726,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'arcade-btn';
-    cancelBtn.textContent = 'Cancel';
+    cancelBtn.textContent = t('Cancel');
     cancelBtn.addEventListener('click', () => {
       ctx.audio.playClick();
       closeModal();
@@ -727,13 +742,13 @@ export function createGame(ctx: GameContext): GameInstance {
     const header = document.createElement('div');
     header.className = 'ml-shop-header';
     const title = document.createElement('h2');
-    title.textContent = 'Seal shop';
+    title.textContent = t('Seal shop');
     const balanceEl = document.createElement('span');
     balanceEl.className = 'ml-shop-balance';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'arcade-btn';
-    closeBtn.textContent = 'Close';
+    closeBtn.textContent = t('Close');
     closeBtn.addEventListener('click', () => {
       ctx.audio.playClick();
       closeModal();
@@ -741,7 +756,9 @@ export function createGame(ctx: GameContext): GameInstance {
     header.append(title, balanceEl, closeBtn);
 
     const intro = document.createElement('p');
-    intro.textContent = `Every artifact gives ${SEALS_PER_ARTIFACT} Seals. What you buy here is yours for good, resets included.`;
+    intro.textContent = t('Every artifact gives {n} Seals. What you buy here is yours for good, resets included.', {
+      n: SEALS_PER_ARTIFACT,
+    });
 
     const listEl = document.createElement('div');
     listEl.className = 'ml-shop-list';
@@ -752,7 +769,7 @@ export function createGame(ctx: GameContext): GameInstance {
       top.className = 'ml-shop-item-top';
       const nameEl = document.createElement('span');
       nameEl.className = 'ml-shop-name';
-      nameEl.textContent = def.name;
+      nameEl.textContent = t(def.name);
       const levelEl = document.createElement('span');
       levelEl.className = 'ml-shop-level';
       top.append(nameEl, levelEl);
@@ -779,19 +796,22 @@ export function createGame(ctx: GameContext): GameInstance {
         const level = state.shop[def.id];
         const price = getShopPrice(state, def.id);
         const affordable = canBuyShop(state, def.id);
-        levelEl.textContent = `Level ${level}/${def.costs.length}`;
+        levelEl.textContent = t('Level {n}', { n: `${level}/${def.costs.length}` });
         nowEl.hidden = level === 0;
-        nowEl.textContent = level > 0 ? `Now: ${def.effect(level)}` : '';
+        nowEl.textContent = level > 0 ? t('Now: {effect}', { effect: def.effect(level) }) : '';
         nextEl.hidden = price === null;
-        nextEl.textContent = price === null ? '' : `Next: ${def.effect(level + 1)}`;
+        nextEl.textContent = price === null ? '' : t('Next: {effect}', { effect: def.effect(level + 1) });
         buyBtn.disabled = !affordable;
         buyBtn.classList.toggle('arcade-btn-primary', affordable);
         card.classList.toggle('is-owned', price === null);
-        if (price === null) buyBtn.textContent = '✓ Owned';
+        if (price === null) buyBtn.textContent = t('✓ Owned');
         else if (state.artifacts < def.opensAt[level]) {
-          buyBtn.textContent = `Needs ${plural(def.opensAt[level], 'artifact')} · ${plural(price, 'Seal')}`;
-        } else buyBtn.textContent = `Buy · ${plural(price, 'Seal')}`;
-        buyBtn.setAttribute('aria-label', `${def.name}: ${buyBtn.textContent}`);
+          buyBtn.textContent = t('Needs {artifacts} · {seals}', {
+            artifacts: plural(def.opensAt[level], 'artifact'),
+            seals: plural(price, 'Seal'),
+          });
+        } else buyBtn.textContent = t('Buy · {seals}', { seals: plural(price, 'Seal') });
+        buyBtn.setAttribute('aria-label', `${t(def.name)}: ${buyBtn.textContent}`);
       };
     });
     const refresh = (): void => {
@@ -814,7 +834,8 @@ export function createGame(ctx: GameContext): GameInstance {
     ratePillEl.textContent = `+${formatCompactRate(rate)}`;
     const autoPulses = getAutoPulses(state.shop);
     clickMetaEl.textContent =
-      `+${formatCompact(clickPower)} / pulse` + (autoPulses > 0 ? ` · auto ${autoPulses}/s` : '');
+      t('+{n} / pulse', { n: formatCompact(clickPower) }) +
+      (autoPulses > 0 ? ` · ${t('auto {n}/s', { n: autoPulses })}` : '');
     coreBtnGainEl.textContent = `+${formatCompact(clickPower)}`;
     sparkPeakStrong.textContent = formatCompactRate(Math.max(state.peakRate, rate));
 
@@ -839,10 +860,7 @@ export function createGame(ctx: GameContext): GameInstance {
       refs.barFill.classList.toggle('ml-progress-fill--max', milestone.next === null);
       refs.milestoneEl.textContent = milestone.label;
 
-      refs.buyQtyEl.textContent =
-        state.bulkMode === 'max' && quote.affordable
-          ? `Buy ×${quote.count}`
-          : `Buy ×${quote.count}`;
+      refs.buyQtyEl.textContent = t('Buy ×{n}', { n: quote.count });
       refs.buyCostEl.textContent = formatCompact(quote.cost);
       refs.buyBtn.disabled = !quote.affordable;
       refs.row.classList.toggle('is-affordable', quote.affordable);
@@ -863,9 +881,9 @@ export function createGame(ctx: GameContext): GameInstance {
       refs.btn.disabled = researched || !affordable;
 
       if (researched) {
-        refs.footerEl.textContent = '✓ Active';
+        refs.footerEl.textContent = t('✓ Active');
       } else if (!unlocked) {
-        refs.footerEl.textContent = `Need ${tech.requiresLabel}`;
+        refs.footerEl.textContent = t('Need {need}', { need: t(tech.requiresLabel) });
       } else {
         refs.footerEl.textContent = formatCompact(getTechCost(state, tech.id));
       }
@@ -873,23 +891,27 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // Prestige card
     const prestige = getPrestigePreview(state);
-    prestigeMultEl.textContent = `×${prestige.currentMultiplier.toFixed(2)}`;
+    prestigeMultEl.textContent = `×${formatFixed(prestige.currentMultiplier, 2)}`;
     prestigeFill.style.width = `${(prestige.progressToNext * 100).toFixed(1)}%`;
-    prestigeSubEl.textContent = `${state.artifacts} Artifact${state.artifacts === 1 ? '' : 's'} · ${state.prestiges} Prestige${state.prestiges === 1 ? '' : 's'}`;
+    prestigeSubEl.textContent = `${plural(state.artifacts, 'Artifact')} · ${plural(state.prestiges, 'Prestige')}`;
 
     if (prestige.pendingArtifacts > 0) {
-      prestigePreviewEl.textContent = `+${prestige.pendingArtifacts} on Reset → ×${prestige.nextMultiplier.toFixed(2)} (next at ${formatCompact(prestige.nextArtifactAt)})`;
-      prestigeBtn.textContent = `Prestige (+${prestige.pendingArtifacts})`;
+      prestigePreviewEl.textContent = t('+{n} on Reset → ×{mult} (next at {goal})', {
+        n: prestige.pendingArtifacts,
+        mult: formatFixed(prestige.nextMultiplier, 2),
+        goal: formatCompact(prestige.nextArtifactAt),
+      });
+      prestigeBtn.textContent = t('Prestige (+{n})', { n: prestige.pendingArtifacts });
       prestigeBtn.disabled = false;
     } else {
-      prestigePreviewEl.textContent = `Next Artifact at ${formatCompact(prestige.nextArtifactAt)} run energy`;
-      prestigeBtn.textContent = 'Prestige (+0)';
+      prestigePreviewEl.textContent = t('Next Artifact at {goal} run energy', { goal: formatCompact(prestige.nextArtifactAt) });
+      prestigeBtn.textContent = t('Prestige (+{n})', { n: 0 });
       prestigeBtn.disabled = true;
     }
 
     const seals = getSealBalance(state);
-    shopBtn.textContent = `Shop · ${seals}`;
-    shopBtn.setAttribute('aria-label', `Shop, ${plural(seals, 'Seal')}`);
+    shopBtn.textContent = `${t('Shop')} · ${seals}`;
+    shopBtn.setAttribute('aria-label', t('Shop, {seals}', { seals: plural(seals, 'Seal') }));
     shopBtn.classList.toggle(
       'is-affordable',
       SHOP_ITEMS.some((def) => canBuyShop(state, def.id))
@@ -898,7 +920,7 @@ export function createGame(ctx: GameContext): GameInstance {
     // Live Stage HUD update
     ctx.onScoreUpdate(
       Number.isFinite(rate) ? rate : 0,
-      `Energy: ${formatCompact(state.energy)}`
+      t('Energy: {n}', { n: formatCompact(state.energy) })
     );
   }
 
@@ -1071,7 +1093,10 @@ export function createGame(ctx: GameContext): GameInstance {
     const offline = applyOfflineProgress(state, Date.now());
     if (offline.elapsedSec >= OFFLINE_TOAST_MIN_SECONDS && offline.energyGained > 0) {
       showToast(
-        `+${formatCompact(offline.energyGained)} energy while away (${formatDuration(offline.elapsedSec)})`
+        t('+{n} energy while away ({time})', {
+          n: formatCompact(offline.energyGained),
+          time: formatDuration(offline.elapsedSec),
+        })
       );
     }
     saveNow();
