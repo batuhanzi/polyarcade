@@ -1,3 +1,4 @@
+import { formatFixed, formatInteger } from '../../core/i18n';
 import {
   AUTO_BUY_SHARE,
   BULK_DISCOUNT_FROM,
@@ -17,6 +18,7 @@ import {
   type ShopId,
   type ShopLevels,
 } from './ledger-shop';
+import { t, type Text } from './tr';
 
 export type GeneratorId = 'spark' | 'prism' | 'conduit' | 'reactor' | 'singularity';
 export type BulkBuyMode = '1' | '10' | 'max';
@@ -32,7 +34,7 @@ export type TechId =
 
 export interface GeneratorDef {
   readonly id: GeneratorId;
-  readonly name: string;
+  readonly name: Text;
   readonly baseCost: number;
   readonly growth: number;
   readonly baseRate: number;
@@ -46,11 +48,11 @@ export interface TechRequirement {
 
 export interface TechDef {
   readonly id: TechId;
-  readonly name: string;
-  readonly effectLabel: string;
+  readonly name: Text;
+  readonly effectLabel: Text;
   readonly cost: number;
   readonly requires: TechRequirement;
-  readonly requiresLabel: string;
+  readonly requiresLabel: Text;
 }
 
 export interface MilestoneProgress {
@@ -230,23 +232,23 @@ export function formatCompact(value: number): string {
   }
   for (const [threshold, suffix] of COMPACT_TIERS) {
     if (abs >= threshold) {
-      return `${sign}${(abs / threshold).toFixed(1)}${suffix}`;
+      return `${sign}${formatFixed(abs / threshold, 1)}${suffix}`;
     }
   }
-  if (abs >= 100) return `${sign}${Math.floor(abs).toLocaleString('en-US')}`;
+  if (abs >= 100) return `${sign}${formatInteger(Math.floor(abs))}`;
   if (abs === Math.floor(abs)) return `${sign}${abs.toFixed(0)}`;
-  return `${sign}${abs.toFixed(1)}`;
+  return `${sign}${formatFixed(abs, 1)}`;
 }
 
 export function formatDuration(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
+  if (!Number.isFinite(seconds) || seconds <= 0) return t('{s}s', { s: 0 });
   const total = Math.floor(seconds);
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
-  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
-  if (m > 0) return s > 0 ? `${m}m ${s}s` : `${m}m`;
-  return `${s}s`;
+  if (h > 0) return m > 0 ? t('{h}h {m}m', { h, m }) : t('{h}h', { h });
+  if (m > 0) return s > 0 ? t('{m}m {s}s', { m, s }) : t('{m}m', { m });
+  return t('{s}s', { s });
 }
 
 export function createEmptyOwned(): Record<GeneratorId, number> {
@@ -368,7 +370,7 @@ export function getMilestoneProgress(owned: number): MilestoneProgress {
     next: null,
     multiplier,
     progress: 1,
-    label: `MAX ×${multiplier}`,
+    label: t('MAX ×{n}', { n: multiplier }),
   };
 }
 

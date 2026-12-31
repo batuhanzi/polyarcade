@@ -7,6 +7,7 @@ import { LEVELS, chooseMove } from './ai';
 import { ChessGame, restoreGame, type EndReason, type SavedChess } from './game';
 import { pieceName, pieceSvg } from './pieces';
 import { recordNote, restoreRecord } from './record';
+import { t, type Text } from './tr';
 import {
   BISHOP,
   BLACK,
@@ -34,7 +35,7 @@ const icon = (path: string): string =>
 const TAKE_BACK_ICON = icon('M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3');
 const RESIGN_ICON = icon('M6 21V4h12l-3 4 3 4H6');
 
-const DRAW_TEXT: Record<Exclude<EndReason, 'checkmate' | 'resign'>, string> = {
+const DRAW_TEXT: Record<Exclude<EndReason, 'checkmate' | 'resign'>, Text> = {
   stalemate: 'Stalemate: there is no legal move left.',
   material: 'Neither side has enough pieces left to give checkmate.',
   repetition: 'The same position came up three times.',
@@ -75,7 +76,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // DOM
   // =========================================================================
   const panel = createBoardPanel({
-    boardLabel: 'Chess board',
+    boardLabel: t('Chess board'),
     onShowPly: (ply) => {
       if (started && !shellPaused) showPly(ply);
     },
@@ -83,8 +84,8 @@ export function createGame(ctx: GameContext): GameInstance {
       if (started && !shellPaused) requestNewGame();
     },
     actions: [
-      { id: 'take-back', label: 'Take Back', iconHtml: TAKE_BACK_ICON, onPress: requestTakeBack },
-      { id: 'resign', label: 'Resign', iconHtml: RESIGN_ICON, onPress: requestResign },
+      { id: 'take-back', label: t('Take Back'), iconHtml: TAKE_BACK_ICON, onPress: requestTakeBack },
+      { id: 'resign', label: t('Resign'), iconHtml: RESIGN_ICON, onPress: requestResign },
     ],
   });
   const { root, boardEl, topEl, bottomEl } = panel;
@@ -173,7 +174,7 @@ export function createGame(ctx: GameContext): GameInstance {
       btn.classList.toggle('is-check', last !== null && last.isCheck && piece === turn * KING);
       btn.setAttribute(
         'aria-label',
-        squareName(sq) + (piece ? `, ${pieceName(piece)}` : '') + (isTarget ? ', legal move' : '')
+        squareName(sq) + (piece ? `, ${pieceName(piece)}` : '') + (isTarget ? `, ${t('legal move')}` : '')
       );
     }
   }
@@ -207,23 +208,23 @@ export function createGame(ctx: GameContext): GameInstance {
     for (const piece of game.boardAt(viewPly)) {
       lead += Math.sign(piece) * who * PIECE_POINTS[Math.abs(piece)];
     }
-    const name = who === color ? (practice ? 'You · Practice game' : 'You') : `Computer · ${LEVELS[level - 1].name}`;
+    const name = who === color ? (practice ? t('You · Practice game') : t('You')) : t('Computer · {level}', { level: t(LEVELS[level - 1].name) });
     node.innerHTML = `<span class="ch-side-dot ${who === WHITE ? 'is-white' : 'is-black'}"></span>
       <span class="bd-side-name">${name}</span>
       <span class="ch-taken">${taken.map(pieceSvg).join('')}${lead > 0 ? `<b>+${lead}</b>` : ''}</span>`;
   }
 
   function statusText(): string {
-    if (!started) return 'Choose a level to begin';
-    if (!isLive()) return `Looking back: move ${viewPly} of ${game.history.length}`;
+    if (!started) return t('Choose a level to begin');
+    if (!isLive()) return t('Looking back: move {n} of {total}', { n: viewPly, total: game.history.length });
     const { outcome } = game;
     if (outcome) {
-      if (outcome.winner === null) return 'Draw';
-      if (outcome.reason === 'resign') return 'You resigned. The computer wins';
-      return outcome.winner === color ? 'Checkmate. You win!' : 'Checkmate. The computer wins';
+      if (outcome.winner === null) return t('Draw');
+      if (outcome.reason === 'resign') return t('You resigned. The computer wins');
+      return outcome.winner === color ? t('Checkmate. You win!') : t('Checkmate. The computer wins');
     }
-    if (game.turn !== color) return 'Computer is thinking…';
-    return game.history.at(-1)?.isCheck ? 'You are in check' : 'Your move';
+    if (game.turn !== color) return t('Computer is thinking…');
+    return game.history.at(-1)?.isCheck ? t('You are in check') : t('Your move');
   }
 
   function renderPanel(): void {
@@ -317,8 +318,8 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function openPromotion(uci: string): void {
-    const overlay = openOverlay(root, `<div class="arcade-modal" role="dialog" aria-label="Promote pawn">
-      <h2>Promote your pawn</h2>
+    const overlay = openOverlay(root, `<div class="arcade-modal" role="dialog" aria-label="${t('Promote pawn')}">
+      <h2>${t('Promote your pawn')}</h2>
       <div class="ch-promote">${[QUEEN, ROOK, BISHOP, KNIGHT]
         .map(
           (type) =>
@@ -326,7 +327,7 @@ export function createGame(ctx: GameContext): GameInstance {
         )
         .join('')}</div>
       <div class="arcade-modal-actions">
-        <button type="button" class="arcade-btn" data-act="cancel">Cancel</button>
+        <button type="button" class="arcade-btn" data-act="cancel">${t('Cancel')}</button>
       </div></div>`);
     closePrompt = () => overlay.remove();
     overlay.addEventListener('click', (e) => {
@@ -351,21 +352,22 @@ export function createGame(ctx: GameContext): GameInstance {
     if (won) ctx.audio.playWin();
     else ctx.audio.playFail();
 
-    const title = won ? 'You win!' : outcome.winner === null ? 'Draw' : 'The computer wins';
+    const title = won ? t('You win!') : outcome.winner === null ? t('Draw') : t('The computer wins');
+    const opponent = { n: level, name: t(LEVELS[level - 1].name) };
     const text =
       outcome.reason === 'checkmate'
         ? won
-          ? `Checkmate. You beat level ${level}, ${LEVELS[level - 1].name}.`
-          : `Checkmate by level ${level}, ${LEVELS[level - 1].name}.`
+          ? t('Checkmate. You beat level {n}, {name}.', opponent)
+          : t('Checkmate by level {n}, {name}.', opponent)
         : outcome.reason === 'resign'
-          ? `You resigned against level ${level}, ${LEVELS[level - 1].name}.`
-          : DRAW_TEXT[outcome.reason];
+          ? t('You resigned against level {n}, {name}.', opponent)
+          : t(DRAW_TEXT[outcome.reason]);
     const overlay = openOverlay(root, `<div class="arcade-modal" role="dialog" aria-label="${title}">
-      ${isBest ? '<span class="arcade-badge-best">New highest level</span>' : ''}
-      <h2>${title}</h2><p>${text}${practice ? ' This was a practice game, so it does not count.' : ''}</p>
+      ${isBest ? `<span class="arcade-badge-best">${t('New highest level')}</span>` : ''}
+      <h2>${title}</h2><p>${text}${practice ? ` ${t('This was a practice game, so it does not count.')}` : ''}</p>
       <div class="arcade-modal-actions">
-        <button type="button" class="arcade-btn" data-act="review">Review Game</button>
-        <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">New Game</button>
+        <button type="button" class="arcade-btn" data-act="review">${t('Review Game')}</button>
+        <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">${t('New Game')}</button>
       </div></div>`);
     overlay.classList.add('is-result');
     closePrompt = () => overlay.remove();
@@ -392,13 +394,17 @@ export function createGame(ctx: GameContext): GameInstance {
     render();
 
     closeSetup = openSetupCard(root, {
-      label: 'New chess game',
-      levels: LEVELS.map((l, i) => ({ ...l, note: recordNote(record[i]) })),
+      label: t('New chess game'),
+      levels: LEVELS.map((l, i) => ({
+        name: t(l.name),
+        description: t(l.description),
+        note: recordNote(record[i]),
+      })),
       level,
       sides: [
-        { id: 'white', label: 'White', iconHtml: pieceSvg(KING) },
-        { id: 'black', label: 'Black', iconHtml: pieceSvg(-KING) },
-        { id: 'random', label: 'Random', iconHtml: pieceSvg(KING) + pieceSvg(-KING) },
+        { id: 'white', label: t('White'), iconHtml: pieceSvg(KING) },
+        { id: 'black', label: t('Black'), iconHtml: pieceSvg(-KING) },
+        { id: 'random', label: t('Random'), iconHtml: pieceSvg(KING) + pieceSvg(-KING) },
       ],
       side,
       audio: ctx.audio,
@@ -429,12 +435,12 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
     ask({
-      title: 'Start a new game?',
+      title: t('Start a new game?'),
       message: practice
-        ? 'You can’t return to the game you are playing now.'
-        : 'You can’t return to the game you are playing now. It won’t count in your record.',
-      cancelLabel: 'Keep Playing',
-      confirmLabel: 'New Game',
+        ? t('You can’t return to the game you are playing now.')
+        : t('You can’t return to the game you are playing now. It won’t count in your record.'),
+      cancelLabel: t('Keep Playing'),
+      confirmLabel: t('New Game'),
       onConfirm: openSetup,
     });
   }
@@ -463,12 +469,12 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
     ask({
-      title: 'Take back your move?',
+      title: t('Take back your move?'),
       message: game.outcome
-        ? 'You carry on in a practice game. The result you already have stays.'
-        : 'This becomes a practice game: it won’t count for your highest level or your record.',
-      cancelLabel: 'Cancel',
-      confirmLabel: 'Take Back',
+        ? t('You carry on in a practice game. The result you already have stays.')
+        : t('This becomes a practice game: it won’t count for your highest level or your record.'),
+      cancelLabel: t('Cancel'),
+      confirmLabel: t('Take Back'),
       onConfirm: takeBack,
     });
   }
@@ -487,12 +493,12 @@ export function createGame(ctx: GameContext): GameInstance {
   function requestResign(): void {
     if (!started || shellPaused || closePrompt || game.outcome || game.movesBy(color) === 0) return;
     ask({
-      title: 'Resign this game?',
+      title: t('Resign this game?'),
       message: practice
-        ? 'The computer wins. This is a practice game, so it does not count.'
-        : 'The computer wins, and it counts as a loss.',
-      cancelLabel: 'Keep Playing',
-      confirmLabel: 'Resign',
+        ? t('The computer wins. This is a practice game, so it does not count.')
+        : t('The computer wins, and it counts as a loss.'),
+      cancelLabel: t('Keep Playing'),
+      confirmLabel: t('Resign'),
       onConfirm: () => {
         if (!game.resign(color)) return;
         thinker.stop();

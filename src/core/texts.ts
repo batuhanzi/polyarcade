@@ -17,6 +17,7 @@ export const t = createText({
   'Level {n}': 'Seviye {n}',
   'Lv. {n}': 'Sv. {n}',
   '{n}s': '{n} sn',
+  '{n}/s': '{n}/sn',
   '{n} stroke': '{n} vuruş',
   '{n} strokes': '{n} vuruş',
   '{n} flag': '{n} bayrak',

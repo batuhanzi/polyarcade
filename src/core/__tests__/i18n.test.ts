@@ -48,6 +48,6 @@ describe('Turkish game list', () => {
     expect(chess.title).toBe('Chess');
     expect(formatGameScore(chess, 3)).toBe('Seviye 3');
     expect(formatBestWithUnit(getGameById('vector-putt')!, 24)).toBe('24 vuruş');
-    expect(formatGameScore(getGameById('gravity-flip')!, 41.25)).toBe('41.3 sn');
+    expect(formatGameScore(getGameById('gravity-flip')!, 41.25)).toBe('41,3 sn');
   });
 });

@@ -1,4 +1,5 @@
 import './board.css';
+import { t } from './tr';
 
 export interface BoardAction {
   id: string;
@@ -39,19 +40,19 @@ export function createBoardPanel(opts: {
       <div class="bd-panel">
         <div class="bd-side" data-el="top"></div>
         <div class="bd-status" data-el="status" role="status"></div>
-        <div class="bd-moves" data-el="moves" role="group" aria-label="Moves"></div>
+        <div class="bd-moves" data-el="moves" role="group" aria-label="${t('Moves')}"></div>
         <div class="bd-nav${actions.length ? ' has-actions' : ''}">
-          <button type="button" class="arcade-btn" data-nav="first" aria-label="First position">«</button>
-          <button type="button" class="arcade-btn" data-nav="prev" aria-label="Previous move">‹</button>
-          <button type="button" class="arcade-btn" data-nav="next" aria-label="Next move">›</button>
-          <button type="button" class="arcade-btn" data-nav="last" aria-label="Latest position">»</button>
+          <button type="button" class="arcade-btn" data-nav="first" aria-label="${t('First position')}">«</button>
+          <button type="button" class="arcade-btn" data-nav="prev" aria-label="${t('Previous move')}">‹</button>
+          <button type="button" class="arcade-btn" data-nav="next" aria-label="${t('Next move')}">›</button>
+          <button type="button" class="arcade-btn" data-nav="last" aria-label="${t('Latest position')}">»</button>
           ${actions
             .map(
               (a) => `<button type="button" class="arcade-btn" data-action="${a.id}" aria-label="${a.label}">
             <span class="bd-action-icon">${a.iconHtml}</span><span class="bd-action-label">${a.label}</span></button>`
             )
             .join('')}
-          <button type="button" class="arcade-btn" data-nav="new">New Game</button>
+          <button type="button" class="arcade-btn" data-nav="new">${t('New Game')}</button>
         </div>
         <div class="bd-side" data-el="bottom"></div>
       </div>
@@ -113,7 +114,7 @@ export function createBoardPanel(opts: {
       row!.appendChild(btn);
     });
     if (count === 0) {
-      movesEl.insertAdjacentHTML('beforeend', '<p class="bd-empty">Moves will appear here.</p>');
+      movesEl.insertAdjacentHTML('beforeend', `<p class="bd-empty">${t('Moves will appear here.')}</p>`);
     }
     if (marked) {
       const box = movesEl.getBoundingClientRect();

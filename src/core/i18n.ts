@@ -41,6 +41,10 @@ export function createText<K extends string>(tr: Readonly<Record<K, string>>): (
 export const formatInteger = (value: number): string =>
   Math.round(value).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US');
 
+/** 1.5 is 1.5 in English and 1,5 in Turkish */
+export const formatFixed = (value: number, digits: number): string =>
+  lang === 'tr' ? value.toFixed(digits).replace('.', ',') : value.toFixed(digits);
+
 /** For searching: ignores case and accents, and treats the Turkish ı and İ as i */
 export const foldText = (text: string): string =>
   text.replace(/[ıİI]/g, 'i').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();

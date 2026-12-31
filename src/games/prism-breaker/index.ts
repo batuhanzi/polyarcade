@@ -2,6 +2,7 @@ import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
+import { formatInteger, getLang } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   INITIAL_LIVES,
@@ -23,6 +24,7 @@ import {
 import { POWERUP_ICONS, POWERUP_NAMES, explainPowerUp, readSave } from './powerups';
 import { angleTowards, launchesOnRelease, movePress, startPress, type TouchPress } from './touch';
 import './style.css';
+import { t } from './tr';
 
 interface ViewportTransform {
   scale: number;
@@ -58,6 +60,9 @@ function drawRoundedRect(
   c.closePath();
 }
 
+const waveBanner = (wave: number): string =>
+  `${t('WAVE {n}', { n: wave })} · ${getWaveTitle(wave).toLocaleUpperCase(getLang())}`;
+
 export function createGame(ctx: GameContext): GameInstance {
   const surface = createHiDPICanvas(ctx.container);
   const fx = new FxSystem();
@@ -77,7 +82,7 @@ export function createGame(ctx: GameContext): GameInstance {
   let isNewBest = false;
   let hintAlpha = 1;
   let waveBannerTimer = 1.6;
-  let waveBannerText = `WAVE 1 · ${getWaveTitle(1).toUpperCase()}`;
+  let waveBannerText = waveBanner(1);
   let animClock = 0;
   let lastHudKey = '';
   let lastScoreKey = '';
@@ -181,11 +186,11 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const bestBadgeEl = document.createElement('div');
   bestBadgeEl.className = 'arcade-badge-best';
-  bestBadgeEl.textContent = 'NEW BEST!';
+  bestBadgeEl.textContent = t('NEW BEST!');
   bestBadgeEl.hidden = true;
 
   const modalTitleEl = document.createElement('h2');
-  modalTitleEl.textContent = 'Prism Shattered';
+  modalTitleEl.textContent = t('Prism Shattered');
 
   const modalSubEl = document.createElement('p');
 
@@ -205,9 +210,9 @@ export function createGame(ctx: GameContext): GameInstance {
     return { card, value: val };
   };
 
-  const statScore = makeStat('Score', true);
-  const statWave = makeStat('Wave');
-  const statCombo = makeStat('Best Combo');
+  const statScore = makeStat(t('Score'), true);
+  const statWave = makeStat(t('Wave'));
+  const statCombo = makeStat(t('Best Combo'));
   statsEl.append(statScore.card, statWave.card, statCombo.card);
 
   const actionsEl = document.createElement('div');
@@ -216,13 +221,16 @@ export function createGame(ctx: GameContext): GameInstance {
   const retryBtn = document.createElement('button');
   retryBtn.type = 'button';
   retryBtn.className = 'arcade-btn arcade-btn-primary';
-  retryBtn.textContent = 'Play Again';
+  retryBtn.textContent = t('Play Again');
   actionsEl.appendChild(retryBtn);
 
   const keyHintEl = document.createElement('div');
   keyHintEl.className = 'pb-key-hint key-hint';
   keyHintEl.innerHTML =
-    'Press <span class="arcade-kbd">Space</span> or <span class="arcade-kbd">Enter</span> to retry';
+    t('Press {space} or {enter} to retry', {
+      space: `<span class="arcade-kbd">${t('Space')}</span>`,
+      enter: '<span class="arcade-kbd">Enter</span>',
+    });
 
   modalEl.append(bestBadgeEl, modalTitleEl, modalSubEl, statsEl, actionsEl, keyHintEl);
   overlayEl.appendChild(modalEl);
@@ -237,7 +245,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const syncScoreHud = (force = false): void => {
     const mult = getComboMultiplier();
     const sublabel =
-      state.combo >= 2 ? `Wave ${state.wave} · ×${mult}` : `Wave ${state.wave}`;
+      state.combo >= 2 ? `${t('Wave {n}', { n: state.wave })} · ×${mult}` : t('Wave {n}', { n: state.wave });
     const key = `${state.score}|${sublabel}`;
     if (!force && key === lastScoreKey) return;
     lastScoreKey = key;
@@ -253,7 +261,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (!force && key === lastHudKey) return;
     lastHudKey = key;
 
-    waveEl.textContent = `Wave ${state.wave}`;
+    waveEl.textContent = t('Wave {n}', { n: state.wave });
 
     livesEl.textContent = '';
     for (let i = 0; i < INITIAL_LIVES; i++) {
@@ -275,14 +283,14 @@ export function createGame(ctx: GameContext): GameInstance {
     for (const ch of chips) {
       const el = document.createElement('span');
       el.className = ch.cls;
-      el.innerHTML = `<svg class="pb-pu-icon" viewBox="0 0 16 16" role="img" aria-label="${POWERUP_NAMES[ch.type]}"><path d="${POWERUP_ICONS[ch.type]}"/></svg>`;
+      el.innerHTML = `<svg class="pb-pu-icon" viewBox="0 0 16 16" role="img" aria-label="${t(POWERUP_NAMES[ch.type])}"><path d="${POWERUP_ICONS[ch.type]}"/></svg>`;
       el.append(`${ch.seconds}s`);
       powerUpsEl.appendChild(el);
     }
 
     if (state.combo >= 2) {
       comboPillEl.hidden = false;
-      comboPillEl.textContent = `×${mult} COMBO (${state.combo})`;
+      comboPillEl.textContent = t('×{n} COMBO ({hits})', { n: mult, hits: state.combo });
     } else {
       comboPillEl.hidden = true;
     }
@@ -290,9 +298,13 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const showGameOverModal = (): void => {
     bestBadgeEl.hidden = !isNewBest;
-    modalTitleEl.textContent = 'Prism Shattered';
-    modalSubEl.textContent = `Reached Wave ${state.wave} (${getWaveTitle(state.wave)}) · ${state.bricksBroken} prisms shattered`;
-    statScore.value.textContent = state.score.toLocaleString();
+    modalTitleEl.textContent = t('Prism Shattered');
+    modalSubEl.textContent = t('Reached Wave {n} ({name}) · {count} prisms shattered', {
+      n: state.wave,
+      name: getWaveTitle(state.wave),
+      count: state.bricksBroken,
+    });
+    statScore.value.textContent = formatInteger(state.score);
     statWave.value.textContent = String(state.wave);
     statCombo.value.textContent = state.bestCombo > 0 ? `${state.bestCombo}` : '—';
     overlayEl.hidden = false;
@@ -394,7 +406,7 @@ export function createGame(ctx: GameContext): GameInstance {
             life: 0.34,
             lineWidth: 2.5,
           });
-          fx.floatText(ev.x, ev.y - 14, ev.label, col, {
+          fx.floatText(ev.x, ev.y - 14, t(ev.label), col, {
             size: 15,
             life: 0.95,
             vy: -48,
@@ -424,7 +436,8 @@ export function createGame(ctx: GameContext): GameInstance {
           fx.floatText(
             state.arenaWidth / 2,
             state.arenaHeight * 0.62,
-            ev.livesLeft > 0 ? `${ev.livesLeft} ${ev.livesLeft === 1 ? 'LIFE' : 'LIVES'} LEFT` : 'LAST PRISM LOST',
+            ev.livesLeft > 0 ? t(ev.livesLeft === 1 ? '{n} LIFE LEFT' : '{n} LIVES LEFT', { n: ev.livesLeft })
+              : t('LAST PRISM LOST'),
             theme.danger,
             { size: 17, life: 1.0, vy: -30, weight: '800' }
           );
@@ -447,7 +460,7 @@ export function createGame(ctx: GameContext): GameInstance {
             { size: 18, life: 1.2, vy: -36, weight: '800' }
           );
           waveBannerTimer = 1.9;
-          waveBannerText = `WAVE ${state.wave} · ${getWaveTitle(state.wave).toUpperCase()}`;
+          waveBannerText = waveBanner(state.wave);
           break;
         }
         case 'game_over': {
@@ -477,7 +490,7 @@ export function createGame(ctx: GameContext): GameInstance {
     isNewBest = false;
     hintAlpha = 1;
     waveBannerTimer = 1.6;
-    waveBannerText = `WAVE 1 · ${getWaveTitle(1).toUpperCase()}`;
+    waveBannerText = waveBanner(1);
     keyLeft = false;
     keyRight = false;
     pointerDown = false;
@@ -589,7 +602,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const onKeyDown = (e: KeyboardEvent): void => {
     if (destroyed || shellPaused) return;
     if (state.gameOver) {
-      if (e.code === 'Space' || e.code === 'Enter') {
+      if (e.code === t('Space') || e.code === 'Enter') {
         e.preventDefault();
         // Space is hold-to-fire: a held key must not skip the results
         if (e.repeat) return;
@@ -603,7 +616,7 @@ export function createGame(ctx: GameContext): GameInstance {
       keyLeft = true;
     } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
       keyRight = true;
-    } else if (e.code === 'Space') {
+    } else if (e.code === t('Space')) {
       e.preventDefault();
       spaceHeld = true;
       if (!e.repeat) {
@@ -617,7 +630,7 @@ export function createGame(ctx: GameContext): GameInstance {
       keyLeft = false;
     } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
       keyRight = false;
-    } else if (e.code === 'Space') {
+    } else if (e.code === t('Space')) {
       spaceHeld = false;
     }
   };
@@ -1039,8 +1052,8 @@ export function createGame(ctx: GameContext): GameInstance {
     // Fading diegetic onboarding hint before first launch
     if (hintAlpha > 0.01 && !state.gameOver) {
       const lines = isTouch()
-        ? ['Touch above the paddle to aim, let go to launch', 'Slide the paddle to move it']
-        : ['Move Mouse or A / D to steer · Drag to aim · Click or Space to launch'];
+        ? [t('Touch above the paddle to aim, let go to launch'), t('Slide the paddle to move it')]
+        : [t('Move Mouse or A / D to steer · Drag to aim · Click or Space to launch')];
       const fontSize = isTouch() ? Math.min(26, 13 / view.scale) : 14;
       // Two lines start higher, clear of the launch arrow
       const top = state.arenaHeight * (lines.length > 1 ? 0.68 : 0.72);

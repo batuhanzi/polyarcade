@@ -1,4 +1,4 @@
-import { formatInteger, getLang } from './i18n';
+import { formatFixed, formatInteger, getLang } from './i18n';
 import { GAMES_TR } from './registry-tr';
 import { t } from './texts';
 import type { GameGenre, GameMeta } from './types';
@@ -23,18 +23,18 @@ const COMPACT_RATE_TIERS: readonly [number, string][] = [
 ];
 
 export function formatCompactRate(value: number): string {
-  if (!Number.isFinite(value)) return '0/s';
+  if (!Number.isFinite(value)) return t('{n}/s', { n: 0 });
   const abs = Math.abs(value);
   const sign = value < 0 ? '-' : '';
   if (abs >= 1e21) {
-    return `${sign}${abs.toExponential(1).replace('+', '')}/s`;
+    return t('{n}/s', { n: `${sign}${abs.toExponential(1).replace('+', '')}` });
   }
   for (const [threshold, suffix] of COMPACT_RATE_TIERS) {
     if (abs >= threshold) {
-      return `${sign}${(abs / threshold).toFixed(1)}${suffix}/s`;
+      return t('{n}/s', { n: `${sign}${formatFixed(abs / threshold, 1)}${suffix}` });
     }
   }
-  return `${sign}${abs % 1 === 0 ? abs.toFixed(0) : abs.toFixed(1)}/s`;
+  return t('{n}/s', { n: `${sign}${formatFixed(abs, abs % 1 === 0 ? 0 : 1)}` });
 }
 
 /** Board games: the best score is the highest level beaten */
@@ -229,7 +229,7 @@ export const GAMES: readonly GameMeta[] = [
       'Hold ◀ or ▶ to run · Tap the chamber to flip gravity · Practice replays one chamber',
     scoreLabel: 'Time',
     lowerIsBetter: true,
-    formatScore: (s) => t('{n}s', { n: s.toFixed(1) }),
+    formatScore: (s) => t('{n}s', { n: formatFixed(s, 1) }),
     accentColor: '#22d3ee',
     sessionLength: '2–5 min',
     controlHints: [

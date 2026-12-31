@@ -25,6 +25,7 @@ import {
   type Vec2,
   type WallSegment,
 } from './physics';
+import { t } from './tr';
 
 const CANCEL_DRAG_PX = 12;
 const MAX_DRAG_PX = 175;
@@ -78,35 +79,35 @@ function getHoleOutcome(
 ): { title: string; tone: BannerInfo['tone'] } {
   const diff = strokes - par;
   if (!sunk) {
-    return { title: 'Stroke Limit', tone: 'danger' };
+    return { title: t('Stroke Limit'), tone: 'danger' };
   }
   if (strokes === 1) {
-    return { title: 'Hole-in-One!', tone: 'success' };
+    return { title: t('Hole-in-One!'), tone: 'success' };
   }
   if (diff <= -2) {
-    return { title: 'Eagle!', tone: 'success' };
+    return { title: t('Eagle!'), tone: 'success' };
   }
   if (diff === -1) {
-    return { title: 'Birdie!', tone: 'success' };
+    return { title: t('Birdie!'), tone: 'success' };
   }
   if (diff === 0) {
-    return { title: 'Par', tone: 'accent' };
+    return { title: t('Par'), tone: 'accent' };
   }
   if (diff === 1) {
-    return { title: 'Bogey', tone: 'warning' };
+    return { title: t('Bogey'), tone: 'warning' };
   }
   if (diff === 2) {
-    return { title: 'Double Bogey', tone: 'warning' };
+    return { title: t('Double Bogey'), tone: 'warning' };
   }
   return { title: `+${diff}`, tone: 'danger' };
 }
 
 function formatRelativeToPar(diff: number): string {
-  if (diff === 0) return 'Even Par';
-  return diff < 0 ? `${-diff} Under Par` : `${diff} Over Par`;
+  if (diff === 0) return t('Even Par');
+  return diff < 0 ? t('{n} Under Par', { n: -diff }) : t('{n} Over Par', { n: diff });
 }
 
-const strokesText = (n: number): string => `${n} ${n === 1 ? 'stroke' : 'strokes'}`;
+const strokesText = (n: number): string => t(n === 1 ? '{n} stroke' : '{n} strokes', { n });
 
 function buildWallJoints(segments: readonly WallSegment[]): WallJoint[] {
   const map = new Map<string, WallJoint>();
@@ -241,7 +242,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const hudDotsWrap = document.createElement('div');
   hudDotsWrap.className = 'vp-hud-dots';
-  hudDotsWrap.setAttribute('aria-label', '9-hole progress');
+  hudDotsWrap.setAttribute('aria-label', t('9-hole progress'));
   const hudDotEls: HTMLSpanElement[] = [];
   for (let i = 0; i < HOLES.length; i++) {
     const dot = document.createElement('span');
@@ -275,13 +276,13 @@ export function createGame(ctx: GameContext): GameInstance {
     return btn;
   };
 
-  const holesBtn = makeButton('Practice', 'vp-hud-btn', (byKeyboard) => openPicker(byKeyboard));
-  const roundBtn = makeButton('Play a Round', 'vp-hud-btn', () => restartRound());
+  const holesBtn = makeButton(t('Practice'), 'vp-hud-btn', (byKeyboard) => openPicker(byKeyboard));
+  const roundBtn = makeButton(t('Play a Round'), 'vp-hud-btn', () => restartRound());
   for (const btn of [holesBtn, roundBtn]) {
     btn.addEventListener('pointerdown', (e) => e.stopPropagation());
     // Reached with Tab: keep the native press, which the shell only allows inside overlays
     btn.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') e.stopPropagation();
+      if (e.code === t('Space') || e.code === 'Enter' || e.code === 'NumpadEnter') e.stopPropagation();
     });
   }
 
@@ -293,8 +294,8 @@ export function createGame(ctx: GameContext): GameInstance {
   dragHintEl.className = 'vp-drag-hint';
   dragHintEl.textContent =
     isTouch()
-      ? 'Drag back anywhere to aim & putt · Return to the start to cancel'
-      : 'Drag back anywhere to aim & putt · Return to the start or right-click to cancel';
+      ? t('Drag back anywhere to aim & putt · Return to the start to cancel')
+      : t('Drag back anywhere to aim & putt · Return to the start or right-click to cancel');
   ctx.container.appendChild(dragHintEl);
 
   // Scorecard modal DOM (owned inside ctx.container)
@@ -310,12 +311,12 @@ export function createGame(ctx: GameContext): GameInstance {
   ctx.container.appendChild(pickerOverlay);
 
   const syncFloatingHud = (): void => {
-    hudHoleTag.textContent = practice ? `HOLE ${hole.id}` : `HOLE ${hole.id}/${HOLES.length}`;
-    hudHoleName.textContent = hole.name;
-    hudParChip.textContent = `PAR ${hole.par}`;
+    hudHoleTag.textContent = t('HOLE {n}', { n: practice ? hole.id : `${hole.id}/${HOLES.length}` });
+    hudHoleName.textContent = t(hole.name);
+    hudParChip.textContent = t('PAR {n}', { n: hole.par });
 
     const maxStrokes = STROKE_LIMITS[holeIndex];
-    hudStrokesEl.textContent = `Stroke ${holeStrokes}/${maxStrokes}`;
+    hudStrokesEl.textContent = t('Stroke {n}', { n: `${holeStrokes}/${maxStrokes}` });
     hudStrokesEl.className = 'vp-hud-strokes';
     if (holeStrokes === 0) {
       hudStrokesEl.classList.add('is-muted');
@@ -343,7 +344,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // In practice the round's dots make room for the way back to a round
     hudBar.classList.toggle('is-practice', practice);
-    holesBtn.textContent = practice ? 'Holes' : 'Practice';
+    holesBtn.textContent = practice ? t('Holes') : t('Practice');
     roundBtn.hidden = !practice;
     hudBar.hidden = phase === 'scorecard';
     dragHintEl.classList.toggle('is-hidden', hasTakenFirstPutt || phase === 'scorecard');
@@ -387,11 +388,11 @@ export function createGame(ctx: GameContext): GameInstance {
   const syncStageScore = (): void => {
     ctx.showBest(practice ? holeBests[holeIndex] : ctx.getBest());
     if (practice) {
-      ctx.onScoreUpdate(holeStrokes, `Practice · Hole ${hole.id}`);
+      ctx.onScoreUpdate(holeStrokes, t('Practice · Hole {n}', { n: hole.id }));
     } else if (phase === 'scorecard') {
-      ctx.onScoreUpdate(totalStrokes, 'Final · 9/9');
+      ctx.onScoreUpdate(totalStrokes, t('Final · 9/9'));
     } else {
-      ctx.onScoreUpdate(totalStrokes, `Hole ${hole.id}/${HOLES.length} · Par ${hole.par}`);
+      ctx.onScoreUpdate(totalStrokes, t('Hole {n} · Par {par}', { n: `${hole.id}/${HOLES.length}`, par: hole.par }));
     }
     syncFloatingHud();
   };
@@ -473,7 +474,11 @@ export function createGame(ctx: GameContext): GameInstance {
     const diffStr = diff === 0 ? 'E' : diff > 0 ? `+${diff}` : `${diff}`;
     banner = {
       title: outcome.title,
-      subtitle: `Hole ${hole.id} · ${strokesText(holeStrokes)} (${diffStr})`,
+      subtitle: t('Hole {n} · {strokes} ({diff})', {
+        n: hole.id,
+        strokes: strokesText(holeStrokes),
+        diff: diffStr,
+      }),
       tone: outcome.tone,
       elapsed: 0,
     };
@@ -544,12 +549,12 @@ export function createGame(ctx: GameContext): GameInstance {
     if (isNewBest) {
       const badge = document.createElement('div');
       badge.className = 'arcade-badge-best';
-      badge.textContent = '★ New Best Round';
+      badge.textContent = t('★ New Best Round');
       modal.appendChild(badge);
     }
 
     const heading = document.createElement('h2');
-    heading.textContent = '9-Hole Scorecard';
+    heading.textContent = t('9-Hole Scorecard');
     modal.appendChild(heading);
 
     const summary = document.createElement('div');
@@ -557,7 +562,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const totalEl = document.createElement('span');
     totalEl.className = 'vp-total-strokes';
-    totalEl.textContent = `${totalStrokes} Strokes`;
+    totalEl.textContent = t('{n} Strokes', { n: totalStrokes });
 
     const relEl = document.createElement('span');
     relEl.className = `vp-total-rel ${relClass}`;
@@ -576,17 +581,17 @@ export function createGame(ctx: GameContext): GameInstance {
     const thead = document.createElement('thead');
     const headRow = document.createElement('tr');
     const holeTh = document.createElement('th');
-    holeTh.textContent = 'Hole';
+    holeTh.textContent = t('Hole');
     headRow.appendChild(holeTh);
     for (const h of HOLES) {
       const th = document.createElement('th');
       th.textContent = String(h.id);
-      th.title = h.name;
+      th.title = t(h.name);
       headRow.appendChild(th);
     }
     const totTh = document.createElement('th');
     totTh.className = 'vp-col-total';
-    totTh.textContent = 'Tot';
+    totTh.textContent = t('Tot');
     headRow.appendChild(totTh);
     thead.appendChild(headRow);
     table.appendChild(thead);
@@ -597,7 +602,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const parRow = document.createElement('tr');
     const parLabel = document.createElement('td');
     parLabel.className = 'vp-row-head';
-    parLabel.textContent = 'Par';
+    parLabel.textContent = t('Par');
     parRow.appendChild(parLabel);
     for (const h of HOLES) {
       const td = document.createElement('td');
@@ -614,7 +619,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const scoreRow = document.createElement('tr');
     const scoreLabel = document.createElement('td');
     scoreLabel.className = 'vp-row-head';
-    scoreLabel.textContent = 'Score';
+    scoreLabel.textContent = t('Score');
     scoreRow.appendChild(scoreLabel);
     for (let i = 0; i < HOLES.length; i++) {
       const td = document.createElement('td');
@@ -638,14 +643,14 @@ export function createGame(ctx: GameContext): GameInstance {
     const bestRow = document.createElement('tr');
     const bestLabel = document.createElement('td');
     bestLabel.className = 'vp-row-head';
-    bestLabel.textContent = 'Best';
+    bestLabel.textContent = t('Best');
     bestRow.appendChild(bestLabel);
     HOLES.forEach((_, i) => {
       const td = document.createElement('td');
       const isNew = newBests.has(i);
       td.className = isNew ? 'vp-new-best' : '';
       td.textContent = `${isNew ? '★' : ''}${holeBests[i] ?? '–'}`;
-      if (isNew) td.setAttribute('aria-label', `${holeBests[i]}, new best`);
+      if (isNew) td.setAttribute('aria-label', t('{n}, new best', { n: holeBests[i]! }));
       bestRow.appendChild(td);
     });
     const bestTotal = document.createElement('td');
@@ -664,8 +669,8 @@ export function createGame(ctx: GameContext): GameInstance {
     actions.className = 'arcade-modal-actions';
 
     actions.append(
-      makeButton('Play Again', 'arcade-btn-primary', () => restartRound()),
-      makeButton('Practice', '', openPicker)
+      makeButton(t('Play Again'), 'arcade-btn-primary', () => restartRound()),
+      makeButton(t('Practice'), '', openPicker)
     );
     modal.appendChild(actions);
 
@@ -673,11 +678,11 @@ export function createGame(ctx: GameContext): GameInstance {
     keyHint.className = 'vp-hint-key key-hint';
     const kSpace = document.createElement('kbd');
     kSpace.className = 'arcade-kbd';
-    kSpace.textContent = 'Space';
+    kSpace.textContent = t('Space');
     const kEnter = document.createElement('kbd');
     kEnter.className = 'arcade-kbd';
     kEnter.textContent = 'Enter';
-    keyHint.append('Press', kSpace, 'or', kEnter, 'to start a new 9-hole round');
+    keyHint.append(t('Press'), kSpace, t('or'), kEnter, t('to start a new 9-hole round'));
     modal.appendChild(keyHint);
 
     scorecardOverlay.replaceChildren(modal);
@@ -695,7 +700,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (newBests.has(holeIndex)) {
       const badge = document.createElement('div');
       badge.className = 'arcade-badge-best';
-      badge.textContent = '★ New Best';
+      badge.textContent = t('★ New Best');
       modal.appendChild(badge);
     }
 
@@ -709,17 +714,19 @@ export function createGame(ctx: GameContext): GameInstance {
     const facts = document.createElement('p');
     facts.className = 'vp-practice-facts';
     const best = holeBests[holeIndex];
-    facts.textContent = `Hole ${hole.id} · Par ${hole.par} · ${best === null ? 'No best yet' : `Best ${best}`}`;
+    facts.textContent = `${t('Hole {n} · Par {par}', { n: hole.id, par: hole.par })} · ${
+      best === null ? t('No best yet') : t('Best {n}', { n: best })
+    }`;
 
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
-    actions.append(makeButton('Again', 'arcade-btn-primary', () => startPractice(holeIndex)));
+    actions.append(makeButton(t('Again'), 'arcade-btn-primary', () => startPractice(holeIndex)));
     if (holeIndex + 1 < HOLES.length) {
-      actions.append(makeButton('Next Hole', '', () => startPractice(holeIndex + 1)));
+      actions.append(makeButton(t('Next Hole'), '', () => startPractice(holeIndex + 1)));
     }
     actions.append(
-      makeButton('Choose Hole', '', openPicker),
-      makeButton('Play a Round', '', () => restartRound())
+      makeButton(t('Choose Hole'), '', openPicker),
+      makeButton(t('Play a Round'), '', () => restartRound())
     );
 
     modal.append(heading, strokesEl, facts, actions);
@@ -737,7 +744,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const modal = document.createElement('div');
     modal.className = 'arcade-modal vp-picker-modal';
     const heading = document.createElement('h2');
-    heading.textContent = 'Practise a Hole';
+    heading.textContent = t('Practise a Hole');
 
     const grid = document.createElement('div');
     grid.className = 'vp-picker-grid';
@@ -751,12 +758,17 @@ export function createGame(ctx: GameContext): GameInstance {
       };
       const best = holeBests[i];
       addLine('vp-picker-num', String(h.id));
-      addLine('vp-picker-name', h.name);
-      addLine('vp-picker-par', `Par ${h.par}`);
-      addLine('vp-picker-best', `Best ${best ?? '–'}`);
+      addLine('vp-picker-name', t(h.name));
+      addLine('vp-picker-par', t('Par {n}', { n: h.par }));
+      addLine('vp-picker-best', t('Best {n}', { n: best ?? '–' }));
       tile.setAttribute(
         'aria-label',
-        `Hole ${h.id}, ${h.name}, par ${h.par}, ${best === null ? 'no best yet' : `best ${best}`}`
+        t(best === null ? 'Hole {n}, {name}, par {par}, no best yet' : 'Hole {n}, {name}, par {par}, best {best}', {
+          n: h.id,
+          name: t(h.name),
+          par: h.par,
+          best: best ?? 0,
+        })
       );
       if (practice && i === holeIndex) tile.setAttribute('aria-current', 'true');
       return tile;
@@ -765,7 +777,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
-    actions.append(makeButton('Close', '', closePicker));
+    actions.append(makeButton(t('Close'), '', closePicker));
 
     modal.append(heading, grid, actions);
     pickerOverlay.replaceChildren(modal);
@@ -782,10 +794,10 @@ export function createGame(ctx: GameContext): GameInstance {
       return;
     }
     closeConfirm = openConfirm(ctx.container, {
-      title: 'Leave the round?',
-      message: `Practice on hole ${index + 1} ends this round, and it is not saved.`,
-      cancelLabel: 'Keep Playing',
-      confirmLabel: 'Leave Round',
+      title: t('Leave the round?'),
+      message: t('Practice on hole {n} ends this round, and it is not saved.', { n: index + 1 }),
+      cancelLabel: t('Keep Playing'),
+      confirmLabel: t('Leave Round'),
       onCancel: () => {
         closeConfirm = null;
         ctx.audio.playClick();
@@ -815,10 +827,13 @@ export function createGame(ctx: GameContext): GameInstance {
     }
     cancelAim();
     closeConfirm = openConfirm(ctx.container, {
-      title: 'Restart the round?',
-      message: `You will go back to hole 1 and lose this round (${holesDone} of ${HOLES.length} holes done).`,
-      cancelLabel: 'Keep Playing',
-      confirmLabel: 'Restart Round',
+      title: t('Restart the round?'),
+      message: t('You will go back to hole 1 and lose this round ({n} of {total} holes done).', {
+        n: holesDone,
+        total: HOLES.length,
+      }),
+      cancelLabel: t('Keep Playing'),
+      confirmLabel: t('Restart Round'),
       onCancel: () => {
         closeConfirm = null;
         ctx.audio.playClick();
@@ -1696,7 +1711,7 @@ export function createGame(ctx: GameContext): GameInstance {
       c.save();
       c.translate(ball.x, ball.y);
       if (view.upright) c.rotate(Math.PI / 2);
-      drawLabel(c, 'Release to cancel', 0, -ball.radius - 19, {
+      drawLabel(c, t('Release to cancel'), 0, -ball.radius - 19, {
         color: theme.inkMuted,
         fontSize: 11.5,
         fontWeight: 600,
@@ -1957,7 +1972,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (destroyed || isFrozen()) return;
-    if (phase === 'scorecard' && (e.code === 'Space' || e.code === 'Enter')) {
+    if (phase === 'scorecard' && (e.code === t('Space') || e.code === 'Enter')) {
       if (!e.repeat) {
         e.preventDefault();
         ctx.audio.playClick();

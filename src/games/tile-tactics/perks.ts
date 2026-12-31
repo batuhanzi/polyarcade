@@ -1,3 +1,5 @@
+import type { Text } from './tr';
+
 export type PerkId =
   | 'heavy-strike'
   | 'opening-guard'
@@ -14,8 +16,8 @@ export type PerkLevels = Partial<Record<PerkId, number>>;
 
 export interface PerkDef {
   id: PerkId;
-  name: string;
-  text: string;
+  name: Text;
+  text: Text;
   /** Times it can be taken */
   max: number;
 }

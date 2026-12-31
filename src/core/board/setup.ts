@@ -1,4 +1,5 @@
 import type { AudioSynth } from '../types';
+import { t } from './tr';
 
 /** Games in a match: 1, or a best of 3 */
 export type MatchLength = 1 | 3;
@@ -36,15 +37,15 @@ export function openSetupCard(root: HTMLElement, opts: SetupOptions): () => void
   const overlay = openOverlay(
     root,
     `<div class="arcade-modal bd-setup" role="dialog" aria-label="${opts.label}">
-      <h2>New game</h2>
-      <div class="bd-levels" role="group" aria-label="Level">${opts.levels
+      <h2>${t('New game')}</h2>
+      <div class="bd-levels" role="group" aria-label="${t('Level')}">${opts.levels
         .map(
           (l, i) => `<button type="button" class="bd-level" data-level="${i + 1}">
           <span class="bd-level-no">${i + 1}</span>
           <span><b>${l.name}</b><small>${l.description}</small></span>${l.note ? `<span class="bd-level-note">${l.note}</span>` : ''}</button>`
         )
         .join('')}</div>
-      <div class="bd-colors" role="group" aria-label="Your colour">${opts.sides
+      <div class="bd-colors" role="group" aria-label="${t('Your colour')}">${opts.sides
         .map(
           (s) =>
             `<button type="button" class="bd-color" data-side="${s.id}"><span class="bd-color-icon">${s.iconHtml}</span>${s.label}</button>`
@@ -52,13 +53,13 @@ export function openSetupCard(root: HTMLElement, opts: SetupOptions): () => void
         .join('')}</div>
       ${
         opts.matchLength
-          ? `<div class="bd-match" role="group" aria-label="Match">
-        <button type="button" class="bd-color" data-match="1">Single game</button>
-        <button type="button" class="bd-color" data-match="3">Best of three</button></div>`
+          ? `<div class="bd-match" role="group" aria-label="${t('Match')}">
+        <button type="button" class="bd-color" data-match="1">${t('Single game')}</button>
+        <button type="button" class="bd-color" data-match="3">${t('Best of three')}</button></div>`
           : ''
       }
       <div class="arcade-modal-actions">
-        <button type="button" class="arcade-btn arcade-btn-primary" data-act="start">Start Game</button>
+        <button type="button" class="arcade-btn arcade-btn-primary" data-act="start">${t('Start Game')}</button>
       </div></div>`
   );
 

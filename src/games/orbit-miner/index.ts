@@ -3,6 +3,7 @@ import { createHiDPICanvas, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
+import { formatFixed } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   MIN_OFFLINE_TOAST_SECONDS,
@@ -29,6 +30,7 @@ import {
   type OrbitMinerSaveState,
   type UpgradeKey,
 } from './miner-engine';
+import { t, type Text } from './tr';
 
 /** Safe-area bands reserved for top status pill and bottom 6-button upgrade dock */
 const SAFE_TOP = 72;
@@ -104,7 +106,7 @@ interface GoldenComet {
 
 interface UpgradeDef {
   key: UpgradeKey;
-  label: string;
+  label: Text;
   hotkey: string;
   iconSvg: string;
   formatEffect: (state: OrbitMinerSaveState, metrics: FleetMetrics) => string;
@@ -116,35 +118,35 @@ const UPGRADE_DEFS: readonly UpgradeDef[] = [
     label: 'Add Drone',
     hotkey: '1',
     iconSvg: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><polygon points="8,2 13,8 8,14 3,8"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg>`,
-    formatEffect: (s) => `${s.upgrades.drones} active`,
+    formatEffect: (s) => t('{n} active', { n: s.upgrades.drones }),
   },
   {
     key: 'beamPower',
     label: 'Beam Power',
     hotkey: '2',
     iconSvg: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="2.5" y1="13.5" x2="12.5" y2="3.5"/><path d="M9.5 2.5L13.5 2.5L13.5 6.5"/></svg>`,
-    formatEffect: (_s, m) => `${formatCompactNumber(m.beamPower)}/s`,
+    formatEffect: (_s, m) => t('{n}/s', { n: formatCompactNumber(m.beamPower) }),
   },
   {
     key: 'thrusterSpeed',
     label: 'Thrusters',
     hotkey: '3',
     iconSvg: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11L7.5 8L3 5"/><path d="M8.5 11L13 8L8.5 5"/></svg>`,
-    formatEffect: (_s, m) => `${Math.round(m.flightSpeed)} u/s`,
+    formatEffect: (_s, m) => t('{n} u/s', { n: Math.round(m.flightSpeed) }),
   },
   {
     key: 'cargoBay',
     label: 'Cargo Bay',
     hotkey: '4',
     iconSvg: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><polygon points="8,2 13.5,5 13.5,11 8,14 2.5,11 2.5,5"/><line x1="2.5" y1="5" x2="13.5" y2="5"/></svg>`,
-    formatEffect: (_s, m) => `${formatCompactNumber(m.cargoCapacity)} cap`,
+    formatEffect: (_s, m) => t('{n} cap', { n: formatCompactNumber(m.cargoCapacity) }),
   },
   {
     key: 'cometScanner',
     label: 'Comet Scan',
     hotkey: '5',
     iconSvg: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="5.5" r="3"/><path d="M2.5 13.5L7.5 8.5M2.5 9.5L5.5 6.5M6.5 13.5L9.5 10.5"/></svg>`,
-    formatEffect: (s) => `×${getCometValueMultiplier(s.upgrades.cometScanner, s.sector).toFixed(2)}`,
+    formatEffect: (s) => `×${formatFixed(getCometValueMultiplier(s.upgrades.cometScanner, s.sector), 2)}`,
   },
 ];
 
@@ -260,7 +262,9 @@ export function createGame(ctx: GameContext): GameInstance {
 
   const hintEl = document.createElement('div');
   hintEl.className = 'om-hint';
-  hintEl.textContent = `Drones harvest automatically · ${isTouch() ? 'Tap' : 'Click'} golden comets for bonus bursts`;
+  hintEl.textContent = isTouch()
+    ? t('Drones harvest automatically · Tap golden comets for bonus bursts')
+    : t('Drones harvest automatically · Click golden comets for bonus bursts');
 
   const twistEl = document.createElement('div');
   twistEl.className = 'om-twist';
@@ -276,7 +280,7 @@ export function createGame(ctx: GameContext): GameInstance {
   crystalBlock.className = 'om-stat-block';
   const crystalLabel = document.createElement('span');
   crystalLabel.className = 'om-stat-label';
-  crystalLabel.textContent = 'Crystals';
+  crystalLabel.textContent = t('Crystals');
   const crystalValEl = document.createElement('span');
   crystalValEl.className = 'om-stat-val';
   crystalBlock.append(crystalLabel, crystalValEl);
@@ -288,7 +292,7 @@ export function createGame(ctx: GameContext): GameInstance {
   rateBlock.className = 'om-stat-block';
   const rateLabel = document.createElement('span');
   rateLabel.className = 'om-stat-label';
-  rateLabel.textContent = 'Rate';
+  rateLabel.textContent = t('Rate');
   const rateValEl = document.createElement('span');
   rateValEl.className = 'om-stat-rate';
   rateBlock.append(rateLabel, rateValEl);
@@ -330,7 +334,7 @@ export function createGame(ctx: GameContext): GameInstance {
     topRow.className = 'om-upg-top';
     const nameEl = document.createElement('span');
     nameEl.className = 'om-upg-name';
-    nameEl.textContent = def.label;
+    nameEl.textContent = t(def.label);
     const lvEl = document.createElement('span');
     lvEl.className = 'om-upg-lv';
     topRow.append(nameEl, lvEl);
@@ -378,7 +382,7 @@ export function createGame(ctx: GameContext): GameInstance {
   jumpTopRow.className = 'om-upg-top';
   const jumpNameEl = document.createElement('span');
   jumpNameEl.className = 'om-upg-name';
-  jumpNameEl.textContent = 'Sector Jump';
+  jumpNameEl.textContent = t('Sector Jump');
   const jumpLvEl = document.createElement('span');
   jumpLvEl.className = 'om-upg-lv';
   jumpTopRow.append(jumpNameEl, jumpLvEl);
@@ -421,8 +425,8 @@ export function createGame(ctx: GameContext): GameInstance {
     hintEl.hidden = !!twist;
     if (!twist) return;
     const name = document.createElement('strong');
-    name.textContent = twist.name;
-    twistEl.replaceChildren(name, ` ${twist.text}`);
+    name.textContent = t(twist.name);
+    twistEl.replaceChildren(name, ` ${t(twist.text)}`);
   }
   refreshTwist();
 
@@ -493,7 +497,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const twist = getSectorTwist(state.sector);
     if (!twist) return;
     state.twistSeen = state.sector;
-    showToast(`New: sector twists. Here: ${twist.name}`, 7);
+    showToast(t('New: sector twists. Here: {name}', { name: t(twist.name) }), 7);
   }
 
   function persistState(): void {
@@ -507,8 +511,11 @@ export function createGame(ctx: GameContext): GameInstance {
     if (rate > state.peakRate) {
       state.peakRate = rate;
     }
-    const droneWord = state.upgrades.drones === 1 ? 'drone' : 'drones';
-    const sublabel = `Sector ${state.sector} · ${state.upgrades.drones} ${droneWord}`;
+    const { drones } = state.upgrades;
+    const sublabel = t(drones === 1 ? 'Sector {n} · {drones} drone' : 'Sector {n} · {drones} drones', {
+      n: state.sector,
+      drones,
+    });
 
     if (force || Math.abs(rate - lastScoreSent) > 0.01 || sublabel !== lastSublabelSent) {
       lastScoreSent = rate;
@@ -523,13 +530,16 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function refreshHudDom(): void {
-    sectorTagEl.textContent = `Sector ${state.sector}`;
+    sectorTagEl.textContent = t('Sector {n}', { n: state.sector });
     multBadgeEl.textContent = `×${formatMultiplier(getSectorMultiplier(state.sector), 1)}`;
     if (metrics.fleetTier > 1) {
-      tierBadgeEl.textContent = `Fleet T${metrics.fleetTier} (×${metrics.fleetTierMultiplier.toFixed(2)})`;
+      tierBadgeEl.textContent = t('Fleet T{n} (×{mult})', {
+        n: metrics.fleetTier,
+        mult: formatFixed(metrics.fleetTierMultiplier, 2),
+      });
       tierBadgeEl.style.display = '';
     } else {
-      tierBadgeEl.textContent = `${state.upgrades.drones} / 16 Drones`;
+      tierBadgeEl.textContent = t('{n} / 16 Drones', { n: state.upgrades.drones });
       tierBadgeEl.style.display = '';
     }
 
@@ -553,11 +563,11 @@ export function createGame(ctx: GameContext): GameInstance {
     }
 
     const preview = getSectorJumpPreview(state);
-    jumpLvEl.textContent = `S${preview.nextSector}`;
+    jumpLvEl.textContent = t('S{n}', { n: preview.nextSector });
     jumpProgressEl.style.width = `${Math.round(preview.progress * 100)}%`;
     jumpEffEl.textContent = `×${formatMultiplier(preview.nextMultiplier, 1)}`;
     if (preview.canJump) {
-      jumpCostEl.textContent = 'WARP READY';
+      jumpCostEl.textContent = t('WARP READY');
     } else {
       jumpCostEl.textContent = `${formatCompactNumber(preview.earnedInSector)}/${formatCompactNumber(preview.threshold)}`;
     }
@@ -699,21 +709,21 @@ export function createGame(ctx: GameContext): GameInstance {
     modal.className = 'arcade-modal';
 
     const h2 = document.createElement('h2');
-    h2.textContent = `Warp to Sector ${preview.nextSector}?`;
+    h2.textContent = t('Warp to Sector {n}?', { n: preview.nextSector });
 
     const p = document.createElement('p');
     p.textContent =
-      'Your crystals and upgrades start over. The higher multiplier is permanent.';
+      t('Your crystals and upgrades start over. The higher multiplier is permanent.');
 
     const stats = document.createElement('div');
     stats.className = 'om-modal-stats';
     stats.innerHTML = `
       <div class="om-modal-stat">
-        <span class="om-modal-stat-k">Current Multiplier</span>
+        <span class="om-modal-stat-k">${t('Current Multiplier')}</span>
         <span class="om-modal-stat-v">×${formatMultiplier(preview.currentMultiplier, 2)}</span>
       </div>
       <div class="om-modal-stat">
-        <span class="om-modal-stat-k">Next Sector</span>
+        <span class="om-modal-stat-k">${t('Next Sector')}</span>
         <span class="om-modal-stat-v is-accent">×${formatMultiplier(preview.nextMultiplier, 2)}</span>
       </div>
     `;
@@ -724,7 +734,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
     confirmBtn.className = 'arcade-btn arcade-btn-primary';
-    confirmBtn.textContent = `Jump to Sector ${preview.nextSector}`;
+    confirmBtn.textContent = t('Jump to Sector {n}', { n: preview.nextSector });
     confirmBtn.addEventListener('click', () => {
       if (executeSectorJump(state, Date.now())) {
         dismissHint();
@@ -757,8 +767,11 @@ export function createGame(ctx: GameContext): GameInstance {
         });
         const twist = getSectorTwist(state.sector);
         showToast(
-          `Warped to Sector ${state.sector} (×${formatMultiplier(getSectorMultiplier(state.sector), 1)} yield)` +
-            (twist ? `: ${twist.name}` : '')
+          t('Warped to Sector {n} (×{mult} yield)', {
+            n: state.sector,
+            mult: formatMultiplier(getSectorMultiplier(state.sector), 1),
+          }) +
+            (twist ? `: ${t(twist.name)}` : '')
         );
       }
     });
@@ -766,7 +779,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'arcade-btn';
-    cancelBtn.textContent = 'Cancel';
+    cancelBtn.textContent = t('Cancel');
     cancelBtn.addEventListener('click', () => {
       closeModal();
     });
@@ -778,11 +791,11 @@ export function createGame(ctx: GameContext): GameInstance {
       box.className = 'om-modal-stat om-modal-twist';
       const label = document.createElement('span');
       label.className = 'om-modal-stat-k';
-      label.textContent = 'Twist there';
+      label.textContent = t('Twist there');
       const name = document.createElement('span');
       name.className = 'om-modal-stat-v';
-      name.textContent = twist.name;
-      box.append(label, name, twist.text);
+      name.textContent = t(twist.name);
+      box.append(label, name, t(twist.text));
       stats.append(box);
     }
     modal.append(h2, p, stats, actions);
@@ -803,11 +816,11 @@ export function createGame(ctx: GameContext): GameInstance {
     modal.className = 'arcade-modal';
 
     const h2 = document.createElement('h2');
-    h2.textContent = 'Reset Orbit Miner?';
+    h2.textContent = t('Reset Orbit Miner?');
 
     const p = document.createElement('p');
     p.textContent =
-      'Choose Reset Sector to restart your current fleet while keeping your Sector Multiplier, or Full Wipe to start fresh from Sector 1.';
+      t('Choose Reset Sector to restart your current fleet while keeping your Sector Multiplier, or Full Wipe to start fresh from Sector 1.');
 
     const actions = document.createElement('div');
     actions.className = 'arcade-modal-actions';
@@ -815,7 +828,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const resetSectorBtn = document.createElement('button');
     resetSectorBtn.type = 'button';
     resetSectorBtn.className = 'arcade-btn arcade-btn-primary';
-    resetSectorBtn.textContent = 'Reset Sector';
+    resetSectorBtn.textContent = t('Reset Sector');
     resetSectorBtn.addEventListener('click', () => {
       resetCurrentSector(state, Date.now());
       closeModal();
@@ -828,13 +841,13 @@ export function createGame(ctx: GameContext): GameInstance {
       refreshHudDom();
       persistState();
       ctx.audio.playClick();
-      showToast(`Sector ${state.sector} fleet reset`);
+      showToast(t('Sector {n} fleet reset', { n: state.sector }));
     });
 
     const wipeBtn = document.createElement('button');
     wipeBtn.type = 'button';
     wipeBtn.className = 'arcade-btn arcade-btn-danger';
-    wipeBtn.textContent = 'Full Wipe';
+    wipeBtn.textContent = t('Full Wipe');
     wipeBtn.addEventListener('click', () => {
       ctx.clearState();
       state = createInitialSaveState(Date.now());
@@ -852,13 +865,13 @@ export function createGame(ctx: GameContext): GameInstance {
       refreshHudDom();
       persistState();
       ctx.audio.playClick();
-      showToast('Full save wiped · Sector 1 initialized');
+      showToast(t('Full save wiped · Sector 1 initialized'));
     });
 
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'arcade-btn';
-    cancelBtn.textContent = 'Cancel';
+    cancelBtn.textContent = t('Cancel');
     cancelBtn.addEventListener('click', () => {
       closeModal();
     });
@@ -923,7 +936,7 @@ export function createGame(ctx: GameContext): GameInstance {
           life: 0.55,
           shape: 'triangle',
         });
-        fx.floatText(comet.x, comet.y - 12, `+${formatCompactNumber(reward)} COMET!`, theme.warning, {
+        fx.floatText(comet.x, comet.y - 12, t('+{n} COMET!', { n: formatCompactNumber(reward) }), theme.warning, {
           size: 15,
           life: 1.05,
           vy: -42,
@@ -980,9 +993,12 @@ export function createGame(ctx: GameContext): GameInstance {
     refreshHudDom();
     persistState();
     if (offline.elapsedSec >= MIN_OFFLINE_TOAST_SECONDS) {
-      const capNote = offline.clamped ? ' (8h max)' : '';
+      const capNote = offline.clamped ? ` ${t('(8h max)')}` : '';
       showToast(
-        `+${formatCompactNumber(offline.gained)} crystals while away (${formatElapsedDuration(offline.elapsedSec)}${capNote})`
+        t('+{n} crystals while away ({time})', {
+          n: formatCompactNumber(offline.gained),
+          time: formatElapsedDuration(offline.elapsedSec) + capNote,
+        })
       );
     }
   }
@@ -1592,9 +1608,12 @@ export function createGame(ctx: GameContext): GameInstance {
   persistState();
 
   if (startupOfflineBanner) {
-    const capNote = startupOfflineBanner.clamped ? ' (8h max)' : '';
+    const capNote = startupOfflineBanner.clamped ? ` ${t('(8h max)')}` : '';
     showToast(
-      `+${formatCompactNumber(startupOfflineBanner.gained)} crystals while away (${formatElapsedDuration(startupOfflineBanner.elapsedSec)}${capNote})`
+      t('+{n} crystals while away ({time})', {
+        n: formatCompactNumber(startupOfflineBanner.gained),
+        time: formatElapsedDuration(startupOfflineBanner.elapsedSec) + capNote,
+      })
     );
   }
 

@@ -1,3 +1,4 @@
+import { t, type Text } from './tr';
 export type UpgradeId =
   | 'pulse'
   | 'blades'
@@ -14,8 +15,8 @@ export type UpgradeCategory = 'weapon' | 'passive';
 
 export interface UpgradeDef {
   id: UpgradeId;
-  name: string;
-  shortName: string;
+  name: Text;
+  shortName: Text;
   category: UpgradeCategory;
   maxLevel: number;
   /** Index into ThemePalette.shapes (0..7) */
@@ -30,9 +31,9 @@ export type UpgradeLevels = Record<UpgradeId, number>;
 export interface EvolutionDef {
   weapon: WeaponId;
   passive: UpgradeId;
-  name: string;
-  shortName: string;
-  description: string;
+  name: Text;
+  shortName: Text;
+  description: Text;
 }
 
 /** One card of a level-up draft: the next level of an upgrade, or a weapon's evolution */
@@ -162,15 +163,15 @@ export const UPGRADE_DEFS: readonly UpgradeDef[] = [
     describeLevel(lv) {
       switch (lv) {
         case 1:
-          return 'Auto-aims nearest enemy with crisp vector darts.';
+          return t('Auto-aims nearest enemy with crisp vector darts.');
         case 2:
-          return 'Twin Pulse: fires 2 bolts per volley with +20% damage.';
+          return t('Twin Pulse: fires 2 bolts per volley with +20% damage.');
         case 3:
-          return 'Piercing Bolts: +1 pierce and faster fire cadence.';
+          return t('Piercing Bolts: +1 pierce and faster fire cadence.');
         case 4:
-          return 'Triple Spread: fires 3 bolts per volley with faster velocity.';
+          return t('Triple Spread: fires 3 bolts per volley with faster velocity.');
         default:
-          return 'Quad Barrage: 4 high-damage bolts with double pierce.';
+          return t('Quad Barrage: 4 high-damage bolts with double pierce.');
       }
     },
   },
@@ -184,15 +185,15 @@ export const UPGRADE_DEFS: readonly UpgradeDef[] = [
     describeLevel(lv) {
       switch (lv) {
         case 1:
-          return 'Spawns 2 spinning geometric satellites around your core.';
+          return t('Spawns 2 spinning geometric satellites around your core.');
         case 2:
-          return 'Extra Blade: 3 blades with faster spin and higher damage.';
+          return t('Extra Blade: 3 blades with faster spin and higher damage.');
         case 3:
-          return '4 blades on a wider 78px defensive orbit ring.';
+          return t('4 blades on a wider 78px defensive orbit ring.');
         case 4:
-          return '5 blades with rapid rotation and stronger knockback.';
+          return t('5 blades with rapid rotation and stronger knockback.');
         default:
-          return '6-blade resonance halo slicing through nearby swarms.';
+          return t('6-blade resonance halo slicing through nearby swarms.');
       }
     },
   },
@@ -206,15 +207,15 @@ export const UPGRADE_DEFS: readonly UpgradeDef[] = [
     describeLevel(lv) {
       switch (lv) {
         case 1:
-          return 'Periodic expanding ring that damages and pushes enemies.';
+          return t('Periodic expanding ring that damages and pushes enemies.');
         case 2:
-          return 'Wider Nova: expands to 148px with +35% shockwave damage.';
+          return t('Wider Nova: expands to 148px with +35% shockwave damage.');
         case 3:
-          return '174px blast radius with faster recharge and heavier push.';
+          return t('174px blast radius with faster recharge and heavier push.');
         case 4:
-          return '200px octagonal pulse firing every 2.5s.';
+          return t('200px octagonal pulse firing every 2.5s.');
         default:
-          return '228px Twin-Echo Nova pulsing twice every 2.0s.';
+          return t('228px Twin-Echo Nova pulsing twice every 2.0s.');
       }
     },
   },
@@ -228,15 +229,15 @@ export const UPGRADE_DEFS: readonly UpgradeDef[] = [
     describeLevel(lv) {
       switch (lv) {
         case 1:
-          return 'Fires a chained vector beam bouncing across 3 enemies.';
+          return t('Fires a chained vector beam bouncing across 3 enemies.');
         case 2:
-          return '+1 Ricochet bounce (4 targets) and increased beam damage.';
+          return t('+1 Ricochet bounce (4 targets) and increased beam damage.');
         case 3:
-          return '+1 Ricochet bounce (5 targets) with quicker recharge.';
+          return t('+1 Ricochet bounce (5 targets) with quicker recharge.');
         case 4:
-          return '+1 Ricochet bounce (6 targets) and longer jump range.';
+          return t('+1 Ricochet bounce (6 targets) and longer jump range.');
         default:
-          return 'High-voltage beam chaining across 8 targets rapidly.';
+          return t('High-voltage beam chaining across 8 targets rapidly.');
       }
     },
   },
@@ -249,7 +250,7 @@ export const UPGRADE_DEFS: readonly UpgradeDef[] = [
     colorIndex: 2,
     describeLevel(lv) {
       const radius = Math.round(BASE_PICKUP_RADIUS + lv * 42);
-      return `Expands XP shard pull radius to ${radius}px with faster attraction.`;
+      return t('Expands XP shard pull radius to {n}px with faster attraction.', { n: radius });
     },
   },
   {
@@ -260,7 +261,7 @@ export const UPGRADE_DEFS: readonly UpgradeDef[] = [
     maxLevel: 5,
     colorIndex: 6,
     describeLevel(lv) {
-      return `Boosts core movement speed by +${lv * 12}% for tighter dodging.`;
+      return t('Boosts core movement speed by +{n}% for tighter dodging.', { n: lv * 12 });
     },
   },
   {
@@ -272,7 +273,11 @@ export const UPGRADE_DEFS: readonly UpgradeDef[] = [
     colorIndex: 4,
     describeLevel(lv) {
       const maxHp = BASE_MAX_HP + lv * VITALITY_HP_PER_LEVEL;
-      return `+${VITALITY_HP_PER_LEVEL} Max HP (${maxHp}) and instantly restores ${VITALITY_HEAL_ON_PICK} HP.`;
+      return t('+{hp} Max HP ({max}) and instantly restores {heal} HP.', {
+        hp: VITALITY_HP_PER_LEVEL,
+        max: maxHp,
+        heal: VITALITY_HEAL_ON_PICK,
+      });
     },
   },
   {
@@ -283,7 +288,7 @@ export const UPGRADE_DEFS: readonly UpgradeDef[] = [
     maxLevel: 5,
     colorIndex: 7,
     describeLevel(lv) {
-      return `+${lv * 12}% weapon fire rate and Orbiting Blade spin speed.`;
+      return t('+{n}% weapon fire rate and Orbiting Blade spin speed.', { n: lv * 12 });
     },
   },
 ];
@@ -321,12 +326,12 @@ export function evolutionHint(state: PlayerBuildState, id: UpgradeId): string | 
   const passiveReady = state.levels[evo.passive] >= EVOLVE_PASSIVE_LEVEL;
   if (id === evo.weapon) {
     return passiveReady
-      ? 'Evolves after max level'
-      : `Evolves with ${getUpgradeDef(evo.passive).name} Lv.${EVOLVE_PASSIVE_LEVEL}`;
+      ? t('Evolves after max level')
+      : t('Evolves with {name} Lv.{n}', { name: t(getUpgradeDef(evo.passive).name), n: EVOLVE_PASSIVE_LEVEL });
   }
   return passiveReady
     ? null
-    : `Lv.${EVOLVE_PASSIVE_LEVEL} lets ${getUpgradeDef(evo.weapon).name} evolve`;
+    : t('Lv.{n} lets {name} evolve', { name: t(getUpgradeDef(evo.weapon).name), n: EVOLVE_PASSIVE_LEVEL });
 }
 
 export function createInitialLevels(): UpgradeLevels {

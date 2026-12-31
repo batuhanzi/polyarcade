@@ -26,7 +26,7 @@ import {
 function makeBoxHole(overrides: Partial<HoleDef> = {}): HoleDef {
   return {
     id: 99,
-    name: 'Test Box',
+    name: 'Straightaway',
     par: 2,
     outlines: [
       [

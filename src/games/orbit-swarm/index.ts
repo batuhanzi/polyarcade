@@ -3,6 +3,7 @@ import { createHiDPICanvas, drawLabel, getPointerPos } from '../../core/canvas';
 import { FxSystem } from '../../core/fx';
 import { createGameLoop } from '../../core/loop';
 import { isTouch } from '../../core/viewport';
+import { formatInteger } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   FIELD_SLOW,
@@ -20,6 +21,7 @@ import {
   type PlayerBuildState,
   type UpgradeId,
 } from './upgrades';
+import { t } from './tr';
 
 type EnemyKind = 'chaser' | 'splitter' | 'shard' | 'orbiter' | 'charger' | 'boss';
 
@@ -241,7 +243,7 @@ export function createGame(ctx: GameContext): GameInstance {
   hpLabel.className = 'os-hp-label';
   const hpDot = document.createElement('span');
   hpDot.className = 'os-hp-dot';
-  hpLabel.append(hpDot, document.createTextNode('Core HP'));
+  hpLabel.append(hpDot, document.createTextNode(t('Core HP')));
   const hpText = document.createElement('span');
   hpText.className = 'os-hp-text';
   hpRow.append(hpLabel, hpText);
@@ -292,7 +294,7 @@ export function createGame(ctx: GameContext): GameInstance {
   const followBtn = document.createElement('button');
   followBtn.type = 'button';
   followBtn.className = 'arcade-btn arcade-btn-sm os-follow-btn';
-  followBtn.title = 'Toggle one-handed mouse steering';
+  followBtn.title = t('Toggle one-handed mouse steering');
   const followLabel = document.createElement('span');
   followBtn.innerHTML = FOLLOW_ICON_SVG;
   followBtn.appendChild(followLabel);
@@ -333,7 +335,9 @@ export function createGame(ctx: GameContext): GameInstance {
   const draftSub = document.createElement('p');
   draftSub.className = 'os-draft-sub';
   draftSub.innerHTML =
-    isTouch() ? 'Select a core module' : 'Select a core module · Press <kbd class="arcade-kbd">1</kbd> <kbd class="arcade-kbd">2</kbd> <kbd class="arcade-kbd">3</kbd>';
+    isTouch()
+      ? t('Select a core module')
+      : `${t('Select a core module')} · ${t('Press')} <kbd class="arcade-kbd">1</kbd> <kbd class="arcade-kbd">2</kbd> <kbd class="arcade-kbd">3</kbd>`;
   const draftGrid = document.createElement('div');
   draftGrid.className = 'os-draft-grid';
   const rerollBtn = document.createElement('button');
@@ -351,7 +355,7 @@ export function createGame(ctx: GameContext): GameInstance {
   resultModal.className = 'arcade-modal';
   const resultBadge = document.createElement('div');
   resultBadge.className = 'arcade-badge-best';
-  resultBadge.textContent = 'New Best!';
+  resultBadge.textContent = t('New Best!');
   resultBadge.hidden = true;
   const resultHeading = document.createElement('h2');
   const resultDesc = document.createElement('p');
@@ -474,7 +478,7 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const syncScoreHud = (force = false): void => {
-    const sub = `${formatTime(elapsed)} · Lv.${level}${endlessMode ? ' · ∞' : ''}`;
+    const sub = `${formatTime(elapsed)} · ${t('Lv.{n}', { n: level })}${endlessMode ? ' · ∞' : ''}`;
     if (force || score !== lastReportedScore || sub !== lastReportedSub) {
       lastReportedScore = score;
       lastReportedSub = sub;
@@ -493,13 +497,13 @@ export function createGame(ctx: GameContext): GameInstance {
     hpDot.classList.toggle('is-mid', isMid);
     hpDot.classList.toggle('is-low', isLow);
 
-    waveTag.textContent = endlessMode ? `Endless W${currentWave}` : `Wave ${currentWave}`;
+    waveTag.textContent = t(endlessMode ? 'Endless W{n}' : 'Wave {n}', { n: currentWave });
     timerTag.textContent = formatTime(elapsed);
 
-    xpLevelEl.textContent = `Lv.${level}`;
+    xpLevelEl.textContent = t('Lv.{n}', { n: level });
     const xpPct = Math.min(100, (xp / Math.max(1, xpNeeded)) * 100);
     xpFill.style.width = `${xpPct.toFixed(1)}%`;
-    xpKillsEl.textContent = `${kills} defeats`;
+    xpKillsEl.textContent = t('{n} defeats', { n: kills });
 
     // Boss bar
     let activeBoss: Enemy | null = null;
@@ -534,19 +538,19 @@ export function createGame(ctx: GameContext): GameInstance {
 
       const evolution = build.evolved.some((id) => id === def.id) ? getEvolution(def.id) : null;
       const nameSpan = document.createElement('span');
-      nameSpan.textContent = evolution?.shortName ?? def.shortName;
+      nameSpan.textContent = t(evolution?.shortName ?? def.shortName);
 
       const lvSpan = document.createElement('span');
       lvSpan.className = 'os-badge-lv';
       if (evolution) {
         badge.classList.add('is-evolved');
         badge.style.setProperty('--os-card-accent', color);
-        lvSpan.textContent = 'EVO';
+        lvSpan.textContent = t('EVO');
       } else if (lv >= def.maxLevel) {
         lvSpan.classList.add('is-max');
-        lvSpan.textContent = 'MAX';
+        lvSpan.textContent = t('MAX');
       } else {
-        lvSpan.textContent = `Lv.${lv}`;
+        lvSpan.textContent = t('Lv.{n}', { n: lv });
       }
       badge.append(iconWrap, nameSpan, lvSpan);
       badgesStrip.appendChild(badge);
@@ -554,7 +558,7 @@ export function createGame(ctx: GameContext): GameInstance {
   };
 
   const syncFollowButton = (): void => {
-    followLabel.textContent = mouseFollowEnabled ? 'Follow: On' : 'Follow: Off';
+    followLabel.textContent = mouseFollowEnabled ? t('Follow: On') : t('Follow: Off');
     followBtn.classList.toggle('is-active', mouseFollowEnabled);
     followBtn.setAttribute('aria-pressed', String(mouseFollowEnabled));
   };
@@ -575,7 +579,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   // --- Upgraded 3-Card Draft Modal ---
   const renderDraftCards = (): void => {
-    draftTitle.textContent = `Level ${level} — Upgrade Core`;
+    draftTitle.textContent = t('Level {n} — Upgrade Core', { n: level });
     draftGrid.replaceChildren();
 
     activeDraftChoices.forEach(({ def, evolution }, idx) => {
@@ -609,29 +613,29 @@ export function createGame(ctx: GameContext): GameInstance {
 
       const nameEl = document.createElement('span');
       nameEl.className = 'os-upgrade-name';
-      nameEl.textContent = evolution?.name ?? def.name;
+      nameEl.textContent = t(evolution?.name ?? def.name);
 
       const tierEl = document.createElement('span');
       tierEl.className = 'os-upgrade-tier';
       if (evolution) {
         tierEl.classList.add('is-evolve');
-        tierEl.textContent = 'EVOLVE';
+        tierEl.textContent = t('EVOLVE');
       } else if (currentLv === 0) {
         tierEl.classList.add('is-new');
-        tierEl.textContent = 'NEW';
+        tierEl.textContent = t('NEW');
       } else if (nextLv >= def.maxLevel) {
         tierEl.classList.add('is-max');
-        tierEl.textContent = 'MAX';
+        tierEl.textContent = t('MAX');
       } else {
-        tierEl.textContent = `Lv.${currentLv} → ${nextLv}`;
+        tierEl.textContent = t('Lv.{n}', { n: `${currentLv} → ${nextLv}` });
       }
       titleRow.append(nameEl, tierEl);
 
       const descEl = document.createElement('p');
       descEl.className = 'os-upgrade-desc';
-      descEl.textContent = evolution?.description ?? def.describeLevel(nextLv);
+      descEl.textContent = evolution ? t(evolution.description) : def.describeLevel(nextLv);
 
-      const hint = evolution ? `Evolved ${def.name}` : evolutionHint(build, def.id);
+      const hint = evolution ? t('Evolved {name}', { name: t(def.name) }) : evolutionHint(build, def.id);
       const hintEl = document.createElement('p');
       hintEl.className = 'os-upgrade-hint';
       hintEl.textContent = hint;
@@ -641,7 +645,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
       const catEl = document.createElement('span');
       catEl.className = 'os-upgrade-cat';
-      catEl.textContent = def.category === 'weapon' ? 'Auto-Weapon' : 'Core Module';
+      catEl.textContent = def.category === 'weapon' ? t('Auto-Weapon') : t('Core Module');
 
       const pips = document.createElement('div');
       pips.className = 'os-pips';
@@ -668,10 +672,10 @@ export function createGame(ctx: GameContext): GameInstance {
     const available = !rerollUsed && canReroll(build, activeDraftChoices);
     rerollBtn.disabled = !available;
     rerollBtn.textContent = rerollUsed
-      ? 'Reroll used'
+      ? t('Reroll used')
       : available
-        ? 'Reroll cards (once per run)'
-        : 'No other cards to deal';
+        ? t('Reroll cards (once per run)')
+        : t('No other cards to deal');
     if (available && !isTouch()) {
       const key = document.createElement('kbd');
       key.className = 'arcade-kbd';
@@ -690,7 +694,7 @@ export function createGame(ctx: GameContext): GameInstance {
         ...build,
         hp: Math.min(build.stats.maxHp, build.hp + 25),
       };
-      fx.floatText(playerX, playerY - 26, 'OVERDRIVE +250 · +25 HP', theme.warning, {
+      fx.floatText(playerX, playerY - 26, t('OVERDRIVE +250 · +25 HP'), theme.warning, {
         size: 14,
         life: 1.0,
       });
@@ -737,7 +741,7 @@ export function createGame(ctx: GameContext): GameInstance {
     if (evolution) {
       build = applyEvolution(build, evolution.weapon);
       ctx.audio.playLevelUp();
-      showBanner(`Evolved: ${evolution.name}`, false, 2.8);
+      showBanner(t('Evolved: {name}', { name: t(evolution.name) }), false, 2.8);
     } else {
       build = applyUpgrade(build, chosen.id);
     }
@@ -753,7 +757,7 @@ export function createGame(ctx: GameContext): GameInstance {
     fx.floatText(
       playerX,
       playerY - 26,
-      evolution?.name ?? `${chosen.shortName} Lv.${build.levels[chosen.id]}`,
+      evolution ? t(evolution.name) : `${t(chosen.shortName)} ${t('Lv.{n}', { n: build.levels[chosen.id] })}`,
       theme.shapes[chosen.colorIndex],
       { size: 14, life: 0.9 }
     );
@@ -775,10 +779,10 @@ export function createGame(ctx: GameContext): GameInstance {
   const buildResultStatsDom = (): void => {
     resultStats.replaceChildren();
     const rows: Array<[string, string]> = [
-      ['Score', score.toLocaleString('en-US')],
-      ['Survived', formatTime(elapsed)],
-      ['Level', `Lv.${level}`],
-      ['Defeated', kills.toLocaleString('en-US')],
+      [t('Score'), formatInteger(score)],
+      [t('Survived'), formatTime(elapsed)],
+      [t('Level'), t('Lv.{n}', { n: level })],
+      [t('Defeated'), formatInteger(kills)],
     ];
     for (const [label, value] of rows) {
       const box = document.createElement('div');
@@ -810,23 +814,23 @@ export function createGame(ctx: GameContext): GameInstance {
     const isBest = submitRun();
 
     resultBadge.hidden = !isBest;
-    resultHeading.textContent = '5:00 Sector Cleared!';
+    resultHeading.textContent = t('5:00 Sector Cleared!');
     resultDesc.textContent =
-      'You survived the swarm (+500 Victory Bonus). Push further into Endless Overdrive or start a fresh run.';
+      t('You survived the swarm (+500 Victory Bonus). Push further into Endless Overdrive or start a fresh run.');
     buildResultStatsDom();
 
     resultActions.replaceChildren();
     const endlessBtn = document.createElement('button');
     endlessBtn.type = 'button';
     endlessBtn.className = 'arcade-btn arcade-btn-primary';
-    endlessBtn.textContent = 'Continue Endless';
+    endlessBtn.textContent = t('Continue Endless');
     endlessBtn.addEventListener('click', () => {
       endlessBtn.blur();
       ctx.audio.playClick();
       endlessMode = true;
       victoryPaused = false;
       resultOverlay.hidden = true;
-      showBanner('ENDLESS OVERDRIVE ENGAGED', false, 3.0);
+      showBanner(t('ENDLESS OVERDRIVE ENGAGED'), false, 3.0);
       syncScoreHud(true);
       syncDomHud();
       if (pendingLevelUps > 0) {
@@ -839,7 +843,7 @@ export function createGame(ctx: GameContext): GameInstance {
     const replayBtn = document.createElement('button');
     replayBtn.type = 'button';
     replayBtn.className = 'arcade-btn';
-    replayBtn.textContent = 'Play Again';
+    replayBtn.textContent = t('Play Again');
     replayBtn.addEventListener('click', () => {
       replayBtn.blur();
       ctx.audio.playClick();
@@ -863,17 +867,17 @@ export function createGame(ctx: GameContext): GameInstance {
     const isBest = submitRun();
 
     resultBadge.hidden = !isBest;
-    resultHeading.textContent = 'Core Shattered';
+    resultHeading.textContent = t('Core Shattered');
     resultDesc.textContent = endlessMode
-      ? `Fell in Endless Wave ${currentWave} at ${formatTime(elapsed)}.`
-      : `Survived to Wave ${currentWave} (${formatTime(elapsed)}).`;
+      ? t('Fell in Endless Wave {n} at {time}.', { n: currentWave, time: formatTime(elapsed) })
+      : t('Survived to Wave {n} ({time}).', { n: currentWave, time: formatTime(elapsed) });
     buildResultStatsDom();
 
     resultActions.replaceChildren();
     const replayBtn = document.createElement('button');
     replayBtn.type = 'button';
     replayBtn.className = 'arcade-btn arcade-btn-primary';
-    replayBtn.textContent = 'Play Again';
+    replayBtn.textContent = t('Play Again');
     replayBtn.addEventListener('click', () => {
       replayBtn.blur();
       ctx.audio.playClick();
@@ -951,10 +955,10 @@ export function createGame(ctx: GameContext): GameInstance {
         scoreValue = 500;
         bossName =
           bossSpawnCount === 1
-            ? 'HEXA WARDEN'
+            ? t('HEXA WARDEN')
             : bossSpawnCount === 2
-              ? 'OMEGA SOVEREIGN'
-              : `APEX CORE MK.${bossSpawnCount}`;
+              ? t('OMEGA SOVEREIGN')
+              : t('APEX CORE MK.{n}', { n: bossSpawnCount });
         break;
       }
     }
@@ -1051,7 +1055,7 @@ export function createGame(ctx: GameContext): GameInstance {
       lineWidth: 3,
     });
     fx.shakeScreen(6, 0.25);
-    showBanner(`WARNING: ${boss.bossName} INBOUND`, true, 3.4);
+    showBanner(t('WARNING: {name} INBOUND', { name: boss.bossName! }), true, 3.4);
   };
 
   const spawnXpShard = (x: number, y: number, value: number): void => {
@@ -1199,11 +1203,11 @@ export function createGame(ctx: GameContext): GameInstance {
         ...build,
         hp: Math.min(build.stats.maxHp, build.hp + 20),
       };
-      fx.floatText(enemy.x, enemy.y - 24, `${enemy.bossName} DEFEATED · +500`, theme.warning, {
+      fx.floatText(enemy.x, enemy.y - 24, t('{name} DEFEATED · +500', { name: enemy.bossName! }), theme.warning, {
         size: 15,
         life: 1.2,
       });
-      fx.floatText(playerX, playerY - 24, '+20 HP', theme.success, {
+      fx.floatText(playerX, playerY - 24, t('+20 HP'), theme.success, {
         size: 14,
         life: 0.9,
       });
@@ -1445,7 +1449,7 @@ export function createGame(ctx: GameContext): GameInstance {
       const dist = 360;
       spawnEnemyAt('chaser', playerX + Math.cos(a) * dist, playerY + Math.sin(a) * dist, 1);
     }
-    showBanner('WAVE 1 · SURVIVE 5:00', false, 2.2);
+    showBanner(t('WAVE 1 · SURVIVE 5:00'), false, 2.2);
   };
 
   const resetRun = (): void => {
@@ -1603,8 +1607,8 @@ export function createGame(ctx: GameContext): GameInstance {
     if (nextWave > currentWave) {
       currentWave = nextWave;
       score += 100;
-      const waveLabel = endlessMode ? `ENDLESS WAVE ${currentWave}` : `WAVE ${currentWave}`;
-      showBanner(`${waveLabel} · +100`, false, 2.4);
+      const waveText = endlessMode ? 'ENDLESS WAVE {n} · +100' : 'WAVE {n} · +100';
+      showBanner(t(waveText, { n: currentWave }), false, 2.4);
     }
 
     if (elapsed >= nextBossTime) {
@@ -3061,9 +3065,9 @@ export function createGame(ctx: GameContext): GameInstance {
       // Intersect ray from safe-box center with safe-box edges
       const tx = Math.abs(dx) > 0.001 ? halfBoxX / Math.abs(dx) : Infinity;
       const ty = Math.abs(dy) > 0.001 ? halfBoxY / Math.abs(dy) : Infinity;
-      const t = Math.min(tx, ty);
-      const px = boxCx + dx * t;
-      const py = boxCy + dy * t;
+      const edgeDist = Math.min(tx, ty);
+      const px = boxCx + dx * edgeDist;
+      const py = boxCy + dy * edgeDist;
 
       const col = isBoss || e.aiState === 'telegraph' ? theme.danger : theme.shapes[3];
       const size = isBoss ? 11 : 7.5;
@@ -3102,7 +3106,7 @@ export function createGame(ctx: GameContext): GameInstance {
         const distUnits = Math.round(Math.hypot(e.x - playerX, e.y - playerY) / 10);
         const labelX = px - Math.cos(angle) * 26;
         const labelY = py - Math.sin(angle) * 22;
-        drawLabel(c, `BOSS ${distUnits}m`, labelX, labelY, {
+        drawLabel(c, t('BOSS {n}m', { n: distUnits }), labelX, labelY, {
           color: theme.danger,
           fontSize: 10.5 / zoom,
           fontWeight: 800,
@@ -3185,7 +3189,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
     // 1-line diegetic onboarding whisper (fades after first move)
     if (whisperAlpha > 0.01) {
-      drawLabel(c, isTouch() ? 'Hold and drag to move' : 'WASD / Arrows or Hold Mouse to move', w * 0.5, h * 0.5 + 52, {
+      drawLabel(c, isTouch() ? t('Hold and drag to move') : t('WASD / Arrows or Hold Mouse to move'), w * 0.5, h * 0.5 + 52, {
         color: theme.inkMuted,
         fontSize: 13.5 / zoom,
         fontWeight: 600,

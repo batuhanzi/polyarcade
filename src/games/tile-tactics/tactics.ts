@@ -1,5 +1,6 @@
 import { rollPerks, type PerkId, type PerkLevels } from './perks';
 import { createLayout, type WaveLayout } from './waves';
+import { t } from './tr';
 
 export const GRID_SIZE = 5;
 export const MAX_CORE_HP = 3;
@@ -551,25 +552,25 @@ export function executeAbility(
     warden.acted = true;
     checkImmediateWaveClear(state);
 
-    let badge = 'PUSH';
+    let badge = t('PUSH');
     if (pushRes?.outcome === 'pit-ko') {
-      badge = 'PIT KO!';
+      badge = t('PIT KO!');
     } else if (pushRes?.targetKo && pushRes?.bumpedKo) {
-      badge = 'DOUBLE KO!';
+      badge = t('DOUBLE KO!');
     } else if (pushRes?.targetKo) {
-      badge = pushRes.outcome === 'moved' ? `HIT -${strikeDamage} KO!` : 'CRASH KO!';
+      badge = pushRes.outcome === 'moved' ? t('HIT -{n} KO!', { n: strikeDamage }) : t('CRASH KO!');
     } else if (pushRes?.bumpedKo) {
-      badge = 'BUMP KO!';
+      badge = t('BUMP KO!');
     } else if (pushRes?.outcome === 'wall-crash') {
       badge = isEnemy
-        ? `HIT -${strikeDamage} · CRASH -${pushRes.targetDamage}`
-        : 'CRASH -1';
+        ? t('HIT -{n} · CRASH -{m}', { n: strikeDamage, m: pushRes.targetDamage })
+        : t('CRASH -1');
     } else if (pushRes?.outcome === 'unit-crash') {
       badge = isEnemy
-        ? `HIT -${strikeDamage + pushRes.targetDamage} · BUMP -${pushRes.bumpedDamage}`
-        : 'CRASH -1 BOTH';
+        ? t('HIT -{n} · BUMP -{m}', { n: strikeDamage + pushRes.targetDamage, m: pushRes.bumpedDamage })
+        : t('CRASH -1 BOTH');
     } else if (isEnemy) {
-      badge = `PUSH · HIT -${strikeDamage}`;
+      badge = t('PUSH · HIT -{n}', { n: strikeDamage });
     }
 
     return {
@@ -591,7 +592,7 @@ export function executeAbility(
         actorId: warden.id,
         targetId: target.id,
         shieldedUnitIds: [target.id],
-        summaryBadge: 'SHIELD ALLY',
+        summaryBadge: t('SHIELD ALLY'),
       };
     }
 
@@ -603,13 +604,13 @@ export function executeAbility(
     warden.acted = true;
     checkImmediateWaveClear(state);
 
-    let badge = 'SHOVE + SHIELD';
-    if (pushRes?.outcome === 'pit-ko') badge = 'PIT KO! + SHIELD';
-    else if (pushRes?.outcome === 'wall-crash') badge = pushRes.targetKo ? 'CRASH KO!' : `CRASH -${pushRes.targetDamage} + SHIELD`;
-    else if (pushRes?.targetKo && pushRes.bumpedKo) badge = 'DOUBLE KO!';
-    else if (pushRes?.targetKo) badge = 'CRASH KO!';
-    else if (pushRes?.bumpedKo) badge = 'BUMP KO!';
-    else if (pushRes?.outcome === 'unit-crash') badge = 'CRASH -1 BOTH';
+    let badge = t('SHOVE + SHIELD');
+    if (pushRes?.outcome === 'pit-ko') badge = t('PIT KO! + SHIELD');
+    else if (pushRes?.outcome === 'wall-crash') badge = pushRes.targetKo ? t('CRASH KO!') : t('CRASH -{n} + SHIELD', { n: pushRes.targetDamage });
+    else if (pushRes?.targetKo && pushRes.bumpedKo) badge = t('DOUBLE KO!');
+    else if (pushRes?.targetKo) badge = t('CRASH KO!');
+    else if (pushRes?.bumpedKo) badge = t('BUMP KO!');
+    else if (pushRes?.outcome === 'unit-crash') badge = t('CRASH -1 BOTH');
 
     return {
       kind: 'push',
@@ -641,7 +642,7 @@ export function executeAbility(
       targetId: target.id,
       swapFrom: from,
       swapTo: to,
-      summaryBadge: hit ? (hit.ko ? 'SWAP KO!' : `SWAP · HIT -${hit.dealt}`) : 'SWAP!',
+      summaryBadge: hit ? (hit.ko ? t('SWAP KO!') : t('SWAP · HIT -{n}', { n: hit.dealt })) : t('SWAP!'),
     };
   }
 

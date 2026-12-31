@@ -1,3 +1,5 @@
+import type { Text } from './tr';
+
 export type Owner = 'player' | 'ai';
 
 export type Direction = 'N' | 'E' | 'S' | 'W';
@@ -23,7 +25,7 @@ export type CardTier = 1 | 2 | 3;
 
 export interface DuelCard {
   readonly id: string;
-  readonly name: string;
+  readonly name: Text;
   readonly edges: CardEdges;
   readonly emblem: ShapeEmblem;
   readonly tier: CardTier;
@@ -95,12 +97,12 @@ export type AiDifficulty = 'novice' | 'adept' | 'tactician' | 'strategist' | 'gr
 
 export interface GauntletMatchConfig {
   readonly matchNumber: number; // 1..5
-  readonly title: string;
+  readonly title: Text;
   readonly difficulty: AiDifficulty;
   readonly firstTurn: Owner;
   readonly playerTiers: readonly CardTier[];
   readonly aiTiers: readonly CardTier[];
-  readonly description: string;
+  readonly description: Text;
 }
 
 export interface AiMove {

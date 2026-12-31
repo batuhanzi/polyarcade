@@ -1,4 +1,5 @@
 import { BISHOP, KING, KNIGHT, PAWN, QUEEN, ROOK } from './rules';
+import { t } from './tr';
 
 export const PIECE_NAMES = ['', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'] as const;
 
@@ -32,5 +33,6 @@ export function pieceSvg(piece: number): string {
 }
 
 export function pieceName(piece: number): string {
-  return `${piece > 0 ? 'white' : 'black'} ${PIECE_NAMES[Math.abs(piece)]}`;
+  const name = PIECE_NAMES[Math.abs(piece)];
+  return name ? t(piece > 0 ? 'white {piece}' : 'black {piece}', { piece: t(name) }) : '';
 }

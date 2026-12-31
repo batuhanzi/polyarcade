@@ -23,7 +23,7 @@ import {
 function makeCard(id: string, edges: CardEdges, tier: 1 | 2 | 3 = 1): DuelCard {
   return {
     id,
-    name: id,
+    name: 'Hex Core',
     edges,
     emblem: 'diamond',
     tier,

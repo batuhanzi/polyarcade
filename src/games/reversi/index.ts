@@ -9,10 +9,11 @@ import { ReversiGame, restoreGame, type SavedReversi } from './game';
 import { BLACK, SQUARES, WHITE, countDiscs, squareFrom, squareName, type Color } from './rules';
 import './style.css';
 import type { ThinkRequest } from './worker';
+import { t } from './tr';
 
 type Side = 'black' | 'white' | 'random';
 
-const colorName = (color: number): string => (color === BLACK ? 'black' : 'white');
+const colorName = (color: number): 'black' | 'white' => (color === BLACK ? 'black' : 'white');
 const discHtml = (color: Color): string => `<span class="rv-disc is-${colorName(color)}"></span>`;
 
 /** Kept while the page is open, so the next New Game card starts with it */
@@ -56,7 +57,7 @@ export function createGame(ctx: GameContext): GameInstance {
   // DOM
   // =========================================================================
   const panel = createBoardPanel({
-    boardLabel: 'Reversi board',
+    boardLabel: t('Reversi board'),
     onShowPly: (ply) => {
       if (started && !shellPaused) showPly(ply);
     },
@@ -116,7 +117,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function winsHtml(isPlayer: boolean): string {
     const match = matchNow();
-    return match ? `<span class="bd-wins">Wins ${isPlayer ? match.you : match.computer}</span>` : '';
+    return match ? `<span class="bd-wins">${t('Wins {n}', { n: isPlayer ? match.you : match.computer })}</span>` : '';
   }
 
   // =========================================================================
@@ -153,9 +154,9 @@ export function createGame(ctx: GameContext): GameInstance {
       btn.setAttribute(
         'aria-label',
         squareName(sq) +
-          (board[sq] ? `, ${colorName(board[sq])}` : ', empty') +
-          (isLegal ? ', legal move' : '') +
-          (sq === lastSq ? ', last move' : '')
+          `, ${t(board[sq] ? colorName(board[sq]) : 'empty')}` +
+          (isLegal ? `, ${t('legal move')}` : '') +
+          (sq === lastSq ? `, ${t('last move')}` : '')
       );
     }
   }
@@ -182,23 +183,23 @@ export function createGame(ctx: GameContext): GameInstance {
   }
 
   function renderSide(node: HTMLElement, who: Color): void {
-    const discs = countDiscs(game.boardAt(viewPly))[colorName(who) as 'black' | 'white'];
-    const name = who === color ? 'You' : `Computer · ${LEVELS[level - 1].name}`;
+    const discs = countDiscs(game.boardAt(viewPly))[colorName(who)];
+    const name = who === color ? t('You') : t('Computer · {level}', { level: t(LEVELS[level - 1].name) });
     node.innerHTML = `${discHtml(who)}<span class="bd-side-name">${name}</span>${winsHtml(who === color)}
-      <span class="rv-count" aria-label="${discs} discs">${discs}</span>`;
+      <span class="rv-count" aria-label="${t('{n} discs', { n: discs })}">${discs}</span>`;
   }
 
   function statusText(): string {
-    if (!started) return 'Choose a level to begin';
-    if (!isLive()) return `Looking back: move ${viewPly} of ${game.history.length}`;
+    if (!started) return t('Choose a level to begin');
+    if (!isLive()) return t('Looking back: move {n} of {total}', { n: viewPly, total: game.history.length });
     if (game.outcome !== null) {
-      if (game.outcome === 0) return 'Draw';
-      return game.outcome === color ? 'You win!' : 'The computer wins';
+      if (game.outcome === 0) return t('Draw');
+      return game.outcome === color ? t('You win!') : t('The computer wins');
     }
     const passed = game.history.at(-1)?.sq === 0;
-    if (isTapped && canMove()) return 'Tap again to place your disc';
-    if (game.turn === color) return passed ? 'Computer has to pass. Go again' : 'Your move';
-    return passed ? 'No legal move: you pass' : 'Computer is thinking…';
+    if (isTapped && canMove()) return t('Tap again to place your disc');
+    if (game.turn === color) return passed ? t('Computer has to pass. Go again') : t('Your move');
+    return passed ? t('No legal move: you pass') : t('Computer is thinking…');
   }
 
   function render(flip = false): void {
@@ -208,7 +209,7 @@ export function createGame(ctx: GameContext): GameInstance {
     renderSide(topEl, -color as Color);
     renderSide(bottomEl, color);
     panel.setStatus(statusText(), started && !isLive());
-    newGameBtn.textContent = isBetweenGames() ? 'Next Game' : 'New Game';
+    newGameBtn.textContent = isBetweenGames() ? t('Next Game') : t('New Game');
     panel.setMoves(game.history.map((p) => p.label), viewPly);
   }
 
@@ -296,20 +297,20 @@ export function createGame(ctx: GameContext): GameInstance {
     const { black, white } = countDiscs(game.position.board);
     const [mine, theirs] = color === BLACK ? [black, white] : [white, black];
     const summary = match && matchSummary(match, resultNow());
-    const title = summary?.title ?? (won ? 'You win!' : game.outcome === 0 ? 'Draw' : 'The computer wins');
-    const opponent = `level ${level}, ${LEVELS[level - 1].name}`;
+    const title = summary?.title ?? (won ? t('You win!') : game.outcome === 0 ? t('Draw') : t('The computer wins'));
+    const result = { n: level, name: t(LEVELS[level - 1].name), mine, theirs };
     const text = won
-      ? `You beat ${opponent}, by ${mine} discs to ${theirs}.`
+      ? t('You beat level {n}, {name}, by {mine} discs to {theirs}.', result)
       : game.outcome === 0
-        ? `You and ${opponent}, have ${mine} discs each.`
-        : `${opponent[0].toUpperCase()}${opponent.slice(1)}, won by ${theirs} discs to ${mine}.`;
-    const early = game.position.empties > 0 ? ' Neither side could move any more.' : '';
+        ? t('You and level {n}, {name}, have {mine} discs each.', result)
+        : t('Level {n}, {name}, won by {theirs} discs to {mine}.', result);
+    const early = game.position.empties > 0 ? ` ${t('Neither side could move any more.')}` : '';
     const overlay = openOverlay(root, `<div class="arcade-modal" role="dialog" aria-label="${title}">
-      ${isBest ? '<span class="arcade-badge-best">New highest level</span>' : ''}
+      ${isBest ? `<span class="arcade-badge-best">${t('New highest level')}</span>` : ''}
       <h2>${title}</h2><p>${text}${early}</p>${summary ? `<p>${summary.text}</p>` : ''}
       <div class="arcade-modal-actions">
-        <button type="button" class="arcade-btn" data-act="review">Review Game</button>
-        <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">${isBetweenGames() ? 'Next Game' : 'New Game'}</button>
+        <button type="button" class="arcade-btn" data-act="review">${t('Review Game')}</button>
+        <button type="button" class="arcade-btn arcade-btn-primary" data-act="new">${isBetweenGames() ? t('Next Game') : t('New Game')}</button>
       </div></div>`);
     overlay.classList.toggle('is-result', isDelayed);
     closePrompt = () => overlay.remove();
@@ -348,13 +349,13 @@ export function createGame(ctx: GameContext): GameInstance {
     render();
 
     closeSetup = openSetupCard(root, {
-      label: 'New Reversi game',
-      levels: LEVELS,
+      label: t('New Reversi game'),
+      levels: LEVELS.map((l) => ({ name: t(l.name), description: t(l.description) })),
       level,
       sides: [
-        { id: 'black', label: 'Black', iconHtml: discHtml(BLACK) },
-        { id: 'white', label: 'White', iconHtml: discHtml(WHITE) },
-        { id: 'random', label: 'Random', iconHtml: discHtml(BLACK) + discHtml(WHITE) },
+        { id: 'black', label: t('Black'), iconHtml: discHtml(BLACK) },
+        { id: 'white', label: t('White'), iconHtml: discHtml(WHITE) },
+        { id: 'random', label: t('Random'), iconHtml: discHtml(BLACK) + discHtml(WHITE) },
       ],
       side,
       matchLength: lastMatchLength,
@@ -390,10 +391,10 @@ export function createGame(ctx: GameContext): GameInstance {
     };
     dismissPrompt();
     closePrompt = openConfirm(root, {
-      title: 'Start a new game?',
-      message: `The ${earlier ? 'match' : 'game'} you are playing now will be lost.`,
-      cancelLabel: 'Keep Playing',
-      confirmLabel: 'New Game',
+      title: t('Start a new game?'),
+      message: t(earlier ? 'The match you are playing now will be lost.' : 'The game you are playing now will be lost.'),
+      cancelLabel: t('Keep Playing'),
+      confirmLabel: t('New Game'),
       onCancel: answer(false),
       onConfirm: answer(true),
     });

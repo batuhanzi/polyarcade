@@ -1,3 +1,5 @@
+import { formatMult } from './format';
+import { t, type Text } from './tr';
 import type { Card } from './deck';
 
 export type HandRankId =
@@ -37,11 +39,11 @@ export interface ScoringContext {
 
 export interface ModifierDef {
   readonly id: string;
-  readonly name: string;
+  readonly name: Text;
   readonly rarity: ModifierRarity;
   readonly cost: number;
-  readonly shortTag: string;
-  readonly description: string;
+  readonly shortTag: Text;
+  readonly description: Text;
   readonly accentIndex: 0 | 1 | 2 | 3;
   readonly iconKind:
     | 'triangle'
@@ -88,7 +90,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     accentIndex: 1,
     iconKind: 'triangle',
     perCard: (card) =>
-      card.shape === 'triangle' ? { chips: 15, label: '+15 Chips' } : null,
+      card.shape === 'triangle' ? { chips: 15, label: t('+{n} Chips', { n: 15 }) } : null,
   },
   {
     id: 'circle-halo',
@@ -100,7 +102,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     accentIndex: 0,
     iconKind: 'circle',
     perCard: (card) =>
-      card.shape === 'circle' ? { chips: 15, label: '+15 Chips' } : null,
+      card.shape === 'circle' ? { chips: 15, label: t('+{n} Chips', { n: 15 }) } : null,
   },
   {
     id: 'square-frame',
@@ -112,7 +114,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     accentIndex: 2,
     iconKind: 'square',
     perCard: (card) =>
-      card.shape === 'square' ? { mult: 3, label: '+3 Mult' } : null,
+      card.shape === 'square' ? { mult: 3, label: t('+{n} Mult', { n: 3 }) } : null,
   },
   {
     id: 'diamond-cut',
@@ -124,7 +126,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     accentIndex: 3,
     iconKind: 'diamond',
     perCard: (card) =>
-      card.shape === 'diamond' ? { mult: 3, label: '+3 Mult' } : null,
+      card.shape === 'diamond' ? { mult: 3, label: t('+{n} Mult', { n: 3 }) } : null,
   },
   {
     id: 'even-echo',
@@ -136,7 +138,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     accentIndex: 0,
     iconKind: 'even',
     perCard: (card) =>
-      card.value % 2 === 0 ? { mult: 4, label: '+4 Mult' } : null,
+      card.value % 2 === 0 ? { mult: 4, label: t('+{n} Mult', { n: 4 }) } : null,
   },
   {
     id: 'odd-spark',
@@ -148,7 +150,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     accentIndex: 3,
     iconKind: 'odd',
     perCard: (card) =>
-      card.value % 2 === 1 ? { chips: 12, label: '+12 Chips' } : null,
+      card.value % 2 === 1 ? { chips: 12, label: t('+{n} Chips', { n: 12 }) } : null,
   },
   {
     id: 'apex-crown',
@@ -160,7 +162,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     accentIndex: 3,
     iconKind: 'apex',
     perCard: (card) =>
-      card.value >= 7 ? { chips: 20, mult: 2, label: '+20c +2m' } : null,
+      card.value >= 7 ? { chips: 20, mult: 2, label: t('+{c}c +{m}m', { c: 20, m: 2 }) } : null,
   },
   {
     id: 'underdog-seed',
@@ -172,7 +174,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     accentIndex: 2,
     iconKind: 'seed',
     perCard: (card) =>
-      card.value <= 3 ? { mult: 5, label: '+5 Mult' } : null,
+      card.value <= 3 ? { mult: 5, label: t('+{n} Mult', { n: 5 }) } : null,
   },
   {
     id: 'mono-chroma',
@@ -187,7 +189,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
       if (ctx.playedCards.length < 3) return null;
       const firstColor = ctx.playedCards[0].colorIndex;
       const allSame = ctx.playedCards.every((c) => c.colorIndex === firstColor);
-      return allSame ? { multFactor: 2, label: '×2 Mult' } : null;
+      return allSame ? { multFactor: 2, label: t('×{n} Mult', { n: formatMult(2) }) } : null;
     },
   },
   {
@@ -203,7 +205,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
       if (ctx.playedCards.length < 3) return null;
       const firstShape = ctx.playedCards[0].shape;
       const allSame = ctx.playedCards.every((c) => c.shape === firstShape);
-      return allSame ? { multFactor: 2, label: '×2 Mult' } : null;
+      return allSame ? { multFactor: 2, label: t('×{n} Mult', { n: formatMult(2) }) } : null;
     },
   },
   {
@@ -217,7 +219,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     iconKind: 'rail',
     onHand: (ctx) =>
       ctx.handRank === 'straight' || ctx.handRank === 'straight-flush'
-        ? { chips: 35, mult: 4, label: '+35c +4m' }
+        ? { chips: 35, mult: 4, label: t('+{c}c +{m}m', { c: 35, m: 4 }) }
         : null,
   },
   {
@@ -234,7 +236,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
       ctx.handRank === 'two-pair' ||
       ctx.handRank === 'full-house' ||
       ctx.handRank === 'four-of-a-kind'
-        ? { chips: 25, mult: 3, label: '+25c +3m' }
+        ? { chips: 25, mult: 3, label: t('+{c}c +{m}m', { c: 25, m: 3 }) }
         : null,
   },
   {
@@ -250,7 +252,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
       ctx.handRank === 'color-flush' ||
       ctx.handRank === 'shape-flush' ||
       ctx.handRank === 'straight-flush'
-        ? { multFactor: 1.75, label: '×1.75 Mult' }
+        ? { multFactor: 1.75, label: t('×{n} Mult', { n: formatMult(1.75) }) }
         : null,
   },
   {
@@ -264,7 +266,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     iconKind: 'spectrum',
     onHand: (ctx) => {
       const colors = new Set(ctx.playedCards.map((c) => c.colorIndex));
-      return colors.size === 4 ? { multFactor: 1.5, label: '×1.5 Mult' } : null;
+      return colors.size === 4 ? { multFactor: 1.5, label: t('×{n} Mult', { n: formatMult(1.5) }) } : null;
     },
   },
   {
@@ -301,7 +303,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     accentIndex: 3,
     iconKind: 'spark',
     onHand: (ctx) =>
-      ctx.handsRemaining === 1 ? { multFactor: 1.5, label: '×1.5 Mult' } : null,
+      ctx.handsRemaining === 1 ? { multFactor: 1.5, label: t('×{n} Mult', { n: formatMult(1.5) }) } : null,
   },
   {
     id: 'extra-cycle',
@@ -327,7 +329,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
       ctx.discardsRemaining > 0
         ? {
             chips: ctx.discardsRemaining * 15,
-            label: `+${ctx.discardsRemaining * 15} Chips`,
+            label: t('+{n} Chips', { n: ctx.discardsRemaining * 15 }),
           }
         : null,
   },
@@ -345,7 +347,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
       const stacks = Math.floor(ctx.credits / 4);
       if (stacks <= 0) return null;
       const mult = stacks * 2;
-      return { mult, label: `+${mult} Mult` };
+      return { mult, label: t('+{n} Mult', { n: mult }) };
     },
   },
   {
@@ -359,7 +361,7 @@ export const MODIFIERS: readonly ModifierDef[] = [
     iconKind: 'spread',
     onHand: (ctx) =>
       ctx.playedCards.length === 5
-        ? { chips: 30, mult: 2, label: '+30c +2m' }
+        ? { chips: 30, mult: 2, label: t('+{c}c +{m}m', { c: 30, m: 2 }) }
         : null,
   },
 ] as const;

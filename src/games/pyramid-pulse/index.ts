@@ -1,5 +1,6 @@
 import './style.css';
 import { isSidewaysPhone, isTouch } from '../../core/viewport';
+import { formatInteger } from '../../core/i18n';
 import type { GameContext, GameInstance, ThemePalette } from '../../core/types';
 import {
   PYRAMID_CARD_COUNT,
@@ -21,6 +22,7 @@ import {
   type SuitType,
   type ValidMove,
 } from './pyramid-engine';
+import { t } from './tr';
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -37,7 +39,7 @@ function hexToRgba(hex: string, alpha: number): string {
 }
 
 function formatNum(n: number): string {
-  return Math.round(n).toLocaleString('en-US');
+  return formatInteger(n);
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -174,13 +176,17 @@ export function createGame(ctx: GameContext): GameInstance {
   root.innerHTML = `
     <div class="pp-top">
       <div class="pp-top-group">
-        <span class="pp-deal-badge" data-el="deal">Deal 1</span>
-        <span class="pp-stat">Left <strong data-el="remaining">28</strong>/${PYRAMID_CARD_COUNT}</span>
-        <span class="pp-stat">Playable <strong data-el="pairs">0</strong></span>
-        <span class="pp-streak-badge" data-el="streak" hidden>×2 Streak!</span>
+        <span class="pp-deal-badge" data-el="deal">${t('Deal {n}', { n: 1 })}</span>
+        <span class="pp-stat">${t('Left')} <strong data-el="remaining">28</strong>/${PYRAMID_CARD_COUNT}</span>
+        <span class="pp-stat">${t('Playable')} <strong data-el="pairs">0</strong></span>
+        <span class="pp-streak-badge" data-el="streak" hidden>${t('×{n} Streak!', { n: 2 })}</span>
       </div>
       <div class="pp-onboard-hint" data-el="onboard">
-        Pair exposed cards summing to 10 · ${isTouch() ? 'Tap' : 'Click'} any 10 to auto-clear
+        ${t(
+          isTouch()
+            ? 'Pair exposed cards summing to 10 · Tap any 10 to auto-clear'
+            : 'Pair exposed cards summing to 10 · Click any 10 to auto-clear'
+        )}
       </div>
     </div>
 
@@ -189,56 +195,56 @@ export function createGame(ctx: GameContext): GameInstance {
       <div class="pp-fx-layer" data-el="fx"></div>
       <div class="pp-deadlock-banner" data-el="deadlock" role="status" hidden>
         <span class="pp-deadlock-dot"></span>
-        <span>No moves left — Undo or New Deal</span>
-        <button type="button" class="arcade-btn arcade-btn-sm" data-action="deadlock-undo">Undo</button>
-        <button type="button" class="arcade-btn arcade-btn-sm arcade-btn-primary" data-action="deadlock-new">New Deal</button>
+        <span>${t('No moves left — Undo or New Deal')}</span>
+        <button type="button" class="arcade-btn arcade-btn-sm" data-action="deadlock-undo">${t('Undo')}</button>
+        <button type="button" class="arcade-btn arcade-btn-sm arcade-btn-primary" data-action="deadlock-new">${t('New Deal')}</button>
       </div>
     </div>
 
     <div class="pp-dock">
       <div class="pp-piles">
         <div class="pp-pile-slot">
-          <button type="button" class="pp-stock-btn" data-el="stock" aria-label="Draw from Stock">
+          <button type="button" class="pp-stock-btn" data-el="stock" aria-label="${t('Draw from Stock')}">
             <span class="pp-stock-count" data-el="stock-count">24</span>
-            <span class="pp-stock-caption" data-el="stock-caption">Stock</span>
+            <span class="pp-stock-caption" data-el="stock-caption">${t('Stock')}</span>
           </button>
           <div class="pp-pile-meta">
-            <span class="pp-pile-label">Stock</span>
-            <span class="pp-pile-sub" data-el="recycles">2 recycles</span>
+            <span class="pp-pile-label">${t('Stock')}</span>
+            <span class="pp-pile-sub" data-el="recycles">${t('2 recycles')}</span>
           </div>
         </div>
 
         <div class="pp-pile-slot">
           <div class="pp-waste-wrap" data-el="waste"></div>
           <div class="pp-pile-meta">
-            <span class="pp-pile-label">Waste</span>
-            <span class="pp-pile-sub" data-el="waste-count">Empty</span>
+            <span class="pp-pile-label">${t('Waste')}</span>
+            <span class="pp-pile-sub" data-el="waste-count">${t('Empty')}</span>
           </div>
         </div>
       </div>
 
       <div class="pp-controls">
-        <button type="button" class="arcade-btn arcade-btn-sm" data-action="hint" title="Highlight a valid move (H)">
-          Hint <span class="arcade-kbd">H</span>
+        <button type="button" class="arcade-btn arcade-btn-sm" data-action="hint" title="${t('Highlight a valid move (H)')}">
+          ${t('Hint')} <span class="arcade-kbd">H</span>
         </button>
-        <button type="button" class="arcade-btn arcade-btn-sm" data-action="undo" title="Undo last move (Z)">
-          Undo <span class="arcade-kbd">Z</span>
+        <button type="button" class="arcade-btn arcade-btn-sm" data-action="undo" title="${t('Undo last move (Z)')}">
+          ${t('Undo')} <span class="arcade-kbd">Z</span>
         </button>
-        <button type="button" class="arcade-btn arcade-btn-sm arcade-btn-primary" data-action="new-deal" title="Start a fresh Deal 1">
-          New Deal
+        <button type="button" class="arcade-btn arcade-btn-sm arcade-btn-primary" data-action="new-deal" title="${t('Start a fresh Deal 1')}">
+          ${t('New Deal')}
         </button>
       </div>
     </div>
 
     <div class="arcade-overlay" data-el="clear-modal" hidden>
       <div class="arcade-modal">
-        <div class="arcade-badge-best" data-el="best-badge" hidden>New Personal Best</div>
-        <h2 data-el="clear-title">Deal 1 Cleared!</h2>
-        <p data-el="clear-sub">Every pyramid card cleared cleanly.</p>
+        <div class="arcade-badge-best" data-el="best-badge" hidden>${t('New Personal Best')}</div>
+        <h2 data-el="clear-title">${t('Deal {n} Cleared!', { n: 1 })}</h2>
+        <p data-el="clear-sub">${t('Every pyramid card cleared cleanly.')}</p>
         <div class="pp-breakdown" data-el="clear-breakdown"></div>
         <div class="arcade-modal-actions">
-          <button type="button" class="arcade-btn arcade-btn-primary" data-action="next-deal">Next Deal</button>
-          <button type="button" class="arcade-btn" data-action="new-run">New Run</button>
+          <button type="button" class="arcade-btn arcade-btn-primary" data-action="next-deal">${t('Next Deal')}</button>
+          <button type="button" class="arcade-btn" data-action="new-run">${t('New Run')}</button>
         </div>
       </div>
     </div>
@@ -323,7 +329,7 @@ export function createGame(ctx: GameContext): GameInstance {
 
   function notifyHudScore(): void {
     const sub =
-      state.streak > 1 ? `Deal ${state.deal} · ×${state.streak}` : `Deal ${state.deal}`;
+      state.streak > 1 ? `${t('Deal {n}', { n: state.deal })} · ×${state.streak}` : t('Deal {n}', { n: state.deal });
     ctx.onScoreUpdate(state.score, sub);
   }
 
@@ -374,15 +380,19 @@ export function createGame(ctx: GameContext): GameInstance {
       btn.setAttribute('aria-disabled', 'true');
     }
 
-    const labelZone = ref.zone === 'waste' ? 'Waste' : `Row ${ref.row + 1} Col ${ref.col + 1}`;
+    const labelZone = ref.zone === 'waste' ? t('Waste') : t('Row {row} Col {col}', { row: ref.row + 1, col: ref.col + 1 });
     btn.setAttribute(
       'aria-label',
-      `${card.value} of ${card.suit}, ${labelZone}, ${exposed ? 'exposed' : 'covered'}`,
+      t(exposed ? '{value} of {suit}, {place}, exposed' : '{value} of {suit}, {place}, covered', {
+        value: card.value,
+        suit: t(card.suit),
+        place: labelZone,
+      }),
     );
 
     const footHtml =
       card.value === 10
-        ? `<span class="pp-card-solo-tag">SOLO</span>`
+        ? `<span class="pp-card-solo-tag">${t('SOLO')}</span>`
         : `<span class="pp-card-val-sm">${card.value}</span>`;
 
     btn.innerHTML = `
@@ -410,13 +420,13 @@ export function createGame(ctx: GameContext): GameInstance {
     const remaining = countPyramidRemaining(state.pyramid);
     const validMoves = findValidMoves(state);
 
-    dealEl.textContent = `Deal ${state.deal}`;
+    dealEl.textContent = t('Deal {n}', { n: state.deal });
     remainingEl.textContent = String(remaining);
     pairsEl.textContent = String(validMoves.length);
 
     if (state.streak >= 2) {
       streakEl.hidden = false;
-      streakEl.textContent = `×${state.streak} Streak!`;
+      streakEl.textContent = t('×{n} Streak!', { n: state.streak });
     } else {
       streakEl.hidden = true;
     }
@@ -450,17 +460,17 @@ export function createGame(ctx: GameContext): GameInstance {
 
     if (state.stock.length > 0) {
       stockCountEl.textContent = String(state.stock.length);
-      stockCaptionEl.textContent = 'Draw';
+      stockCaptionEl.textContent = t('Draw');
     } else if (canRecycle) {
       stockCountEl.textContent = '↻';
-      stockCaptionEl.textContent = 'Recycle';
+      stockCaptionEl.textContent = t('Recycle');
     } else {
       stockCountEl.textContent = '0';
-      stockCaptionEl.textContent = 'Empty';
+      stockCaptionEl.textContent = t('Empty');
     }
 
     recyclesEl.textContent =
-      state.recyclesLeft === 1 ? '1 recycle' : `${state.recyclesLeft} recycles`;
+      state.recyclesLeft === 1 ? t('1 recycle') : t('{n} recycles', { n: state.recyclesLeft });
 
     // Render Waste
     wasteWrapEl.innerHTML = '';
@@ -469,13 +479,13 @@ export function createGame(ctx: GameContext): GameInstance {
       const wasteBtn = createCardButton(topCard, { zone: 'waste' }, state.status === 'playing');
       wasteWrapEl.appendChild(wasteBtn);
       wasteCountEl.textContent =
-        state.waste.length === 1 ? '1 card' : `${state.waste.length} cards`;
+        state.waste.length === 1 ? t('1 card') : t('{n} cards', { n: state.waste.length });
     } else {
       const emptyEl = document.createElement('div');
       emptyEl.className = 'pp-waste-empty';
-      emptyEl.textContent = 'Waste';
+      emptyEl.textContent = t('Waste');
       wasteWrapEl.appendChild(emptyEl);
-      wasteCountEl.textContent = 'Empty';
+      wasteCountEl.textContent = t('Empty');
     }
 
     // Controls state
@@ -493,14 +503,17 @@ export function createGame(ctx: GameContext): GameInstance {
       const b = state.lastClearBreakdown;
       clearModalEl.hidden = false;
       bestBadgeEl.hidden = !isNewBestOnClear;
-      clearTitleEl.textContent = `Deal ${state.deal} Cleared!`;
-      clearSubEl.textContent = `Max streak ×${Math.max(1, state.maxStreak)} · Score ${formatNum(state.score)}`;
+      clearTitleEl.textContent = t('Deal {n} Cleared!', { n: state.deal });
+      clearSubEl.textContent = t('Max streak ×{n} · Score {score}', {
+        n: Math.max(1, state.maxStreak),
+        score: formatNum(state.score),
+      });
       clearBreakdownEl.innerHTML = `
-        <div class="pp-breakdown-row"><span>Pyramid Clear</span><strong>+${formatNum(b.pyramidBonus)}</strong></div>
-        <div class="pp-breakdown-row"><span>Stock Remaining (${state.stock.length})</span><strong>+${formatNum(b.stockBonus)}</strong></div>
-        <div class="pp-breakdown-row"><span>Recycles Saved (${state.recyclesLeft})</span><strong>+${formatNum(b.recycleBonus)}</strong></div>
-        <div class="pp-breakdown-row"><span>Deal ${state.deal} Bonus</span><strong>+${formatNum(b.dealBonus)}</strong></div>
-        <div class="pp-breakdown-row is-total"><span>Total Clear Bonus</span><strong>+${formatNum(b.totalBonus)}</strong></div>
+        <div class="pp-breakdown-row"><span>${t('Pyramid Clear')}</span><strong>+${formatNum(b.pyramidBonus)}</strong></div>
+        <div class="pp-breakdown-row"><span>${t('Stock Remaining ({n})', { n: state.stock.length })}</span><strong>+${formatNum(b.stockBonus)}</strong></div>
+        <div class="pp-breakdown-row"><span>${t('Recycles Saved ({n})', { n: state.recyclesLeft })}</span><strong>+${formatNum(b.recycleBonus)}</strong></div>
+        <div class="pp-breakdown-row"><span>${t('Deal {n} Bonus', { n: state.deal })}</span><strong>+${formatNum(b.dealBonus)}</strong></div>
+        <div class="pp-breakdown-row is-total"><span>${t('Total Clear Bonus')}</span><strong>+${formatNum(b.totalBonus)}</strong></div>
       `;
     } else {
       clearModalEl.hidden = true;

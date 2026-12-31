@@ -34,8 +34,8 @@ import {
 function makeTestChamber(overrides: Partial<ChamberDef> = {}): ChamberDef {
   return {
     id: 99,
-    name: 'Test Chamber',
-    subtitle: 'Unit test room',
+    name: 'First Inversion',
+    subtitle: 'Flip gravity to clear the monoliths',
     spawn: { x: 100, y: PLAY_BOTTOM - PLAYER_H, gDir: 1 },
     exit: { x: 860, y: PLAY_BOTTOM - 34, r: 24 },
     platforms: [

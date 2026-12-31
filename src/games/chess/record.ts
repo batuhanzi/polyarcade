@@ -1,4 +1,5 @@
 import { MAX_LEVEL } from './game';
+import { t } from './tr';
 
 /** Finished games against one level: won, drawn, lost */
 export type LevelRecord = [won: number, drawn: number, lost: number];
@@ -18,6 +19,6 @@ export function restoreRecord(raw: unknown): LevelRecord[] {
 
 /** Such as "3 won · 1 lost"; undefined if the level was never played to the end. */
 export function recordNote(record: LevelRecord): string | undefined {
-  const parts = ['won', 'drawn', 'lost'].map((word, i) => (record[i] ? `${record[i]} ${word}` : ''));
+  const parts = (['{n} won', '{n} drawn', '{n} lost'] as const).map((text, i) => (record[i] ? t(text, { n: record[i] }) : ''));
   return parts.filter(Boolean).join(' · ') || undefined;
 }
