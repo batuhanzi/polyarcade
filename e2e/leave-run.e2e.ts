@@ -108,8 +108,9 @@ test('the locked games page cannot be scrolled and keeps its place', async ({ pa
   expect(await canScroll()).toBe(false);
   await unlock(page);
   await page.locator('.game-card').first().hover();
+  const start = await page.evaluate(() => scrollY);
   await page.mouse.wheel(0, 600);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(start + 600);
   const at = await page.evaluate(() => scrollY);
 
   await page.keyboard.press('Alt+c');

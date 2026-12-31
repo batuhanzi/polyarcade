@@ -73,6 +73,53 @@ export const t = createText({
     'Dışarıya bağlantı yok · Tamamen tarayıcında çalışır',
   'Scores & saves stored privately on this device': 'Puanlar ve kayıtlar yalnızca bu cihazda saklanır',
 
+  // Banner, rows and news
+  Highlights: 'Öne çıkanlar',
+  '{n} of {total}': '{n} / {total}',
+  'Previous slide': 'Önceki',
+  'Next slide': 'Sonraki',
+  'Play now: {game}': 'Hemen oyna: {game}',
+  'Open {game}': 'Aç: {game}',
+  New: 'Yeni',
+  Updated: 'Güncellendi',
+  'Pick of the day': 'Günün oyunu',
+  'New and Updated': 'Yeni ve Güncellenen',
+  'New and updated games': 'Yeni ve güncellenen oyunlar',
+  'Favourite games': 'Favori oyunlar',
+  'All Games': 'Tüm Oyunlar',
+  'Scroll back': 'Geri kaydır',
+  'Scroll on': 'İleri kaydır',
+  "What's New": 'Yenilikler',
+  'A real homepage: a banner, new and updated games, and this list.':
+    'Gerçek bir ana sayfa: büyük tanıtım alanı, yeni ve güncellenen oyunlar ve bu liste.',
+  '60 levels of parking with a van, a trailer, traffic and ice.':
+    'Minibüs, römork, trafik ve buzla 60 seviye park etme.',
+  'The whole arcade in Turkish. Switch with TR / EN at the top.':
+    'Bütün oyunlar Türkçe. Dili üstteki TR / EN ile değiştir.',
+  'Weapons now evolve, and you can swap your upgrade cards once per run.':
+    'Silahlar artık evrim geçiriyor, kartları da oyun başına bir kez değiştirebilirsin.',
+  'Boss rounds with their own rules, and a viewer for your deck.':
+    'Kendi kuralları olan patron turları ve desteni gösteren bir ekran.',
+  'Small contracts that ask for a different network.': 'Farklı bir ağ kurmanı isteyen küçük sözleşmeler.',
+  'A permanent shop, paid with Seals from every reset.':
+    'Her sıfırlamada kazandığın Mühürlerle alışveriş yaptığın kalıcı bir dükkân.',
+  'Every sector from the second on has its own twist.': 'İkinciden başlayarak her sektörün kendi sürprizi var.',
+  'Practise any hole, with a best score for each.': 'İstediğin delikte antrenman yap, her birinin rekoru ayrı.',
+  'Practise any chamber you have reached, with a best time for each.':
+    'Ulaştığın her odada antrenman yap, her birinin en iyi süresi ayrı.',
+  'Take back moves, resign, and see your record for each level.':
+    'Hamleni geri al, terk et ve her seviyedeki karneni gör.',
+  'Best of three, and a preview of the discs a move turns.':
+    'Üç oyunluk maçlar ve hamlenin çevireceği taşların önizlemesi.',
+  'Best of three matches.': 'Üç oyunluk maçlar.',
+  'Practise the flags you missed.': 'Bilemediğin bayraklarla antrenman yap.',
+  'Name the flags of 195 countries, or find the flag for a name.':
+    '195 ülkenin bayrağını bil ya da adı verilen ülkenin bayrağını bul.',
+  'Four in a row against 5 computer levels.': 'Bilgisayarın 5 seviyesine karşı dört taşı sırala.',
+  'Trap and flip discs against 5 computer levels.': 'Bilgisayarın 5 seviyesine karşı taşları sıkıştır ve çevir.',
+  'Chess against 5 computer levels, with a move list and review.':
+    'Bilgisayarın 5 seviyesine karşı satranç, hamle listesi ve inceleme ile.',
+
   // Game header
   'Back to Arcade catalog': 'Oyun listesine dön',
   'Back to Arcade': 'Oyunlara Dön',

@@ -1,11 +1,13 @@
 import { audio } from '../core/audio';
 import { foldText, getLang, setLang, type Lang } from '../core/i18n';
-import { CANONICAL_GENRES, formatBestWithUnit, GAMES, localizeGame } from '../core/registry';
+import { gameLabel } from '../core/news';
+import { CANONICAL_GENRES, GAMES, localizeGame } from '../core/registry';
 import { storage } from '../core/storage';
 import { t } from '../core/texts';
 import { themeManager } from '../core/theme';
 import type { GameGenre, GameMeta } from '../core/types';
 import { bestText } from './best';
+import { buildHome, newsChip, openNews } from './home';
 
 export interface PortalOptions {
   onPlay: (gameId: string) => void;
@@ -20,7 +22,6 @@ type ViewMode = 'grid' | 'genre';
 type Filter = 'All' | 'Favourites' | GameGenre;
 
 const FILTERS: readonly Filter[] = ['All', 'Favourites', ...CANONICAL_GENRES];
-const CONTINUE_COUNT = 4;
 
 /** Where the player was on this page, to return there after a game. Forgotten on reload. */
 const place = {
@@ -256,7 +257,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   const toolbar = document.createElement('div');
   toolbar.className = 'portal-toolbar';
 
-  // Row 1: Stats Pill + Search Input + Surprise Me
+  // Row 1: Search Input + Surprise Me
   const row1 = document.createElement('div');
   row1.className = 'portal-toolbar-row';
 
@@ -306,7 +307,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     opts.onPlay(pickSurpriseGameId());
   });
 
-  row1.append(statsPill, searchWrap, surpriseBtn);
+  row1.append(searchWrap, surpriseBtn);
 
   // Row 2: Genre Pills + Grid | By Genre Segmented Toggle
   const row2 = document.createElement('div');
@@ -334,7 +335,17 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
   viewToggle.append(gridViewBtn, genreViewBtn);
   row2.append(filterBar, viewToggle);
-  toolbar.append(row1, row2);
+  toolbar.append(row1);
+
+  const catalogHead = document.createElement('div');
+  catalogHead.className = 'portal-toolbar catalog-head';
+  const catalogTitle = document.createElement('h2');
+  catalogTitle.className = 'home-row-title';
+  catalogTitle.textContent = t('All Games');
+  const titleLine = document.createElement('div');
+  titleLine.className = 'catalog-title-line';
+  titleLine.append(catalogTitle, statsPill);
+  catalogHead.append(titleLine, row2);
 
   // Catalog Host (holds either 3-col Grid, By Genre Shelves, or Empty Search Card)
   const catalogHost = document.createElement('div');
@@ -343,54 +354,17 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   const isViewToggleDisabled = (): boolean =>
     activeFilter !== 'All' || searchQuery.trim().length > 0;
 
-  // Last played games, above the full catalogue only
-  const continueRow = document.createElement('section');
-  continueRow.className = 'continue-row';
-  continueRow.setAttribute('aria-label', t('Continue playing'));
-  const recentGames = storage
-    .getRecentGameIds()
-    .map((id) => GAMES.find((g) => g.id === id))
-    .filter((g) => g !== undefined)
-    .slice(0, CONTINUE_COUNT)
-    .map(localizeGame);
-  if (recentGames.length > 0) {
-    const heading = document.createElement('h2');
-    heading.className = 'continue-title';
-    heading.textContent = t('Continue');
-    const list = document.createElement('div');
-    list.className = 'continue-list';
-    for (const meta of recentGames) {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'continue-card';
-      item.style.setProperty('--card-accent', meta.accentColor);
-      item.setAttribute('aria-label', t('Continue {game}', { game: meta.title }));
-
-      const thumb = document.createElement('span');
-      thumb.className = 'continue-thumb';
-      thumb.innerHTML = meta.thumbnailSvg;
-      const text = document.createElement('span');
-      text.className = 'continue-text';
-      const name = document.createElement('strong');
-      name.textContent = meta.title;
-      const best = document.createElement('span');
-      const bestScore = storage.getBest(meta.id);
-      best.textContent =
-        bestScore === null
-          ? t(meta.genre)
-          : t('Best {score}', { score: formatBestWithUnit(meta, bestScore) });
-      text.append(name, best);
-
-      item.append(thumb, text);
-      item.addEventListener('click', () => {
-        item.blur();
-        audio.playClick();
-        opts.onPlay(meta.id);
+  // Banner and rows above the full list; hidden while searching
+  let closeNews: (() => void) | null = null;
+  const home = buildHome({
+    onPlay: opts.onPlay,
+    isLocked: () => opts.isLocked?.() ?? false,
+    onNews: () => {
+      closeNews ??= openNews(root, opts.onPlay, () => {
+        closeNews = null;
       });
-      list.append(item);
-    }
-    continueRow.append(heading, list);
-  }
+    },
+  });
 
   const syncSearchUI = (): void => {
     const hasQuery = searchQuery.length > 0;
@@ -443,10 +417,16 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     const title = document.createElement('h2');
     title.className = 'game-card-title';
     title.textContent = meta.title;
+    const titleRow = document.createElement('div');
+    titleRow.className = 'game-card-top';
+    titleRow.append(title);
+    const news = gameLabel(meta.id);
+    if (news) titleRow.append(newsChip(news.label));
 
     const tagline = document.createElement('p');
     tagline.className = 'game-card-tagline';
-    tagline.textContent = meta.tagline;
+    // Someone who knows the game reads what changed instead
+    tagline.textContent = news?.label === 'update' ? t(news.item.text) : meta.tagline;
 
     const footer = document.createElement('div');
     footer.className = 'game-card-footer';
@@ -493,6 +473,10 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
       favourites = new Set(storage.getFavourites());
       audio.playClick();
       syncStar();
+      // The favourites row above can appear or go: keep the list where it is
+      const topBefore = listTop();
+      home.syncFavourites();
+      window.scrollBy(0, listTop() - topBefore);
       if (activeFilter === 'Favourites') {
         if (favourites.size === 0) activeFilter = 'All';
         syncViewToggle();
@@ -502,7 +486,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     });
 
     footer.append(bestWrap, starBtn, playBtn);
-    body.append(title, tagline, footer);
+    body.append(titleRow, tagline, footer);
     card.append(thumb, body);
 
     card.addEventListener('click', () => {
@@ -567,7 +551,8 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     catalogHost.replaceChildren();
     const trimmed = searchQuery.trim();
     const baseList = gamesIn(activeFilter);
-    continueRow.hidden = recentGames.length === 0 || activeFilter !== 'All' || trimmed !== '';
+    home.el.hidden = trimmed !== '';
+    catalogTitle.hidden = trimmed !== '';
     const list = trimmed ? baseList.filter((g) => matchesSearch(g, trimmed)) : baseList;
 
     if (list.length === 0) {
@@ -712,6 +697,13 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
   const onWindowKeyDown = (e: KeyboardEvent): void => {
     if (opts.isLocked?.()) return;
+    if (closeNews) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeNews();
+      }
+      return;
+    }
     if (
       e.key === '/' &&
       !e.ctrlKey &&
@@ -726,7 +718,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   };
   window.addEventListener('keydown', onWindowKeyDown);
 
-  main.append(toolbar, continueRow, catalogHost);
+  main.append(toolbar, home.el, catalogHead, catalogHost);
 
   const footer = document.createElement('footer');
   footer.className = 'portal-footer';
@@ -756,6 +748,8 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     const offset = window.scrollY - listTop();
     place.listOffset = offset > -header.offsetHeight ? offset : null;
     window.removeEventListener('keydown', onWindowKeyDown);
+    closeNews?.();
+    home.destroy();
     unsubTheme();
     unsubAudio();
   };
