@@ -1196,8 +1196,18 @@ button {
 /* Phones: one row per game, and a top bar that leaves room for them */
 @media (max-width: 639px), (max-height: 480px) {
   .portal-header-inner {
-    padding: 8px 16px;
+    padding: 8px 12px 8px 16px;
+    gap: 8px;
     flex-wrap: nowrap;
+  }
+
+  .portal-controls {
+    gap: 6px;
+  }
+
+  .portal-brand {
+    gap: 8px;
+    min-width: 0;
   }
 
   .portal-subtitle,
@@ -1213,6 +1223,28 @@ button {
     height: 40px;
     padding: 0;
     justify-content: center;
+  }
+
+  .portal-lang {
+    order: 0;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: none;
+  }
+
+  .portal-lang .portal-view-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-alt);
+    color: var(--ink);
+  }
+
+  .portal-lang .is-active {
+    display: none;
   }
 
   .portal-main {
@@ -1723,6 +1755,11 @@ button {
 .arcade-controls-action {
   color: var(--ink-muted);
   text-align: right;
+}
+
+/* Without a key in front, as on touch */
+.arcade-controls-action:only-child {
+  text-align: left;
 }
 
 .stage-viewport {

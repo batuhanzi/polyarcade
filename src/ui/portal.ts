@@ -1,12 +1,16 @@
 import { audio } from '../core/audio';
-import { CANONICAL_GENRES, formatBestWithUnit, GAMES } from '../core/registry';
+import { foldText, getLang, setLang, type Lang } from '../core/i18n';
+import { CANONICAL_GENRES, formatBestWithUnit, GAMES, localizeGame } from '../core/registry';
 import { storage } from '../core/storage';
+import { t } from '../core/texts';
 import { themeManager } from '../core/theme';
 import type { GameGenre, GameMeta } from '../core/types';
 import { bestText } from './best';
 
 export interface PortalOptions {
   onPlay: (gameId: string) => void;
+  /** The language has changed: build the page again */
+  onLanguage: () => void;
   onLock?: () => void;
   isLocked?: () => boolean;
 }
@@ -120,14 +124,12 @@ function pickSurpriseGameId(): string {
   return weighted[index] ?? GAMES[0].id;
 }
 
+/** Finds a game by its texts in either language, with or without Turkish letters */
 function matchesSearch(meta: GameMeta, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    meta.title.toLowerCase().includes(q) ||
-    meta.tagline.toLowerCase().includes(q) ||
-    meta.genre.toLowerCase().includes(q) ||
-    meta.id.toLowerCase().includes(q)
+  const q = foldText(query.trim());
+  const shown = localizeGame(meta);
+  return [meta.title, meta.tagline, meta.genre, meta.id, shown.title, shown.tagline, t(meta.genre)].some((text) =>
+    foldText(text).includes(q)
   );
 }
 
@@ -155,7 +157,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
   const brand = document.createElement('div');
   brand.className = 'portal-brand';
-  brand.innerHTML = `${LOGO_SVG}<div><h1 class="portal-title">PolyArcade</h1><p class="portal-subtitle">Minimalist 2D Geometric Studio · ${GAMES.length} Self-Contained Games</p></div>`;
+  brand.innerHTML = `${LOGO_SVG}<div><h1 class="portal-title">PolyArcade</h1><p class="portal-subtitle">${t('Minimalist 2D Geometric Studio · {n} Self-Contained Games', { n: GAMES.length })}</p></div>`;
 
   const controls = document.createElement('div');
   controls.className = 'portal-controls';
@@ -170,16 +172,16 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
   const syncControlLabels = (): void => {
     const muted = audio.isMuted();
-    muteBtn.innerHTML = `${muted ? SOUND_OFF_SVG : SOUND_ON_SVG}<span>${muted ? 'Sound: Off' : 'Sound: On'}</span>`;
+    muteBtn.innerHTML = `${muted ? SOUND_OFF_SVG : SOUND_ON_SVG}<span>${t(muted ? 'Sound: Off' : 'Sound: On')}</span>`;
     muteBtn.setAttribute('aria-pressed', String(!muted));
-    muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
-    muteBtn.title = muted ? 'Enable Web Audio synth' : 'Mute sound';
+    muteBtn.setAttribute('aria-label', t(muted ? 'Unmute sound' : 'Mute sound'));
+    muteBtn.title = t(muted ? 'Unmute sound' : 'Mute sound');
 
     const mode = themeManager.getMode();
-    themeBtn.innerHTML = `${mode === 'dark' ? MOON_SVG : SUN_SVG}<span>${mode === 'dark' ? 'Dark Slate' : 'Daylight'}</span>`;
-    themeBtn.setAttribute('aria-label', 'Toggle color theme');
+    themeBtn.innerHTML = `${mode === 'dark' ? MOON_SVG : SUN_SVG}<span>${t(mode === 'dark' ? 'Dark Slate' : 'Daylight')}</span>`;
+    themeBtn.setAttribute('aria-label', t('Toggle color theme'));
     themeBtn.title =
-      mode === 'dark' ? 'Switch to Daylight Office theme' : 'Switch to Dark Slate theme';
+      t(mode === 'dark' ? 'Switch to Daylight Office theme' : 'Switch to Dark Slate theme');
   };
 
   muteBtn.addEventListener('click', () => {
@@ -198,21 +200,50 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     syncControlLabels();
   });
 
+  // Phones show only the language to switch to
+  const langToggle = document.createElement('div');
+  langToggle.className = 'portal-view-toggle portal-lang';
+  langToggle.setAttribute('role', 'group');
+  langToggle.setAttribute('aria-label', t('Language'));
+  const languages: readonly [Lang, string][] = [
+    ['tr', 'Türkçe'],
+    ['en', 'English'],
+  ];
+  for (const [lang, name] of languages) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'portal-view-btn';
+    btn.textContent = lang.toUpperCase();
+    btn.lang = lang;
+    btn.title = name;
+    btn.setAttribute('aria-label', name);
+    btn.setAttribute('aria-pressed', String(lang === getLang()));
+    btn.classList.toggle('is-active', lang === getLang());
+    btn.addEventListener('click', () => {
+      btn.blur();
+      if (lang === getLang()) return;
+      setLang(lang);
+      audio.playClick();
+      opts.onLanguage();
+    });
+    langToggle.append(btn);
+  }
+
   syncControlLabels();
   if (opts.onLock) {
     const lockBtn = document.createElement('button');
     lockBtn.type = 'button';
     lockBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
     lockBtn.innerHTML = CALC_SVG;
-    lockBtn.setAttribute('aria-label', 'Switch to Calculator');
-    lockBtn.title = 'Calculator (Alt+C)';
+    lockBtn.setAttribute('aria-label', t('Switch to Calculator'));
+    lockBtn.title = t('Calculator (Alt+C)');
     lockBtn.addEventListener('click', () => {
       lockBtn.blur();
       opts.onLock?.();
     });
-    controls.append(muteBtn, themeBtn, lockBtn);
+    controls.append(langToggle, muteBtn, themeBtn, lockBtn);
   } else {
-    controls.append(muteBtn, themeBtn);
+    controls.append(langToggle, muteBtn, themeBtn);
   }
   headerInner.append(brand, controls);
   header.append(headerInner);
@@ -232,8 +263,8 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   const stats = storage.getStatsSummary(GAMES.map((g) => g.id));
   const statsPill = document.createElement('div');
   statsPill.className = 'portal-stats-pill';
-  const bestWord = stats.bestCount === 1 ? 'Best' : 'Bests';
-  statsPill.innerHTML = `<span class="portal-stats-dot" aria-hidden="true"></span><span><strong>${stats.playedCount} / ${stats.totalGames}</strong> Played · <strong>${stats.bestCount}</strong> ${bestWord}</span>`;
+  const bestWord = t(stats.bestCount === 1 ? 'Best' : 'Bests');
+  statsPill.innerHTML = `<span class="portal-stats-dot" aria-hidden="true"></span><span><strong>${stats.playedCount} / ${stats.totalGames}</strong> ${t('Played')} · <strong>${stats.bestCount}</strong> ${bestWord}</span>`;
 
   const searchWrap = document.createElement('div');
   searchWrap.className = 'portal-search-wrap';
@@ -242,8 +273,8 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   const searchInput = document.createElement('input');
   searchInput.type = 'search';
   searchInput.className = 'portal-search-input';
-  searchInput.placeholder = `Search ${GAMES.length} games…`;
-  searchInput.setAttribute('aria-label', `Search ${GAMES.length} games`);
+  searchInput.placeholder = t('Search {n} games…', { n: GAMES.length });
+  searchInput.setAttribute('aria-label', t('Search {n} games', { n: GAMES.length }));
   searchInput.autocomplete = 'off';
   searchInput.spellcheck = false;
   searchInput.value = searchQuery;
@@ -257,8 +288,8 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   searchClearBtn.type = 'button';
   searchClearBtn.className = 'portal-search-clear';
   searchClearBtn.textContent = '×';
-  searchClearBtn.setAttribute('aria-label', 'Clear search');
-  searchClearBtn.title = 'Clear search (Esc)';
+  searchClearBtn.setAttribute('aria-label', t('Clear search'));
+  searchClearBtn.title = t('Clear search (Esc)');
   searchClearBtn.hidden = true;
 
   searchWrap.append(searchInput, searchKbd, searchClearBtn);
@@ -266,9 +297,9 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   const surpriseBtn = document.createElement('button');
   surpriseBtn.type = 'button';
   surpriseBtn.className = 'arcade-btn arcade-btn-sm portal-surprise-btn';
-  surpriseBtn.innerHTML = `${SURPRISE_SVG}<span>Surprise Me</span>`;
-  surpriseBtn.setAttribute('aria-label', 'Surprise Me');
-  surpriseBtn.title = 'Launch a random game (prioritizing unplayed titles)';
+  surpriseBtn.innerHTML = `${SURPRISE_SVG}<span>${t('Surprise Me')}</span>`;
+  surpriseBtn.setAttribute('aria-label', t('Surprise Me'));
+  surpriseBtn.title = t('Launch a random game (prioritizing unplayed titles)');
   surpriseBtn.addEventListener('click', () => {
     surpriseBtn.blur();
     audio.playClick();
@@ -284,22 +315,22 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   const filterBar = document.createElement('div');
   filterBar.className = 'filter-bar';
   filterBar.setAttribute('role', 'tablist');
-  filterBar.setAttribute('aria-label', 'Filter games by genre');
+  filterBar.setAttribute('aria-label', t('Filter games by genre'));
 
   const viewToggle = document.createElement('div');
   viewToggle.className = 'portal-view-toggle';
   viewToggle.setAttribute('role', 'group');
-  viewToggle.setAttribute('aria-label', 'Catalog layout mode');
+  viewToggle.setAttribute('aria-label', t('Catalog layout mode'));
 
   const gridViewBtn = document.createElement('button');
   gridViewBtn.type = 'button';
   gridViewBtn.className = 'portal-view-btn';
-  gridViewBtn.textContent = 'Grid';
+  gridViewBtn.textContent = t('Grid');
 
   const genreViewBtn = document.createElement('button');
   genreViewBtn.type = 'button';
   genreViewBtn.className = 'portal-view-btn';
-  genreViewBtn.textContent = 'By Genre';
+  genreViewBtn.textContent = t('By Genre');
 
   viewToggle.append(gridViewBtn, genreViewBtn);
   row2.append(filterBar, viewToggle);
@@ -307,7 +338,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
   // Catalog Host (holds either 3-col Grid, By Genre Shelves, or Empty Search Card)
   const catalogHost = document.createElement('div');
-  catalogHost.setAttribute('aria-label', 'Game catalog');
+  catalogHost.setAttribute('aria-label', t('Game catalog'));
 
   const isViewToggleDisabled = (): boolean =>
     activeFilter !== 'All' || searchQuery.trim().length > 0;
@@ -315,16 +346,17 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   // Last played games, above the full catalogue only
   const continueRow = document.createElement('section');
   continueRow.className = 'continue-row';
-  continueRow.setAttribute('aria-label', 'Continue playing');
+  continueRow.setAttribute('aria-label', t('Continue playing'));
   const recentGames = storage
     .getRecentGameIds()
     .map((id) => GAMES.find((g) => g.id === id))
     .filter((g) => g !== undefined)
-    .slice(0, CONTINUE_COUNT);
+    .slice(0, CONTINUE_COUNT)
+    .map(localizeGame);
   if (recentGames.length > 0) {
     const heading = document.createElement('h2');
     heading.className = 'continue-title';
-    heading.textContent = 'Continue';
+    heading.textContent = t('Continue');
     const list = document.createElement('div');
     list.className = 'continue-list';
     for (const meta of recentGames) {
@@ -332,7 +364,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
       item.type = 'button';
       item.className = 'continue-card';
       item.style.setProperty('--card-accent', meta.accentColor);
-      item.setAttribute('aria-label', `Continue ${meta.title}`);
+      item.setAttribute('aria-label', t('Continue {game}', { game: meta.title }));
 
       const thumb = document.createElement('span');
       thumb.className = 'continue-thumb';
@@ -344,7 +376,9 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
       const best = document.createElement('span');
       const bestScore = storage.getBest(meta.id);
       best.textContent =
-        bestScore === null ? meta.genre : `Best ${formatBestWithUnit(meta, bestScore)}`;
+        bestScore === null
+          ? t(meta.genre)
+          : t('Best {score}', { score: formatBestWithUnit(meta, bestScore) });
       text.append(name, best);
 
       item.append(thumb, text);
@@ -378,13 +412,14 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     genreViewBtn.setAttribute('aria-pressed', String(effectiveMode === 'genre'));
   };
 
-  const buildGameCard = (meta: GameMeta): HTMLElement => {
+  const buildGameCard = (game: GameMeta): HTMLElement => {
+    const meta = localizeGame(game);
     const card = document.createElement('article');
     card.className = 'game-card';
     card.style.setProperty('--card-accent', meta.accentColor);
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', `Play ${meta.title}`);
+    card.setAttribute('aria-label', t('Play {game}', { game: meta.title }));
 
     const thumb = document.createElement('div');
     thumb.className = 'game-card-thumb';
@@ -399,7 +434,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
     const genreTag = document.createElement('span');
     genreTag.className = 'game-card-genre';
-    genreTag.textContent = meta.genre;
+    genreTag.textContent = t(meta.genre);
     thumb.append(genreTag);
 
     const body = document.createElement('div');
@@ -422,7 +457,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
     const bestLabel = document.createElement('span');
     bestLabel.className = 'game-card-best-label';
-    bestLabel.textContent = 'BEST';
+    bestLabel.textContent = t('BEST');
 
     const bestValue = document.createElement('span');
     bestValue.className = 'game-card-best-value';
@@ -433,7 +468,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     const playBtn = document.createElement('button');
     playBtn.type = 'button';
     playBtn.className = 'arcade-btn arcade-btn-primary arcade-btn-sm';
-    playBtn.textContent = 'Play →';
+    playBtn.textContent = t('Play →');
     playBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       playBtn.blur();
@@ -448,8 +483,8 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
     const syncStar = (): void => {
       const on = favourites.has(meta.id);
       starBtn.setAttribute('aria-pressed', String(on));
-      starBtn.setAttribute('aria-label', `Favourite ${meta.title}`);
-      starBtn.title = on ? 'Remove from favourites' : 'Add to favourites';
+      starBtn.setAttribute('aria-label', t('Favourite {game}', { game: meta.title }));
+      starBtn.title = t(on ? 'Remove from favourites' : 'Add to favourites');
     };
     syncStar();
     starBtn.addEventListener('click', (e) => {
@@ -498,7 +533,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
       pill.className = `filter-pill${activeFilter === filter ? ' is-active' : ''}`;
       pill.setAttribute('role', 'tab');
       pill.setAttribute('aria-selected', String(activeFilter === filter));
-      pill.textContent = `${filter} (${count})`;
+      pill.textContent = `${t(filter)} (${count})`;
       pill.addEventListener('click', () => {
         pill.blur();
         activeFilter = filter;
@@ -541,12 +576,12 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
       const emptyTitle = document.createElement('h2');
       emptyTitle.className = 'portal-empty-title';
-      emptyTitle.textContent = `No games match "${trimmed}"`;
+      emptyTitle.textContent = t('No games match "{query}"', { query: trimmed });
 
       const emptyDesc = document.createElement('p');
       emptyDesc.className = 'portal-empty-desc';
       emptyDesc.textContent =
-        'Try another title, genre, or keyword — or jump straight into a random game.';
+        t('Try another title, genre, or keyword — or jump straight into a random game.');
 
       const actions = document.createElement('div');
       actions.className = 'portal-empty-actions';
@@ -554,7 +589,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'arcade-btn arcade-btn-primary arcade-btn-sm';
-      clearBtn.textContent = 'Clear search';
+      clearBtn.textContent = t('Clear search');
       clearBtn.addEventListener('click', () => {
         clearBtn.blur();
         audio.playClick();
@@ -564,7 +599,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
       const emptySurpriseBtn = document.createElement('button');
       emptySurpriseBtn.type = 'button';
       emptySurpriseBtn.className = 'arcade-btn arcade-btn-sm';
-      emptySurpriseBtn.textContent = 'Surprise Me';
+      emptySurpriseBtn.textContent = t('Surprise Me');
       emptySurpriseBtn.addEventListener('click', () => {
         emptySurpriseBtn.blur();
         audio.playClick();
@@ -589,14 +624,14 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
 
         const shelf = document.createElement('section');
         shelf.className = 'genre-shelf';
-        shelf.setAttribute('aria-label', `${genre} games`);
+        shelf.setAttribute('aria-label', t('{genre} games', { genre: t(genre) }));
 
         const shelfHeader = document.createElement('div');
         shelfHeader.className = 'genre-shelf-header';
 
         const shelfTitle = document.createElement('h2');
         shelfTitle.className = 'genre-shelf-title';
-        shelfTitle.textContent = genre;
+        shelfTitle.textContent = t(genre);
 
         const shelfCount = document.createElement('span');
         shelfCount.className = 'genre-shelf-count';
@@ -696,7 +731,7 @@ export function renderPortal(root: HTMLElement, opts: PortalOptions): () => void
   const footer = document.createElement('footer');
   footer.className = 'portal-footer';
   footer.innerHTML =
-    '<span>Zero external requests · Runs 100% locally in your browser</span><span>Scores & saves stored privately on this device</span>';
+    `<span>${t('Zero external requests · Runs 100% locally in your browser')}</span><span>${t('Scores & saves stored privately on this device')}</span>`;
 
   shell.append(header, main, footer);
   root.replaceChildren(shell);

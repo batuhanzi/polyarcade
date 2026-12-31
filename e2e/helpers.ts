@@ -28,7 +28,7 @@ export const widenText = (page: Page): Promise<void> =>
     document.addEventListener('DOMContentLoaded', () => {
       const style = document.createElement('style');
       style.textContent =
-        '.stage-shell, .stage-shell * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
+        '.portal-shell, .portal-shell *, .stage-shell, .stage-shell * { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
       document.head.append(style);
     });
   });

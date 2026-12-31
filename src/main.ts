@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { audio } from './core/audio';
-import { getGameById } from './core/registry';
+import { getLang } from './core/i18n';
+import { getGameById, localizeGame } from './core/registry';
 import { storage } from './core/storage';
 import './core/theme';
 import { mountCalculator } from './ui/calculator';
@@ -71,11 +72,13 @@ function navigate(next: Route): void {
 function renderRoute(): void {
   teardownCurrentView();
   document.title = COVER_TITLE;
+  // For capital letters (i becomes İ) and screen readers; the cover stays English
+  arcadeLayer.lang = getLang();
 
   if (currentRoute.view === 'play') {
     const meta = getGameById(currentRoute.id);
     if (meta) {
-      activeStageHandle = mountStage(arcadeLayer, meta, {
+      activeStageHandle = mountStage(arcadeLayer, localizeGame(meta), {
         onBack: () => navigate({ view: 'portal' }),
         onSelectGame: (gameId) => navigate({ view: 'play', id: gameId }),
         onLock: lock,
@@ -87,6 +90,7 @@ function renderRoute(): void {
   }
 
   teardownPortal = renderPortal(arcadeLayer, {
+    onLanguage: renderRoute,
     onPlay: (gameId) => navigate({ view: 'play', id: gameId }),
     onLock: lock,
     isLocked: () => locked,

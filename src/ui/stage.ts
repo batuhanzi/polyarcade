@@ -4,10 +4,13 @@ import {
   CANONICAL_GENRES,
   formatGameScore,
   GAMES,
+  localizeGame,
 } from '../core/registry';
 import { storage } from '../core/storage';
 import { themeManager } from '../core/theme';
 import { isTouch } from '../core/viewport';
+import { getLang } from '../core/i18n';
+import { t } from '../core/texts';
 import { bestText } from './best';
 import type { ControlHint, GameContext, GameInstance, GameMeta, PauseReason } from '../core/types';
 
@@ -87,9 +90,9 @@ export function mountStage(
   const backBtn = document.createElement('button');
   backBtn.type = 'button';
   backBtn.className = 'arcade-btn arcade-btn-sm';
-  backBtn.innerHTML = `${ICON_BACK}<span class="stage-back-label">Arcade</span>`;
-  backBtn.setAttribute('aria-label', 'Back to Arcade catalog');
-  backBtn.title = 'Back to Arcade';
+  backBtn.innerHTML = `${ICON_BACK}<span class="stage-back-label">${t('Arcade')}</span>`;
+  backBtn.setAttribute('aria-label', t('Back to Arcade catalog'));
+  backBtn.title = t('Back to Arcade');
 
   const switcherWrap = document.createElement('div');
   switcherWrap.className = 'stage-switcher-wrap';
@@ -99,8 +102,8 @@ export function mountStage(
   switcherBtn.className = 'stage-switcher-btn';
   switcherBtn.setAttribute('aria-haspopup', 'menu');
   switcherBtn.setAttribute('aria-expanded', 'false');
-  switcherBtn.setAttribute('aria-label', `Switch game (current: ${meta.title})`);
-  switcherBtn.title = 'Switch game';
+  switcherBtn.setAttribute('aria-label', t('Switch game (current: {game})', { game: meta.title }));
+  switcherBtn.title = t('Switch game');
 
   const accentDot = document.createElement('span');
   accentDot.className = 'stage-accent-dot';
@@ -116,19 +119,19 @@ export function mountStage(
   const switcherMenu = document.createElement('div');
   switcherMenu.className = 'stage-switcher-menu';
   switcherMenu.setAttribute('role', 'menu');
-  switcherMenu.setAttribute('aria-label', 'Switch game');
+  switcherMenu.setAttribute('aria-label', t('Switch game'));
   switcherMenu.hidden = true;
 
   const renderSwitcherItems = (): void => {
     switcherMenu.replaceChildren();
     for (const genre of CANONICAL_GENRES) {
-      const groupGames = GAMES.filter((g) => g.genre === genre);
+      const groupGames = GAMES.filter((g) => g.genre === genre).map(localizeGame);
       if (groupGames.length === 0) continue;
 
       const groupLabel = document.createElement('div');
       groupLabel.className = 'stage-switcher-group-label';
       groupLabel.setAttribute('role', 'presentation');
-      groupLabel.textContent = genre.toUpperCase();
+      groupLabel.textContent = t(genre).toLocaleUpperCase(getLang());
       switcherMenu.append(groupLabel);
 
       for (const g of groupGames) {
@@ -181,7 +184,7 @@ export function mountStage(
 
   const genreEl = document.createElement('span');
   genreEl.className = 'stage-genre-tag';
-  genreEl.textContent = meta.genre;
+  genreEl.textContent = t(meta.genre);
 
   left.append(backBtn, switcherWrap, genreEl);
 
@@ -206,7 +209,7 @@ export function mountStage(
   bestPill.className = 'stage-hud-pill stage-best-pill';
   const bestLabelEl = document.createElement('span');
   bestLabelEl.className = 'stage-hud-label';
-  bestLabelEl.textContent = 'Best';
+  bestLabelEl.textContent = t('Best');
   const bestValEl = document.createElement('span');
   bestValEl.className = 'stage-hud-value';
   bestValEl.textContent = formatGameScore(meta, storage.getBest(meta.id));
@@ -222,27 +225,27 @@ export function mountStage(
   helpBtn.type = 'button';
   helpBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
   helpBtn.innerHTML = ICON_HELP;
-  helpBtn.setAttribute('aria-label', 'Show controls');
+  helpBtn.setAttribute('aria-label', t('Show controls'));
   helpBtn.setAttribute('aria-haspopup', 'dialog');
   helpBtn.setAttribute('aria-expanded', 'false');
-  helpBtn.title = 'Controls (?)';
+  helpBtn.title = t('Controls');
 
   const controlsPopover = document.createElement('div');
   controlsPopover.className = 'arcade-controls-popover';
   controlsPopover.setAttribute('role', 'dialog');
-  controlsPopover.setAttribute('aria-label', `${meta.title} controls`);
+  controlsPopover.setAttribute('aria-label', t('{game} controls', { game: meta.title }));
   controlsPopover.hidden = true;
 
   const controlsHeader = document.createElement('div');
   controlsHeader.className = 'arcade-controls-header';
   const controlsTitle = document.createElement('h3');
   controlsTitle.className = 'arcade-controls-title';
-  controlsTitle.textContent = `${meta.title} Controls`;
+  controlsTitle.textContent = t('{game} Controls', { game: meta.title });
   const controlsCloseBtn = document.createElement('button');
   controlsCloseBtn.type = 'button';
   controlsCloseBtn.className = 'arcade-btn arcade-btn-sm';
-  controlsCloseBtn.textContent = isTouch() ? 'Close' : 'Esc';
-  controlsCloseBtn.setAttribute('aria-label', 'Close controls');
+  controlsCloseBtn.textContent = isTouch() ? t('Close') : 'Esc';
+  controlsCloseBtn.setAttribute('aria-label', t('Close controls'));
   controlsHeader.append(controlsTitle, controlsCloseBtn);
 
   const controlsList = document.createElement('ul');
@@ -251,7 +254,7 @@ export function mountStage(
     ? meta.touchControls.split(' · ').map((action) => ({ keys: '', action }))
     : meta.controlHints && meta.controlHints.length > 0
       ? meta.controlHints
-      : [{ keys: 'Play', action: meta.controls }];
+      : [{ keys: t('Play'), action: meta.controls }];
 
   for (const hint of hints) {
     const row = document.createElement('li');
@@ -283,8 +286,8 @@ export function mountStage(
   restartBtn.type = 'button';
   restartBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
   restartBtn.innerHTML = ICON_RESTART;
-  restartBtn.setAttribute('aria-label', 'Restart game');
-  restartBtn.title = 'Restart (R)';
+  restartBtn.setAttribute('aria-label', t('Restart game'));
+  restartBtn.title = t('Restart (R)');
 
   const pauseBtn = document.createElement('button');
   pauseBtn.type = 'button';
@@ -307,9 +310,9 @@ export function mountStage(
   moreBtn.type = 'button';
   moreBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon stage-more-btn';
   moreBtn.innerHTML = ICON_MORE;
-  moreBtn.setAttribute('aria-label', 'More options');
+  moreBtn.setAttribute('aria-label', t('More options'));
   moreBtn.setAttribute('aria-expanded', 'false');
-  moreBtn.title = 'More options';
+  moreBtn.title = t('More options');
 
   right.append(moreMenu, pauseBtn, moreBtn, controlsPopover);
   if (opts.onLock) {
@@ -317,8 +320,8 @@ export function mountStage(
     lockBtn.type = 'button';
     lockBtn.className = 'arcade-btn arcade-btn-sm arcade-btn-icon';
     lockBtn.innerHTML = ICON_CALC;
-    lockBtn.setAttribute('aria-label', 'Switch to Calculator');
-    lockBtn.title = 'Calculator (Alt+C)';
+    lockBtn.setAttribute('aria-label', t('Switch to Calculator'));
+    lockBtn.title = t('Calculator (Alt+C)');
     lockBtn.addEventListener('click', () => {
       lockBtn.blur();
       opts.onLock?.();
@@ -341,7 +344,7 @@ export function mountStage(
 
   const loadingOverlay = document.createElement('div');
   loadingOverlay.className = 'arcade-overlay stage-loading-overlay';
-  loadingOverlay.innerHTML = `<div class="arcade-modal"><h3>Loading ${meta.title}…</h3><p>${meta.tagline}</p></div>`;
+  loadingOverlay.innerHTML = `<div class="arcade-modal"><h3>${t('Loading {game}…', { game: meta.title })}</h3><p>${meta.tagline}</p></div>`;
 
   const pauseOverlay = document.createElement('div');
   pauseOverlay.className = 'arcade-overlay stage-pause-overlay';
@@ -350,7 +353,7 @@ export function mountStage(
   const pauseModal = document.createElement('div');
   pauseModal.className = 'arcade-modal';
   const pauseHeading = document.createElement('h2');
-  pauseHeading.textContent = 'Paused';
+  pauseHeading.textContent = t('Paused');
   const pauseDesc = document.createElement('p');
   pauseDesc.textContent = isTouch() ? meta.touchControls : meta.controls;
   const pauseActions = document.createElement('div');
@@ -359,17 +362,17 @@ export function mountStage(
   const resumeOverlayBtn = document.createElement('button');
   resumeOverlayBtn.type = 'button';
   resumeOverlayBtn.className = 'arcade-btn arcade-btn-primary';
-  resumeOverlayBtn.textContent = 'Resume';
+  resumeOverlayBtn.textContent = t('Resume');
 
   const restartOverlayBtn = document.createElement('button');
   restartOverlayBtn.type = 'button';
   restartOverlayBtn.className = 'arcade-btn';
-  restartOverlayBtn.textContent = 'Restart';
+  restartOverlayBtn.textContent = t('Restart');
 
   const backOverlayBtn = document.createElement('button');
   backOverlayBtn.type = 'button';
   backOverlayBtn.className = 'arcade-btn';
-  backOverlayBtn.textContent = 'Back to Arcade';
+  backOverlayBtn.textContent = t('Back to Arcade');
 
   pauseActions.append(resumeOverlayBtn, restartOverlayBtn, backOverlayBtn);
   pauseModal.append(pauseHeading, pauseDesc, pauseActions);
@@ -384,22 +387,22 @@ export function mountStage(
     const muted = audio.isMuted();
     muteBtn.innerHTML = muted ? ICON_SOUND_OFF : ICON_SOUND_ON;
     muteBtn.setAttribute('aria-pressed', String(!muted));
-    muteBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
-    muteBtn.title = muted ? 'Sound Off (click to unmute)' : 'Sound On (click to mute)';
+    muteBtn.setAttribute('aria-label', t(muted ? 'Unmute sound' : 'Mute sound'));
+    muteBtn.title = t(muted ? 'Sound Off (click to unmute)' : 'Sound On (click to mute)');
 
     const mode = themeManager.getMode();
     themeBtn.innerHTML = mode === 'dark' ? ICON_MOON : ICON_SUN;
-    themeBtn.setAttribute('aria-label', 'Toggle color theme');
+    themeBtn.setAttribute('aria-label', t('Toggle color theme'));
     themeBtn.title =
       mode === 'dark'
-        ? 'Theme: Dark Slate (click for Daylight)'
-        : 'Theme: Daylight (click for Dark Slate)';
+        ? t('Theme: Dark Slate (click for Daylight)')
+        : t('Theme: Daylight (click for Dark Slate)');
 
     pauseBtn.innerHTML = paused ? ICON_PLAY : ICON_PAUSE;
     pauseBtn.classList.toggle('is-active', paused);
     pauseBtn.setAttribute('aria-pressed', String(paused));
-    pauseBtn.setAttribute('aria-label', paused ? 'Resume game' : 'Pause game');
-    pauseBtn.title = paused ? 'Resume (P / Esc)' : 'Pause (P / Esc)';
+    pauseBtn.setAttribute('aria-label', t(paused ? 'Resume game' : 'Pause game'));
+    pauseBtn.title = t(paused ? 'Resume (P / Esc)' : 'Pause (P / Esc)');
   };
 
   const syncPopoverDom = (): void => {
@@ -503,10 +506,10 @@ export function mountStage(
     };
     const closePrompt = openConfirm(viewport, {
       className: 'stage-ask-overlay',
-      title: action === 'restart' ? 'Start over?' : 'Leave this run?',
-      message: 'Your current run will be lost. Your best score is kept.',
-      cancelLabel: 'Keep Playing',
-      confirmLabel: action === 'restart' ? 'Start Over' : 'Leave',
+      title: t(action === 'restart' ? 'Start over?' : 'Leave this run?'),
+      message: t('Your current run will be lost. Your best score is kept.'),
+      cancelLabel: t('Keep Playing'),
+      confirmLabel: t(action === 'restart' ? 'Start Over' : 'Leave'),
       onCancel: () => {
         audio.playClick();
         restoreGame();
@@ -886,9 +889,9 @@ export function mountStage(
     })
     .catch((err) => {
       if (disposed || token !== activeMountToken) return;
-      const msg = err instanceof Error ? err.message : 'Unexpected error loading game.';
+      const msg = err instanceof Error ? err.message : t('Unexpected error loading game.');
       loadingOverlay.hidden = false;
-      loadingOverlay.innerHTML = `<div class="arcade-modal"><h3>Failed to Load ${meta.title}</h3><p>${msg}</p></div>`;
+      loadingOverlay.innerHTML = `<div class="arcade-modal"><h3>${t('Failed to Load {game}', { game: meta.title })}</h3><p>${msg}</p></div>`;
     });
 
   // Teardown & Stealth Handle

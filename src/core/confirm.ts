@@ -1,3 +1,5 @@
+import { t } from './texts';
+
 export interface ConfirmOptions {
   title: string;
   message: string;
@@ -62,7 +64,7 @@ export function openRules(
   overlay.addEventListener('pointerdown', (e) => e.stopPropagation());
 
   const heading = document.createElement('h2');
-  heading.textContent = `How to play ${title}`;
+  heading.textContent = t('How to play {game}', { game: title });
   const list = document.createElement('ul');
   list.className = 'arcade-rules';
   for (const rule of rules) {
@@ -74,7 +76,7 @@ export function openRules(
   const start = document.createElement('button');
   start.type = 'button';
   start.className = 'arcade-btn arcade-btn-primary';
-  start.textContent = 'Got It';
+  start.textContent = t('Got It');
   start.addEventListener('click', () => {
     start.blur();
     onStart();
