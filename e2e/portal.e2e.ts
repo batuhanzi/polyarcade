@@ -103,7 +103,7 @@ test('favourites get their own filter and are kept', async ({ page }) => {
   await expect(page.locator('.game-card-title')).toHaveText(['Geo Merge']);
   // Removing the last one goes back to the full list
   await star(page, 'Geo Merge').click();
-  await expect(page.locator('.game-card')).toHaveCount(19);
+  await expect(page.locator('.game-card')).toHaveCount(20);
   await expect(filter(page, 'Favourites')).toHaveCount(0);
 });
 

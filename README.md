@@ -1,6 +1,6 @@
 # PolyArcade
 
-A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Portal** featuring **19 playable games** in 7 categories built with **Vite + TypeScript + Vanilla DOM / HTML5 Canvas 2D**, wrapped behind a working **CalcDesk — Online Calculator & Unit Tools** website cover.
+A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Portal** featuring **20 playable games** in 7 categories built with **Vite + TypeScript + Vanilla DOM / HTML5 Canvas 2D**, wrapped behind a working **CalcDesk — Online Calculator & Unit Tools** website cover.
 
 **Live Site:** https://batuhanzi.github.io/polyarcade/
 
@@ -28,6 +28,7 @@ A self-contained, office-friendly **2D Minimalist / Geometric Browser Arcade Por
 | **Orbit Swarm** | Geometric bullet-heaven survivor with 4 auto-weapons, mini-bosses, 3-card upgrade drafts, and weapon evolutions. |
 | **Ricochet Dash** | 60-second slingshot vector dash with capped slow-motion aiming, wall ricochets, and chain combos. |
 | **Prism Breaker** | Geometric brick-breaker with multi-HP prism waves and `M`/`W`/`P`/`L` power-up capsules. |
+| **Car Park** | Top-down parking with real steering: 60 levels in three difficulties with a van, a trailer, traffic, barriers and ice (arrow keys or `WASD`, `Space` handbrake, `L` level list). |
 
 ### Physics
 | Game | Description |

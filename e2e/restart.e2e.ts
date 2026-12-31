@@ -29,6 +29,7 @@ const PROBES: Record<string, Probe> = {
   'Orbit Swarm': framesAdvance,
   'Ricochet Dash': framesAdvance,
   'Prism Breaker': framesAdvance,
+  'Car Park': framesAdvance,
   'Vector Putt': framesAdvance,
   'Geo Merge': framesAdvance,
   'Gravity Flip': framesAdvance,

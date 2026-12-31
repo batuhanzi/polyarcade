@@ -54,7 +54,7 @@ const describeFlagBests = (state: unknown): string | null => {
 
 export const GAMES: readonly GameMeta[] = [
   // =========================================================================
-  // ARCADE (3)
+  // ARCADE (4)
   // =========================================================================
   {
     id: 'orbit-swarm',
@@ -148,6 +148,39 @@ export const GAMES: readonly GameMeta[] = [
       <rect x="64" y="80" width="52" height="8" rx="4" fill="#f472b6" fill-opacity="0.3" stroke="#f472b6" stroke-width="2"/>
     </svg>`,
     load: () => import('../games/prism-breaker/index'),
+  },
+
+  {
+    id: 'car-park',
+    title: 'Car Park',
+    genre: 'Arcade',
+    tagline: 'Drive, reverse and squeeze into the marked space: 60 car parks with a van, a trailer, traffic and ice.',
+    controls: '↑ ↓ / W S to drive and reverse · ← → / A D to steer · Space for the handbrake · L for the level list',
+    touchControls: 'Hold ▲ or ▼ to drive and reverse · Hold ◀ or ▶ to steer · Stop inside the marked bay',
+    scoreLabel: 'Stars',
+    formatScore: (n) => `${Math.round(n)}/180`,
+    accentColor: '#fbbf24',
+    sessionLength: '1–2 min',
+    controlHints: [
+      { keys: '↑ ↓ / W S', action: 'Drive, brake and reverse' },
+      { keys: '← → / A D', action: 'Steer' },
+      { keys: 'Space', action: 'Handbrake: stop faster' },
+      { keys: 'L', action: 'Level list' },
+      { keys: 'Enter', action: 'Next level, or try again' },
+      { keys: 'R', action: 'Restart the level' },
+      { keys: 'P / Esc', action: 'Pause / Resume' },
+    ],
+    thumbnailSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 100" fill="none">
+      <path d="M32 14V50M62 14V50M92 14V50M122 14V50M152 14V50M32 14H152" stroke="currentColor" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round"/>
+      <rect x="38" y="19" width="18" height="29" rx="5" fill="#38bdf8" fill-opacity="0.26" stroke="#38bdf8" stroke-width="2"/>
+      <rect x="68" y="19" width="18" height="29" rx="5" fill="#a78bfa" fill-opacity="0.26" stroke="#a78bfa" stroke-width="2"/>
+      <rect x="128" y="19" width="18" height="29" rx="5" fill="#fb7185" fill-opacity="0.26" stroke="#fb7185" stroke-width="2"/>
+      <rect class="thumb-anim-pulse" x="95" y="17" width="24" height="33" rx="3" fill="#34d399" fill-opacity="0.26" stroke="#34d399" stroke-width="2"/>
+      <path class="thumb-anim-dash" d="M62 78H84Q107 78 107 56" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round"/>
+      <rect x="28" y="69" width="30" height="18" rx="5" fill="#fbbf24" fill-opacity="0.35" stroke="#fbbf24" stroke-width="2.2"/>
+      <path d="M48 72.5V83.5" stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>`,
+    load: () => import('../games/car-park/index'),
   },
 
   // =========================================================================

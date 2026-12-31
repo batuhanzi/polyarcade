@@ -1,0 +1,400 @@
+/* ============================================================================
+   Car Park (scoped .cpk-*)
+   ============================================================================ */
+
+.cpk-hud {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  right: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  pointer-events: none;
+}
+
+.cpk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cpk-level {
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.cpk-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cpk-hits {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.cpk-hit {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--danger);
+}
+
+.cpk-hit.is-left {
+  background: var(--danger);
+}
+
+.cpk-time {
+  min-width: 3.6em;
+  text-align: right;
+}
+
+.cpk-time.is-late,
+.cpk-target {
+  color: var(--ink-muted);
+}
+
+.arcade-btn.cpk-levels-btn {
+  pointer-events: auto;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  font-size: 0.8rem;
+}
+
+.cpk-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: var(--hud-surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--hud-shadow);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.cpk-hint.is-hidden {
+  opacity: 0;
+}
+
+.cpk-hint.is-good {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.cpk-hint.is-warn {
+  border-color: var(--warning);
+}
+
+/* Stars */
+
+.cpk-stars {
+  display: inline-flex;
+  gap: 1px;
+  color: var(--border);
+  line-height: 1;
+}
+
+.cpk-stars .is-on {
+  color: var(--warning);
+}
+
+.cpk-stars.is-big {
+  gap: 6px;
+  margin: 4px 0 12px;
+  font-size: 2.6rem;
+}
+
+/* Result */
+
+.cpk-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+}
+
+.cpk-facts li::before {
+  content: '– ';
+}
+
+.cpk-facts .is-done {
+  color: var(--ink);
+}
+
+.cpk-facts .is-done::before {
+  content: '✓ ';
+  color: var(--success);
+  font-weight: 800;
+}
+
+.cpk-result .cpk-times {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cpk-result .cpk-times + p {
+  margin: 8px 0 0;
+}
+
+/* Level list */
+
+.arcade-modal.cpk-list {
+  max-width: 660px;
+}
+
+.cpk-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.arcade-btn.cpk-tab {
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cpk-tab small {
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cpk-tab[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cpk-list .cpk-rule {
+  margin: 10px 0;
+  font-size: 0.8rem;
+}
+
+.cpk-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.arcade-btn.cpk-tile {
+  display: grid;
+  grid-template: 'num stars' auto 'name name' 1fr 'time time' auto / auto 1fr;
+  align-items: start;
+  gap: 4px 6px;
+  min-height: 76px;
+  padding: 8px 9px;
+  text-align: left;
+  white-space: normal;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.cpk-tile[aria-current] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cpk-tile-num {
+  color: var(--accent);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.cpk-tile .cpk-stars,
+.cpk-lock {
+  grid-area: stars;
+  justify-self: end;
+}
+
+.cpk-lock {
+  position: relative;
+  width: 11px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: var(--ink-muted);
+}
+
+.cpk-lock::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  bottom: 7px;
+  width: 7px;
+  height: 6px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink-muted);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+}
+
+.cpk-tile-name {
+  grid-area: name;
+  overflow-wrap: anywhere;
+}
+
+.cpk-tile-time {
+  grid-area: time;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* On-screen buttons */
+
+.cpk-pad {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .cpk-pad {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 58px;
+    z-index: 8;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .cpk-pad-side {
+    display: flex;
+    gap: 8px;
+  }
+
+  .cpk-pad-btn {
+    pointer-events: auto;
+    touch-action: none;
+    width: 62px;
+    height: 72px;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background: var(--hud-surface);
+    box-shadow: var(--hud-shadow);
+    color: var(--ink);
+    font-size: 1.3rem;
+  }
+
+  .cpk-pad-btn:active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .arcade-btn.cpk-levels-btn {
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 560px) {
+  .cpk-hud {
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .cpk-pill {
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 0.76rem;
+  }
+
+  .cpk-name {
+    display: none;
+  }
+
+  .cpk-list {
+    padding: 14px 12px;
+  }
+
+  .cpk-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .arcade-btn.cpk-tile {
+    grid-template: 'num' auto 'stars' auto 'time' auto / 1fr;
+    justify-items: center;
+    padding: 7px 3px;
+    font-size: 0.68rem;
+  }
+
+  .cpk-tile .cpk-stars,
+  .cpk-lock {
+    justify-self: center;
+  }
+
+  .cpk-tile-name {
+    display: none;
+  }
+}
+
+/* A phone held sideways: the HUD on the left, the pedals and steering at both sides of the car park */
+@media (max-height: 480px) and (min-aspect-ratio: 3/2) {
+  .cpk-hud {
+    right: auto;
+    width: 144px;
+    flex-direction: column;
+    padding: 0 6px;
+  }
+
+  .cpk-pill {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 8px;
+    border-radius: 14px;
+    font-size: 0.74rem;
+  }
+
+  .cpk-name {
+    display: none;
+  }
+
+  .cpk-pad {
+    left: 6px;
+    right: 6px;
+    bottom: 12px;
+  }
+
+  .cpk-hint {
+    max-width: calc(100% - 300px);
+    font-size: 0.74rem;
+  }
+
+  .cpk-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .arcade-btn.cpk-tile {
+    min-height: 0;
+  }
+}
