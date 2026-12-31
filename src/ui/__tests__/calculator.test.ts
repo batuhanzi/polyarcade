@@ -207,32 +207,32 @@ describe('calculator-engine arithmetic', () => {
 });
 
 describe('calculator-engine unlock rules', () => {
-  it('unlocks on standalone 1337 = and resets display to 0', () => {
+  it('unlocks on standalone 33 = and resets display to 0', () => {
     const res = calcSequence([UNLOCK_CODE, '=']);
     expect(res.unlocked).toBe(true);
     expect(res.state.display).toBe('0');
     expect(res.state.expression).toBe('');
   });
 
-  it('unlocks on 01337 = (leading zero normalized to 1337)', () => {
-    const res = calcSequence(['01337', '=']);
+  it('unlocks on 033 = (leading zero normalized to 33)', () => {
+    const res = calcSequence(['033', '=']);
     expect(res.unlocked).toBe(true);
     expect(res.state.display).toBe('0');
   });
 
-  it('unlocks on 13378 + Backspace + =', () => {
-    const res = calcSequence(['13378', 'BS', '=']);
+  it('unlocks on 338 + Backspace + =', () => {
+    const res = calcSequence(['338', 'BS', '=']);
     expect(res.unlocked).toBe(true);
     expect(res.state.display).toBe('0');
   });
 
-  it('unlocks when typing 1337 = immediately after a prior calculation (5 + 2 = 7, then 1337 =)', () => {
+  it('unlocks when typing 33 = immediately after a prior calculation (5 + 2 = 7, then 33 =)', () => {
     const first = calcSequence(['5', '+', '2', '=']);
     expect(first.unlocked).toBe(false);
     expect(first.state.display).toBe('7');
 
-    const typed = typeDigits(first.state, '1337');
-    expect(typed.display).toBe('1337');
+    const typed = typeDigits(first.state, '33');
+    expect(typed.display).toBe('33');
     expect(typed.isStandaloneEntry).toBe(true);
 
     const second = evaluate(typed);
@@ -240,38 +240,44 @@ describe('calculator-engine unlock rules', () => {
     expect(second.state.display).toBe('0');
   });
 
-  it('does NOT unlock on 1000 + 337 = even when pressing = a second time', () => {
-    const first = calcSequence(['1000', '+', '337', '=']);
+  it('does NOT unlock on 30 + 3 = even when pressing = a second time', () => {
+    const first = calcSequence(['30', '+', '3', '=']);
     expect(first.unlocked).toBe(false);
-    expect(first.state.display).toBe('1337');
+    expect(first.state.display).toBe('33');
     expect(first.state.isStandaloneEntry).toBe(false);
 
     const second = evaluate(first.state);
     expect(second.unlocked).toBe(false);
-    expect(second.state.display).toBe('1674');
+    expect(second.state.display).toBe('36');
 
-    // Also verify 1337 + 0 = then = stays locked even though display remains '1337'
-    const zeroAdd1 = calcSequence(['1337', '+', '0', '=']);
+    // Also verify 33 + 0 = then = stays locked even though display remains '33'
+    const zeroAdd1 = calcSequence(['33', '+', '0', '=']);
     expect(zeroAdd1.unlocked).toBe(false);
-    expect(zeroAdd1.state.display).toBe('1337');
+    expect(zeroAdd1.state.display).toBe('33');
     const zeroAdd2 = evaluate(zeroAdd1.state);
     expect(zeroAdd2.unlocked).toBe(false);
-    expect(zeroAdd2.state.display).toBe('1337');
+    expect(zeroAdd2.state.display).toBe('33');
   });
 
-  it('does NOT unlock on 1337.0 = (formats to 1337 without unlocking, even on second =)', () => {
-    const first = calcSequence(['1337.0', '=']);
+  it('does NOT unlock on 33.0 = (formats to 33 without unlocking, even on second =)', () => {
+    const first = calcSequence(['33.0', '=']);
     expect(first.unlocked).toBe(false);
-    expect(first.state.display).toBe('1337');
+    expect(first.state.display).toBe('33');
 
     const second = evaluate(first.state);
     expect(second.unlocked).toBe(false);
-    expect(second.state.display).toBe('1337');
+    expect(second.state.display).toBe('33');
   });
 
-  it('does NOT unlock on 133700 % =', () => {
-    const res = calcSequence(['133700', '%', '=']);
+  it('does NOT unlock on numbers that only contain the code, or when it is part of a sum', () => {
+    for (const keys of [['3', '='], ['333', '='], ['1337', '='], ['33', '±', '='], ['5', '+', '33', '='], ['33', '-', '5', '=']]) {
+      expect(calcSequence(keys).unlocked, keys.join(' ')).toBe(false);
+    }
+  });
+
+  it('does NOT unlock on 3300 % =', () => {
+    const res = calcSequence(['3300', '%', '=']);
     expect(res.unlocked).toBe(false);
-    expect(res.state.display).toBe('1337');
+    expect(res.state.display).toBe('33');
   });
 });

@@ -1,4 +1,4 @@
-export const UNLOCK_CODE = '1337';
+export const UNLOCK_CODE = '33';
 
 export type CalculatorOperator = '+' | '-' | '*' | '/';
 
